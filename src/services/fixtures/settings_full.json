@@ -31,5 +31,6 @@
   "showDetailedMetrics": true,
   "showExitCost": false,
   "advancedView": true,
-  "bootstrapMode": true
+  "bootstrapMode": true,
+  "theme": "dark"
 }

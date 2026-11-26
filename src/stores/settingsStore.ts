@@ -50,6 +50,9 @@ export const UpdateChannelSchema = z.enum([
 ]);
 export type UpdateChannel = z.infer<typeof UpdateChannelSchema>;
 
+export const ThemePreferenceSchema = z.enum(["auto", "light", "dark"]);
+export type ThemePreference = z.infer<typeof ThemePreferenceSchema>;
+
 // The toolkit's `check-update` decision, `kind`-tagged by the Rust bridge. The
 // last three never reach the frontend — `check_update` turns them into rejections.
 export const CheckOutcomeSchema = z.discriminatedUnion("kind", [
@@ -92,6 +95,8 @@ export const SettingsSchema = z.object({
   advancedView: z.boolean(),
   // the service runs only its bootstrap exits and relayers
   bootstrapMode: z.boolean(),
+  // "auto" follows the OS
+  theme: ThemePreferenceSchema,
 });
 export type SettingsState = z.infer<typeof SettingsSchema>;
 
@@ -112,6 +117,7 @@ const DEFAULT_SETTINGS: SettingsState = {
   showExitCost: true,
   advancedView: false,
   bootstrapMode: false,
+  theme: "auto",
 };
 
 type SettingsActions = {
@@ -140,6 +146,7 @@ type SettingsActions = {
   setShowExitCost: (show: boolean) => Promise<void>;
   setAdvancedView: (on: boolean) => Promise<void>;
   setBootstrapMode: (on: boolean) => Promise<void>;
+  setTheme: (theme: ThemePreference) => Promise<void>;
 };
 
 type SettingsStoreTuple = readonly [
@@ -236,6 +243,7 @@ export function createSettingsStore(): SettingsStoreTuple {
     setShowExitCost: (show) => patch({ showExitCost: show }),
     setAdvancedView: (on) => patch({ advancedView: on }),
     setBootstrapMode: (on) => patch({ bootstrapMode: on }),
+    setTheme: (theme) => patch({ theme }),
   } as const;
 
   const dispose = () => {
