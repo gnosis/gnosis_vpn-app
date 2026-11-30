@@ -3,7 +3,7 @@
 [advisories]
 ignore = [
   "RUSTSEC-2026-0387", # crypto-bigint 0.5.5: timing variability - pinned by elliptic-curve 0.13 via alloy-signer; fixed in >=0.7.6 (0.7.x already updated)
-  "RUSTSEC-2026-0118", # hickory-proto: NSEC3 unbounded loop - no fixed version; transitive via libp2p 0.56 → libp2p-mdns
+  "RUSTSEC-2026-0118", # hickory-proto: NSEC3 unbounded loop - no fixed version; transitive via libp2p 0.56 → libp2p-dns
   "RUSTSEC-2026-0119", # hickory-proto: name compression CPU exhaustion - fixed in >=0.26.1, blocked on libp2p
   "RUSTSEC-2026-0487", # hickory-proto: panic on malformed SVCB/HTTPS alpn - fixed in >=0.26.2, blocked on libp2p
   "RUSTSEC-2026-0489", # hickory-proto: panic on single-quote SVCB/HTTPS value - fixed in >=0.26.2, blocked on libp2p
@@ -13,13 +13,14 @@ ignore = [
   "RUSTSEC-2026-0505", # hickory-proto: NSEC3 owner names not checked against the zone - no fixed version, blocked on libp2p
   "RUSTSEC-2026-0511", # hickory-proto: NXDOMAIN accepted for a proven empty non-terminal - no fixed version, blocked on libp2p
   "RUSTSEC-2026-0512", # hickory-proto: DNSSEC accepted an unrelated signed RRset - no fixed version, blocked on libp2p
-  "RUSTSEC-2026-0514", # hickory-resolver: lookup returned records that failed DNSSEC validation - no fixed version, blocked on libp2p
+  "RUSTSEC-2026-0514", # hickory-resolver: lookup returned records that failed DNSSEC validation - fixed in >=0.26.2, blocked on libp2p
   "RUSTSEC-2026-0530", # hickory-proto: parent-side NSEC at a zone cut accepted as nonexistence proof - no fixed version, blocked on libp2p
   "RUSTSEC-2026-0531", # hickory-proto: child-side NSEC/NSEC3 accepted as no-DS proof - no fixed version, blocked on libp2p
   "RUSTSEC-2026-0532", # hickory-proto: parent-side NSEC3 at a zone cut accepted as nonexistence proof - no fixed version, blocked on libp2p
   "RUSTSEC-2026-0549", # hickory-proto: NSEC3 NODATA at a zone apex accepted without a matching NSEC3 record - no fixed version, blocked on libp2p
   "RUSTSEC-2026-0550", # hickory-proto: unsigned NSEC/NSEC3 record used in a nonexistence proof - no fixed version, blocked on libp2p
   "RUSTSEC-2026-0551", # hickory-proto: records of a non-query DNS class marked secure without validation - no fixed version, blocked on libp2p
+  "RUSTSEC-2026-0620", # curve25519-dalek 4.1.3: AVX-512 backend bug - no 4.x fix, backend nightly-only; blocked on x25519-dalek 3 / libp2p
 ]
 
 [output]
