@@ -34,6 +34,8 @@ export default function TrafficReadout(props: TrafficReadoutProps) {
     // A wire peak would stand in for the tunnel's and pin the unit.
     if (props.source !== source) {
       source = props.source;
+      setDown(0);
+      setUp(0);
       setDownPeak(0);
       setUpPeak(0);
     }
