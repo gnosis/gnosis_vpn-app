@@ -47,9 +47,12 @@ export default function TrafficPane() {
   const endpointCount = () =>
     endpoints().length + (frame()?.omitted_endpoints ?? 0);
   const observedSeconds = () => frame()?.observed_seconds ?? 0;
+  const connected = () => exit() !== null;
   const rates = createMemo(() => {
     const current = frame();
-    return current && live() ? averageRates(current) : { sent: 0, received: 0 };
+    return current && live()
+      ? averageRates(current, connected())
+      : { sent: 0, received: 0 };
   });
 
   const stopPolling = () => {
@@ -145,6 +148,14 @@ export default function TrafficPane() {
     void stopTrafficCapture().catch(() => {});
   });
 
+  const readout = () => (
+    <TrafficReadout
+      sent={rates().sent}
+      received={rates().received}
+      live={live()}
+    />
+  );
+
   const footerStatus = () => {
     if (busy()) return "Starting capture…";
     if (!live()) return "Capture stopped";
@@ -181,11 +192,10 @@ export default function TrafficPane() {
         />
       </div>
 
-      <TrafficReadout
-        sent={rates().sent}
-        received={rates().received}
-        live={live()}
-      />
+      {/* Remounted when the source flips, so a wire peak never stands in for the tunnel's. */}
+      <Show when={connected()} fallback={readout()}>
+        {readout()}
+      </Show>
 
       <footer class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-border px-3.5 pt-2.5 pb-3 text-[11px] text-text-secondary">
         <Show

@@ -31,10 +31,18 @@ export const TrafficEndpointSchema = z.strictObject({
 });
 export type TrafficEndpoint = z.infer<typeof TrafficEndpointSchema>;
 
+const BytesSchema = z.object({
+  sent: z.number().int().nonnegative(),
+  received: z.number().int().nonnegative(),
+});
+
 export const TrafficFrameSchema = z.object({
   window_seconds: z.number().int().positive(),
   current_second: z.number().int().nonnegative(),
   observed_seconds: z.number().int().nonnegative(),
+  // Unfiltered per side, unlike `endpoints`, which only lists two-way endpoints for the globe.
+  wire: BytesSchema,
+  tunnel: BytesSchema,
   endpoints: z.array(TrafficEndpointSchema),
   omitted_endpoints: z.number().int().nonnegative(),
 });
@@ -59,21 +67,16 @@ export type TrafficFrameResponse = z.infer<typeof TrafficFrameResponseSchema>;
 // Derived Values
 // ==========================================
 
-/** Bytes per second, wire only: tunnel destinations carry the same bytes and would count the VPN twice. */
+/** Bytes per second; while connected the tunnel's, since the wire carries relay overhead and probing even during a stall. */
 export function averageRates(
   frame: TrafficFrame,
+  connected: boolean,
 ): { sent: number; received: number } {
   if (frame.observed_seconds === 0) return { sent: 0, received: 0 };
-  let sent = 0;
-  let received = 0;
-  for (const endpoint of frame.endpoints) {
-    if (endpoint.tunnel) continue;
-    sent += endpoint.sent;
-    received += endpoint.received;
-  }
+  const side = connected ? frame.tunnel : frame.wire;
   return {
-    sent: sent / frame.observed_seconds,
-    received: received / frame.observed_seconds,
+    sent: side.sent / frame.observed_seconds,
+    received: side.received / frame.observed_seconds,
   };
 }
 

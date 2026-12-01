@@ -1,6 +1,6 @@
 use gnosis_vpn_app_lib::settings::{Settings, SortOrder, ThemePreference, UpdateChannel};
 use gnosis_vpn_app_lib::toolkit::{CheckOutcome, CheckResult, EndOfLife, Manifest, ToolkitInfo};
-use gnosis_vpn_app_lib::traffic::{CaptureStatus, Endpoint, Frame, FrameResponse};
+use gnosis_vpn_app_lib::traffic::{Bytes, CaptureStatus, Endpoint, Frame, FrameResponse};
 use gnosis_vpn_app_lib::types;
 use gnosis_vpn_app_lib::update_install::InstallStatus;
 use gnosis_vpn_ipc as ipc;
@@ -254,6 +254,15 @@ fn generate_fixtures() {
                 window_seconds: 10,
                 current_second: 42,
                 observed_seconds: 10,
+                // Above the listed endpoints: one-way relays are counted here but not listed.
+                wire: Bytes {
+                    sent: 520_000,
+                    received: 5_300_000,
+                },
+                tunnel: Bytes {
+                    sent: 90_000,
+                    received: 2_500_000,
+                },
                 endpoints: vec![
                     Endpoint {
                         id: "9f2c4e81a07b3d56".to_string(),
@@ -318,6 +327,8 @@ fn generate_fixtures() {
                 window_seconds: 10,
                 current_second: 0,
                 observed_seconds: 0,
+                wire: Bytes::default(),
+                tunnel: Bytes::default(),
                 endpoints: vec![],
                 omitted_endpoints: 0,
             },

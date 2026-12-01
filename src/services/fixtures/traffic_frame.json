@@ -3,6 +3,14 @@
     "window_seconds": 10,
     "current_second": 42,
     "observed_seconds": 10,
+    "wire": {
+      "sent": 520000,
+      "received": 5300000
+    },
+    "tunnel": {
+      "sent": 90000,
+      "received": 2500000
+    },
     "endpoints": [
       {
         "id": "9f2c4e81a07b3d56",

@@ -73,17 +73,24 @@ describe("TrafficFrameResponseSchema fixtures", () => {
 });
 
 describe("averageRates", () => {
-  it("averages each direction over the observed seconds, on the wire only", () => {
-    // Tunnel destinations are the same bytes pre-encryption; counting them doubles the VPN's traffic.
+  it("reads the tunnel while connected", () => {
     const parsed = TrafficFrameResponseSchema.parse(frame);
-    const rates = averageRates(parsed.frame);
-    expect(rates.sent).toBe((120_000 + 300_000 + 12_000 + 2_400 + 600) / 10);
-    expect(rates.received).toBe((4_800_000 + 90_000 + 40_000 + 6_100) / 10);
+    const rates = averageRates(parsed.frame, true);
+    expect(rates.sent).toBe(90_000 / 10);
+    expect(rates.received).toBe(2_500_000 / 10);
+  });
+
+  it("reads the unfiltered wire totals while not connected", () => {
+    // Above the listed endpoints' sum: one-way relays count too.
+    const parsed = TrafficFrameResponseSchema.parse(frame);
+    const rates = averageRates(parsed.frame, false);
+    expect(rates.sent).toBe(520_000 / 10);
+    expect(rates.received).toBe(5_300_000 / 10);
   });
 
   it("is zero before the first second completes", () => {
     const parsed = TrafficFrameResponseSchema.parse(failed);
-    expect(averageRates(parsed.frame)).toEqual({ sent: 0, received: 0 });
+    expect(averageRates(parsed.frame, false)).toEqual({ sent: 0, received: 0 });
   });
 });
 
