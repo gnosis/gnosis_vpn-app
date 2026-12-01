@@ -16,6 +16,8 @@ interface TrafficReadoutProps {
   received: number;
   /** False while nothing is being captured; the figures dim. */
   live: boolean;
+  /** Which capture the figures read: the tunnel while connected, the wire otherwise. */
+  source: "wire" | "tunnel";
 }
 
 /** Downstream and upstream in an inset track of two raised cells; a click switches units. */
@@ -27,7 +29,14 @@ export default function TrafficReadout(props: TrafficReadoutProps) {
   const [upPeak, setUpPeak] = createSignal(0);
 
   const step = 1 - Math.exp(-UPDATE_MS / 1000 / EASE_SECONDS);
+  let source = props.source;
   const timer = setInterval(() => {
+    // A wire peak would stand in for the tunnel's and pin the unit.
+    if (props.source !== source) {
+      source = props.source;
+      setDownPeak(0);
+      setUpPeak(0);
+    }
     const nextDown = down() + (props.received - down()) * step;
     const nextUp = up() + (props.sent - up()) * step;
     setDown(nextDown);

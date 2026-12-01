@@ -40,7 +40,7 @@ pub struct Frame {
     pub current_second: u64,
     /// Below `window_seconds` until capture has run for a full window.
     pub observed_seconds: u64,
-    /// Unfiltered: forward and return relays can differ, so each carries one-way bulk traffic.
+    // Unfiltered: forward and return relays can differ, so each carries one-way bulk traffic.
     pub wire: Bytes,
     pub tunnel: Bytes,
     /// The globe's view: two-way only, wire endpoints first, then tunnel destinations, each busiest first.
