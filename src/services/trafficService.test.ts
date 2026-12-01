@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   averageRates,
-  connectedExit,
+  readConnection,
   TrafficFrameResponseSchema,
 } from "./trafficService.ts";
 
@@ -94,35 +94,44 @@ describe("averageRates", () => {
   });
 });
 
-describe("connectedExit", () => {
+describe("readConnection", () => {
   const exit = routeHealth.destinations[0];
   const status = {
     ...connected,
     destinations: [exit],
     exit_names: routeHealth.exit_names,
   };
+  const disconnectedView = { connected: false, exit: null };
 
   it("names the exit the service is connected to", () => {
-    expect(connectedExit({ Ok: status })).toEqual({
-      id: "test-exit",
-      title: "test-exit",
-      flag: "de",
-      country: "Germany",
+    expect(readConnection({ Ok: status })).toEqual({
+      connected: true,
+      exit: {
+        id: "test-exit",
+        title: "test-exit",
+        flag: "de",
+        country: "Germany",
+      },
     });
   });
 
-  it("has no exit while not connected", () => {
+  it("is disconnected while not connected", () => {
     const disconnected = { type: "disconnected" };
-    expect(connectedExit({ Ok: { ...status, connection: disconnected } }))
-      .toBeNull();
+    expect(readConnection({ Ok: { ...status, connection: disconnected } }))
+      .toEqual(disconnectedView);
   });
 
-  it("has no exit when the connected destination is not listed", () => {
-    expect(connectedExit({ Ok: { ...status, destinations: [] } })).toBeNull();
+  it("stays connected without an exit when the destination is not listed", () => {
+    expect(readConnection({ Ok: { ...status, destinations: [] } })).toEqual({
+      connected: true,
+      exit: null,
+    });
   });
 
-  it("has no exit without a status answer", () => {
-    expect(connectedExit({ Ok: null })).toBeNull();
-    expect(connectedExit({ Err: "service not running" })).toBeNull();
+  it("is disconnected without a status answer", () => {
+    expect(readConnection({ Ok: null })).toEqual(disconnectedView);
+    expect(readConnection({ Err: "service not running" })).toEqual(
+      disconnectedView,
+    );
   });
 });

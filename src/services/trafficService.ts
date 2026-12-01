@@ -87,24 +87,35 @@ export interface ConnectedExit {
   country: string | null;
 }
 
-/** Reads the exit from a `status` event payload; anything but a parsable Connected answer means no exit. */
-export function connectedExit(payload: unknown): ConnectedExit | null {
+export interface ConnectionView {
+  connected: boolean;
+  /** Null when connected to a destination the status doesn't list. */
+  exit: ConnectedExit | null;
+}
+
+const DISCONNECTED: ConnectionView = { connected: false, exit: null };
+
+/** Reads a `status` event payload; anything but a parsable Connected answer means disconnected. */
+export function readConnection(payload: unknown): ConnectionView {
   const answer = z.object({ Ok: z.unknown() }).safeParse(payload);
-  if (!answer.success) return null;
+  if (!answer.success) return DISCONNECTED;
   const status = StatusResponseSchema.safeParse(answer.data.Ok);
-  if (!status.success) return null;
+  if (!status.success) return DISCONNECTED;
   const connection = status.data.connection;
-  if (connection.type !== "connected") return null;
+  if (connection.type !== "connected") return DISCONNECTED;
   const exitId = connection.destination;
   const exit = status.data.destinations.find((entry) =>
     entry.destination.id === exitId
   );
-  if (!exit) return null;
+  if (!exit) return { connected: true, exit: null };
   return {
-    id: exit.destination.id,
-    title: destinationTitle(exit.destination),
-    flag: exit.destination.geo?.country ?? "",
-    country: destinationCountry(exit.destination),
+    connected: true,
+    exit: {
+      id: exit.destination.id,
+      title: destinationTitle(exit.destination),
+      flag: exit.destination.geo?.country ?? "",
+      country: destinationCountry(exit.destination),
+    },
   };
 }
 
@@ -133,7 +144,7 @@ export async function stopTrafficCapture(): Promise<void> {
   await invoke("traffic_stop");
 }
 
-export async function fetchConnectedExit(): Promise<ConnectedExit | null> {
+export async function fetchConnection(): Promise<ConnectionView> {
   const cached = await invoke<{ status: unknown }>("get_cached_state");
-  return connectedExit(cached.status);
+  return readConnection(cached.status);
 }

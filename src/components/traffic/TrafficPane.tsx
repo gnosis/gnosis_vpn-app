@@ -8,11 +8,11 @@ import { logInfo, logWarn } from "@src/utils/appLog.ts";
 import {
   averageRates,
   type CaptureStatus,
-  type ConnectedExit,
-  connectedExit,
-  fetchConnectedExit,
+  type ConnectionView,
+  fetchConnection,
   fetchTrafficFrame,
   listTrafficInterfaces,
+  readConnection,
   startTrafficCapture,
   stopTrafficCapture,
   type TrafficFrame,
@@ -28,13 +28,19 @@ export default function TrafficPane() {
   const [busy, setBusy] = createSignal(true);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [gap, setGap] = createSignal(false);
-  const [exit, setExit] = createSignal<ConnectedExit | null>(null);
+  const [connection, setConnection] = createSignal<ConnectionView>({
+    connected: false,
+    exit: null,
+  });
 
   let disposed = false;
   let polling = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const live = () => capture()?.active === true;
+  const exit = () => connection().exit;
+  // The tunnel carries the traffic even when its exit isn't listed.
+  const connected = () => connection().connected;
   const endpoints = createMemo(() => {
     const all = frame()?.endpoints ?? [];
     // Tunnel destinations hang off the exit, so they go once it does.
@@ -47,7 +53,6 @@ export default function TrafficPane() {
   const endpointCount = () =>
     endpoints().length + (frame()?.omitted_endpoints ?? 0);
   const observedSeconds = () => frame()?.observed_seconds ?? 0;
-  const connected = () => exit() !== null;
   const rates = createMemo(() => {
     const current = frame();
     return current && live()
@@ -129,12 +134,12 @@ export default function TrafficPane() {
     let unlistenStatus: (() => void) | undefined;
     void (async () => {
       const unlisten = await listen("status", (event) => {
-        setExit(connectedExit(event.payload));
+        setConnection(readConnection(event.payload));
       });
       if (disposed) unlisten();
       else unlistenStatus = unlisten;
-      const cached = await fetchConnectedExit();
-      if (!disposed) setExit(cached);
+      const cached = await fetchConnection();
+      if (!disposed) setConnection(cached);
     })().catch((error) => {
       logWarn(`cannot follow the connection status: ${error}`);
     });
