@@ -3,10 +3,11 @@ import "@src/index.css";
 import { render } from "solid-js/web";
 import App from "./windows/App.tsx";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { logError, logWarn } from "@src/utils/appLog.ts";
+import { useSettingsStore } from "@src/stores/settingsStore.ts";
+import { resolveTheme, type Theme, toTheme } from "@src/utils/theme.ts";
 
 // Last-resort trail for errors nothing else caught (e.g. the async init IIFEs).
 globalThis.addEventListener("error", (e) => {
@@ -18,12 +19,8 @@ globalThis.addEventListener("unhandledrejection", (e) => {
 globalThis.addEventListener("contextmenu", (e) => e.preventDefault());
 globalThis.addEventListener("dragstart", (e) => e.preventDefault());
 
-function applyTheme(theme: string) {
-  if (theme === "dark") {
-    document.documentElement.classList.add("dark");
-  } else {
-    document.documentElement.classList.remove("dark");
-  }
+function applyTheme(theme: Theme) {
+  document.documentElement.classList.toggle("dark", theme === "dark");
 }
 
 (() => {
@@ -33,6 +30,18 @@ function applyTheme(theme: string) {
   root.innerHTML = "";
 
   render(() => {
+    const [settings, settingsActions] = useSettingsStore();
+    // Resolve the preference here because WebKitGTK may not reflect the native theme.
+    const [windowTheme, setWindowTheme] = createSignal<Theme | null>(null);
+    createEffect(() => {
+      const reported = windowTheme();
+      if (reported !== null) {
+        applyTheme(resolveTheme(settings.theme, reported));
+        // index.html reads this before first paint, when settings are not loaded yet.
+        localStorage.setItem("theme", settings.theme);
+      }
+    });
+
     onMount(() => {
       let disposed = false;
       let cleanup: (() => void) | undefined;
@@ -42,31 +51,15 @@ function applyTheme(theme: string) {
         let unlistenTauri: () => void = () => {};
         let unlistenLinux: () => void = () => {};
 
-        // index.html applies initial colors via a CSS media query.
-        // Apply the backend theme to set the Tailwind .dark class consistently across all OS.
-        let initialApplied = false;
-        try {
-          const initial = await invoke<string>("get_initial_theme");
-          applyTheme(initial);
-          initialApplied = true;
-        } catch (e) {
-          logWarn(`[theme] initial theme fetch failed: ${e}`);
-        }
+        // Wait for settings before resolving the theme, so a saved pin is not undone.
+        await settingsActions.load();
 
         // Each block is isolated so a failure in one does not skip the others.
         try {
           const mq = globalThis.matchMedia("(prefers-color-scheme: dark)");
-          // Apply if backend failed, or if it returned a stale value that disagrees with the
-          // current OS state — matchMedia is always current, backend can be stale.
-          const mqTheme = mq.matches ? "dark" : "light";
-          if (
-            !initialApplied ||
-            document.documentElement.classList.contains("dark") !== mq.matches
-          ) {
-            applyTheme(mqTheme);
-          }
+          setWindowTheme(mq.matches ? "dark" : "light");
           const handleMediaChange = (e: MediaQueryListEvent) =>
-            applyTheme(e.matches ? "dark" : "light");
+            setWindowTheme(e.matches ? "dark" : "light");
           mq.addEventListener("change", handleMediaChange);
           mqCleanup = () => mq.removeEventListener("change", handleMediaChange);
         } catch (e) {
@@ -78,20 +71,19 @@ function applyTheme(theme: string) {
         try {
           unlistenTauri = await curWindow.onThemeChanged(
             ({ payload: theme }) => {
-              applyTheme(theme);
+              setWindowTheme(toTheme(theme));
             },
           );
         } catch (e) {
           logWarn(`[theme] onThemeChanged setup failed: ${e}`);
         }
 
-        // Linux: backend emits "os-theme-changed" via XDG Desktop Portal / gsettings fallback.
-        // Registering on macOS is a harmless no-op: this event is never emitted there.
+        // Auto re-sends the OS theme on all platforms because a pin can mask it.
         try {
           unlistenLinux = await listen<string>(
             "os-theme-changed",
             ({ payload: theme }) => {
-              applyTheme(theme);
+              setWindowTheme(toTheme(theme));
             },
           );
         } catch (e) {
@@ -105,8 +97,7 @@ function applyTheme(theme: string) {
         };
       };
 
-      // initTheme never rejects: each of the 4 async operations has its own try/catch,
-      // so no rejection propagates. The .catch() is intentionally absent.
+      // Settings loading and listener setup handle their own failures.
       initTheme().then((c) => {
         if (disposed) c();
         else cleanup = c;

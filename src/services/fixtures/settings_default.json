@@ -13,5 +13,6 @@
   "showDetailedMetrics": false,
   "showExitCost": true,
   "advancedView": false,
-  "bootstrapMode": false
+  "bootstrapMode": false,
+  "theme": "auto"
 }

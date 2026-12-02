@@ -24,6 +24,7 @@
     showDetailedMetrics: false,
     showExitCost: true,
     advancedView: false,
+    theme: "auto",
     ...(fixture.settings ?? {}),
   };
 
@@ -97,7 +98,6 @@
     // The window resize itself is the real app's; pass --size 820x612 to see the pane.
     traffic_pane: () => null,
     get_cached_state: () => fixture.cached_state,
-    get_initial_theme: () => fixture.theme ?? "dark",
     get_log_uploader_website_url: () =>
       fixture.logUploaderWebsiteUrl ?? "https://log-uploader.gnosisvpn.com/",
     get_platform: () => fixture.platform ?? "linux",
@@ -275,8 +275,7 @@
     },
   };
 
-  // index.tsx trusts matchMedia over the backend theme, so force it in both directions —
-  // the browser's own prefers-color-scheme follows the host OS, not the fixture.
+  // Override the host OS theme so matchMedia follows the fixture.
   const wantDark = (fixture.theme ?? "dark") === "dark";
   const origMatchMedia = globalThis.matchMedia.bind(globalThis);
   globalThis.matchMedia = (query) => {

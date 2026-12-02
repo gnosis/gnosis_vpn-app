@@ -1,8 +1,8 @@
 //! Theme detection and change handling for app windows.
-//! Provides startup theme detection and OS theme change monitoring on Linux via the XDG Desktop Portal.
 
-#[cfg_attr(target_os = "macos", allow(unused_imports))]
-use tauri::{AppHandle, Emitter, Manager, State};
+use crate::settings::{SettingsStore, ThemePreference};
+
+use tauri::{AppHandle, Emitter, Manager};
 
 #[cfg(target_os = "linux")]
 use ashpd::desktop::settings::{ColorScheme, Settings as XdgSettings};
@@ -46,6 +46,12 @@ fn linux_theme_from_portal() -> Option<tauri::Theme> {
     theme
 }
 
+#[cfg(target_os = "linux")]
+fn os_theme_changed(app: &AppHandle, theme: tauri::Theme) {
+    let _ = app.emit("os-theme-changed", theme_name(theme));
+    set_window_theme_on_auto(app, Some(theme));
+}
+
 /// Fallback theme monitor for environments without a working XDG Desktop Portal.
 /// Watches gsettings color-scheme and gtk-theme keys and emits "os-theme-changed".
 #[cfg(target_os = "linux")]
@@ -54,7 +60,7 @@ fn spawn_gsettings_monitor(app: AppHandle) {
     fn run_monitor(
         app: AppHandle,
         key: &'static str,
-        to_theme: impl Fn(&str) -> Option<&'static str> + Send + 'static,
+        to_theme: impl Fn(&str) -> Option<tauri::Theme> + Send + 'static,
     ) {
         std::thread::spawn(move || {
             let mut child = match Command::new("gsettings")
@@ -83,17 +89,18 @@ fn spawn_gsettings_monitor(app: AppHandle) {
                     }
                 };
                 if let Some(theme) = to_theme(&line) {
-                    tracing::info!(target: "theme", theme, %key, "os theme changed");
-                    let _ = app.emit("os-theme-changed", theme);
+                    tracing::info!(target: "theme", theme = theme_name(theme), %key, "os theme changed");
+                    os_theme_changed(&app, theme);
                 }
             }
         });
     }
     run_monitor(app.clone(), "color-scheme", |line| {
         if line.contains("prefer-dark") {
-            Some("dark")
-        } else if line.contains("prefer-light") {
-            Some("light")
+            Some(tauri::Theme::Dark)
+        } else if line.contains("prefer-light") || line.contains("default") {
+            // GNOME reports a return to light as 'default'.
+            Some(tauri::Theme::Light)
         } else {
             None
         }
@@ -101,9 +108,9 @@ fn spawn_gsettings_monitor(app: AppHandle) {
     run_monitor(app, "gtk-theme", |line| {
         let lower = line.to_lowercase();
         if lower.contains("-dark") || lower.contains("dark") {
-            Some("dark")
+            Some(tauri::Theme::Dark)
         } else if !line.is_empty() {
-            Some("light")
+            Some(tauri::Theme::Light)
         } else {
             None
         }
@@ -138,18 +145,13 @@ pub fn spawn_linux_theme_monitor(app: AppHandle) {
         {
             // NoPreference is treated as light: on GNOME/Debian, switching to light
             // emits NoPreference rather than PreferLight.
-            let is_dark = matches!(color_scheme, ColorScheme::PreferDark);
-            let theme_str = if is_dark { "dark" } else { "light" };
-            tracing::info!(target: "theme", theme = theme_str, "os theme changed");
-            let _ = app.emit("os-theme-changed", theme_str);
-            let theme = if is_dark {
+            let theme = if matches!(color_scheme, ColorScheme::PreferDark) {
                 tauri::Theme::Dark
             } else {
                 tauri::Theme::Light
             };
-            for window in app.webview_windows().into_values() {
-                let _ = window.set_theme(Some(theme));
-            }
+            tracing::info!(target: "theme", theme = theme_name(theme), "os theme changed");
+            os_theme_changed(&app, theme);
         }
         // Stream ended (portal restart/disconnect) — fall back so monitoring continues.
         tracing::warn!(target: "theme", cause = "portal stream ended", "falling back to gsettings monitor");
@@ -157,9 +159,7 @@ pub fn spawn_linux_theme_monitor(app: AppHandle) {
     });
 }
 
-/// OS theme at startup: seeds [`InitialTheme`] state so the frontend can apply dark/light on all OS.
-/// Defaults to dark theme.
-pub fn system_theme() -> tauri::Theme {
+fn system_theme() -> tauri::Theme {
     #[cfg(target_os = "linux")]
     {
         // Query XDG portal directly
@@ -181,14 +181,50 @@ pub fn system_theme() -> tauri::Theme {
     }
 }
 
-/// Initial theme computed at startup so the frontend can apply dark/light to app windows on all OS.
-/// Resolved to light or dark (defaults to dark when OS reports no preference).
-pub struct InitialTheme(pub tauri::Theme);
+fn theme_name(theme: tauri::Theme) -> &'static str {
+    match theme {
+        tauri::Theme::Light => "light",
+        _ => "dark",
+    }
+}
 
-#[tauri::command]
-pub fn get_initial_theme(state: State<InitialTheme>) -> String {
-    match state.0 {
-        tauri::Theme::Light => "light".to_string(),
-        _ => "dark".to_string(),
+fn set_window_theme(app: &AppHandle, theme: Option<tauri::Theme>) {
+    for window in app.webview_windows().into_values() {
+        if let Err(e) = window.set_theme(theme) {
+            tracing::warn!(target: "theme", error = %e, "cannot set window theme");
+        }
+    }
+}
+
+/// Runs on the main thread, like `update_settings`, so a new pin cannot interleave.
+fn set_window_theme_on_auto(app: &AppHandle, theme: Option<tauri::Theme>) {
+    let handle = app.clone();
+    let queued = app.run_on_main_thread(move || {
+        if handle.state::<SettingsStore>().current().theme == ThemePreference::Auto {
+            set_window_theme(&handle, theme);
+        }
+    });
+    if let Err(e) = queued {
+        tracing::warn!(target: "theme", error = %e, "cannot queue window theme update");
+    }
+}
+
+/// Auto re-sends the OS theme because a pin may have masked it.
+pub fn apply_preference(app: &AppHandle, pref: ThemePreference) {
+    tracing::info!(target: "theme", preference = ?pref, "applying theme preference");
+    match pref {
+        ThemePreference::Light => set_window_theme(app, Some(tauri::Theme::Light)),
+        ThemePreference::Dark => set_window_theme(app, Some(tauri::Theme::Dark)),
+        ThemePreference::Auto => {
+            let app = app.clone();
+            // The portal query can block until timeout.
+            tauri::async_runtime::spawn_blocking(move || {
+                let os = system_theme();
+                // GTK reads None as light, so pin the OS theme on Linux.
+                let theme = cfg!(target_os = "linux").then_some(os);
+                set_window_theme_on_auto(&app, theme);
+                let _ = app.emit("os-theme-changed", theme_name(os));
+            });
+        }
     }
 }

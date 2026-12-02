@@ -7,51 +7,59 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/gnosis.svg" />
     <title>Gnosis VPN</title>
+    <script>
+    // Set the class before paint: the saved pin (mirrored by index.tsx) wins over the OS.
+    const pin = localStorage.getItem("theme");
+    document.documentElement.classList.toggle(
+      "dark",
+      pin === "dark" ||
+        (pin !== "light" && matchMedia("(prefers-color-scheme: dark)").matches),
+    );
+    </script>
   </head>
 
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
     <style>
-    :root {
-      --color-bg-primary: #121219;
-      --color-text-primary: #f9fafb;
-    }
-    @media (prefers-color-scheme: light) {
+    /* Layered so index.css's tokens win once it loads. */
+    @layer splash {
       :root {
+        --color-bg-primary: #121219;
+        --color-text-primary: #f9fafb;
+      }
+      :root:not(.dark) {
         --color-bg-primary: #f4f4f6;
         --color-text-primary: #0f0f0f;
       }
-    }
-    body {
-      margin: 0;
-      background-color: var(--color-bg-primary);
-      color: var(--color-text-primary);
-    }
-    #root .loading-screen {
-      position: relative;
-      height: 100vh;
-      padding: 0 1.5rem;
-      box-sizing: border-box;
-    }
-    /* Mirrors --golden-logo-y in index.css; this copy renders before that stylesheet exists. */
-    #root .loading-screen .logo-anchor {
-      position: absolute;
-      left: 1.5rem;
-      right: 1.5rem;
-      top: 38.2%;
-      transform: translateY(-50%);
-    }
-    /* display:block matches Tailwind's preflight on the Solid copy, which has no inline baseline gap. */
-    #root .loading-screen .logo-svg {
-      display: block;
-      width: auto;
-      height: 3rem;
-      margin: 0 auto;
-      color: #ffffff;
-    }
-    /* Mirrors --color-logo-ink in index.css. */
-    @media (prefers-color-scheme: light) {
+      body {
+        margin: 0;
+        background-color: var(--color-bg-primary);
+        color: var(--color-text-primary);
+      }
+      #root .loading-screen {
+        position: relative;
+        height: 100vh;
+        padding: 0 1.5rem;
+        box-sizing: border-box;
+      }
+      /* Mirrors --golden-logo-y in index.css; this copy renders before that stylesheet exists. */
+      #root .loading-screen .logo-anchor {
+        position: absolute;
+        left: 1.5rem;
+        right: 1.5rem;
+        top: 38.2%;
+        transform: translateY(-50%);
+      }
+      /* display:block matches Tailwind's preflight on the Solid copy, which has no inline baseline gap. */
       #root .loading-screen .logo-svg {
+        display: block;
+        width: auto;
+        height: 3rem;
+        margin: 0 auto;
+        color: #ffffff;
+      }
+      /* Mirrors --color-logo-ink in index.css. */
+      :root:not(.dark) #root .loading-screen .logo-svg {
         color: #1a1751;
       }
     }
