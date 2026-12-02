@@ -593,9 +593,12 @@ export function createAppStore(): AppStoreTuple {
     // An issue's retries count up, so each one is logged.
     const progress = (c: Connection): string | null => {
       if (!("step" in c) || c.step === null) return null;
-      return c.issue
-        ? `${c.step}, ${c.issue.kind} (retry ${c.issue.attempts})`
-        : c.step;
+      if (!c.issue) return c.step;
+      const { kind, attempts, message } = c.issue;
+      const kindText = "reason" in kind
+        ? `${kind.type}/${kind.reason}`
+        : kind.type;
+      return `${c.step}, ${kindText} (retry ${attempts}): ${message}`;
     };
     const progressChanged = typeChanged || progress(prev) !== progress(next);
 

@@ -84,8 +84,28 @@ describe("advanceProgress", () => {
 describe("issueCaption", () => {
   it("names the issue at the exit and counts the retries", () => {
     expect(
-      issueCaption({ kind: "insufficient_funds", attempts: 2 }, "Berlin"),
+      issueCaption(
+        {
+          kind: { type: "insufficient_funds" },
+          attempts: 2,
+          message: "deposit refused",
+        },
+        "Berlin",
+      ),
     ).toBe("Not enough funds to pay the exit in Berlin · retry 2");
+  });
+
+  it("only says an internal fault is slow, without its cause", () => {
+    expect(
+      issueCaption(
+        {
+          kind: { type: "internal", reason: "routing" },
+          attempts: 3,
+          message: "no route to peer",
+        },
+        "Berlin",
+      ),
+    ).toBe("Connecting to Berlin takes longer than usual · retry 3");
   });
 });
 
