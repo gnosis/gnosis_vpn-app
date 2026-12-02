@@ -37,6 +37,8 @@ function applyTheme(theme: Theme) {
       const reported = windowTheme();
       if (reported !== null) {
         applyTheme(resolveTheme(settings.theme, reported));
+        // index.html reads this before first paint, when settings are not loaded yet.
+        localStorage.setItem("theme", settings.theme);
       }
     });
 

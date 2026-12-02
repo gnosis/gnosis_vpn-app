@@ -49,9 +49,7 @@ fn linux_theme_from_portal() -> Option<tauri::Theme> {
 #[cfg(target_os = "linux")]
 fn os_theme_changed(app: &AppHandle, theme: tauri::Theme) {
     let _ = app.emit("os-theme-changed", theme_name(theme));
-    if app.state::<SettingsStore>().current().theme == ThemePreference::Auto {
-        set_window_theme(app, Some(theme));
-    }
+    set_window_theme_on_auto(app, Some(theme));
 }
 
 /// Fallback theme monitor for environments without a working XDG Desktop Portal.
@@ -100,7 +98,8 @@ fn spawn_gsettings_monitor(app: AppHandle) {
     run_monitor(app.clone(), "color-scheme", |line| {
         if line.contains("prefer-dark") {
             Some(tauri::Theme::Dark)
-        } else if line.contains("prefer-light") {
+        } else if line.contains("prefer-light") || line.contains("default") {
+            // GNOME reports a return to light as 'default'.
             Some(tauri::Theme::Light)
         } else {
             None
@@ -197,6 +196,19 @@ fn set_window_theme(app: &AppHandle, theme: Option<tauri::Theme>) {
     }
 }
 
+/// Runs on the main thread, like `update_settings`, so a new pin cannot interleave.
+fn set_window_theme_on_auto(app: &AppHandle, theme: Option<tauri::Theme>) {
+    let handle = app.clone();
+    let queued = app.run_on_main_thread(move || {
+        if handle.state::<SettingsStore>().current().theme == ThemePreference::Auto {
+            set_window_theme(&handle, theme);
+        }
+    });
+    if let Err(e) = queued {
+        tracing::warn!(target: "theme", error = %e, "cannot queue window theme update");
+    }
+}
+
 /// Auto re-sends the OS theme because a pin may have masked it.
 pub fn apply_preference(app: &AppHandle, pref: ThemePreference) {
     tracing::info!(target: "theme", preference = ?pref, "applying theme preference");
@@ -208,15 +220,9 @@ pub fn apply_preference(app: &AppHandle, pref: ThemePreference) {
             // The portal query can block until timeout.
             tauri::async_runtime::spawn_blocking(move || {
                 let os = system_theme();
-                // Preserve a pin selected during the query.
-                if app.state::<SettingsStore>().current().theme != ThemePreference::Auto {
-                    return;
-                }
                 // GTK reads None as light, so pin the OS theme on Linux.
-                #[cfg(target_os = "linux")]
-                set_window_theme(&app, Some(os));
-                #[cfg(not(target_os = "linux"))]
-                set_window_theme(&app, None);
+                let theme = cfg!(target_os = "linux").then_some(os);
+                set_window_theme_on_auto(&app, theme);
                 let _ = app.emit("os-theme-changed", theme_name(os));
             });
         }

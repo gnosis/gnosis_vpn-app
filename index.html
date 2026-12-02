@@ -8,10 +8,12 @@
     <link rel="icon" type="image/svg+xml" href="/gnosis.svg" />
     <title>Gnosis VPN</title>
     <script>
-    // Set the class before paint to prevent a light flash on dark launches.
+    // Set the class before paint: the saved pin (mirrored by index.tsx) wins over the OS.
+    const pin = localStorage.getItem("theme");
     document.documentElement.classList.toggle(
       "dark",
-      matchMedia("(prefers-color-scheme: dark)").matches,
+      pin === "dark" ||
+        (pin !== "light" && matchMedia("(prefers-color-scheme: dark)").matches),
     );
     </script>
   </head>
@@ -19,17 +21,15 @@
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
     <style>
-    /* Let app tokens override the OS-based splash when the theme is pinned. */
+    /* Layered so index.css's tokens win once it loads. */
     @layer splash {
       :root {
         --color-bg-primary: #121219;
         --color-text-primary: #f9fafb;
       }
-      @media (prefers-color-scheme: light) {
-        :root {
-          --color-bg-primary: #f4f4f6;
-          --color-text-primary: #0f0f0f;
-        }
+      :root:not(.dark) {
+        --color-bg-primary: #f4f4f6;
+        --color-text-primary: #0f0f0f;
       }
       body {
         margin: 0;
@@ -59,10 +59,8 @@
         color: #ffffff;
       }
       /* Mirrors --color-logo-ink in index.css. */
-      @media (prefers-color-scheme: light) {
-        #root .loading-screen .logo-svg {
-          color: #1a1751;
-        }
+      :root:not(.dark) #root .loading-screen .logo-svg {
+        color: #1a1751;
       }
     }
     </style>
