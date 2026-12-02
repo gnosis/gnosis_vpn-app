@@ -39,7 +39,13 @@ describe("rate readout", () => {
   });
 
   it("treats unusable values as zero", () => {
-    expect(show(-5, "bits")).toBe("0,0 bit/s");
-    expect(show(Number.NaN, "bytes")).toBe("0,0 B/s");
+    expect(show(-5, "bits")).toBe("0 bit/s");
+    expect(show(Number.NaN, "bytes")).toBe("0 B/s");
+  });
+
+  it("shows nothing below a tenth as a plain zero", () => {
+    expect(show(0, "bits")).toBe("0 bit/s");
+    expect(show(0.006, "bits")).toBe("0 bit/s");
+    expect(show(0.0125, "bits")).toBe("0,1 bit/s");
   });
 });

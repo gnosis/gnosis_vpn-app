@@ -38,6 +38,7 @@ export function rateScale(
 /** Two significant digits with a decimal comma ("9,9", "32", "110"); finer steps only flicker. */
 export function formatRate(bytesPerSecond: number, scale: RateScale): string {
   const value = usable(bytesPerSecond) / scale.bytesPerUnit;
+  if (value < 0.05) return "0";
   if (value < 9.95) return value.toFixed(1).replace(".", ",");
   if (value < 99.5) return value.toFixed(0);
   return String(Math.round(value / 10) * 10);
