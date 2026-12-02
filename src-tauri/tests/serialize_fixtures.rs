@@ -503,8 +503,11 @@ fn generate_fixtures() {
             phase: Some(ipc::ConnectPhase::KillswitchLockdown),
             step: Some(ipc::ConnectStep::Securing),
             issue: Some(ipc::ConnectIssue {
-                kind: ipc::ConnectIssueKind::PaymentRouteUnavailable,
+                kind: ipc::ConnectIssueKind::RegistrationFailed {
+                    reason: ipc::RegistrationFailure::Timeout,
+                },
                 attempts: 2,
+                message: "Request timed out".to_string(),
             }),
         }),
     );

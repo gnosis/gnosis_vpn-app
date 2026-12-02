@@ -21,9 +21,13 @@
     },
     "issue": {
       "kind": {
-        "type": "payment_route_unavailable"
+        "type": "registration_failed",
+        "reason": {
+          "type": "timeout"
+        }
       },
-      "attempts": 2
+      "attempts": 2,
+      "message": "Request timed out"
     }
   },
   "disconnecting": [],

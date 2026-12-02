@@ -38,18 +38,41 @@ export const ConnectStepSchema = z
     v.type === "paying" ? `paying_${v.payment}` : v.type
   );
 
+export const ConnectIssueKindSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("exit_unreachable") }),
+  z.object({ type: z.literal("payment_route_unavailable") }),
+  z.object({
+    type: z.literal("registration_failed"),
+    reason: unitVariant([
+      "timeout",
+      "connection_reset",
+      "local_listener_unreachable",
+      "not_found",
+      "request",
+      "invalid_url",
+    ]),
+  }),
+  z.object({ type: z.literal("payment_failed") }),
+  z.object({ type: z.literal("insufficient_funds") }),
+  z.object({ type: z.literal("tunnel_unverified") }),
+  z.object({
+    type: z.literal("internal"),
+    reason: unitVariant([
+      "runtime",
+      "surb_config",
+      "routing",
+      "wire_guard",
+      "remote_data",
+    ]),
+  }),
+]);
+
 export const ConnectIssueSchema = z.object({
-  kind: unitVariant([
-    "exit_unreachable",
-    "payment_route_unavailable",
-    "registration_failed",
-    "payment_failed",
-    "insufficient_funds",
-    "tunnel_unverified",
-    "other",
-  ]),
+  kind: ConnectIssueKindSchema,
   // In a row, across the daemon's retries of this connect.
   attempts: z.number(),
+  // Raw root cause for the log; captions key on kind, which is what the user can act on.
+  message: z.string(),
 });
 export type ConnectIssue = z.infer<typeof ConnectIssueSchema>;
 
