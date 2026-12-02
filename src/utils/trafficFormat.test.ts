@@ -8,12 +8,12 @@ const show = (bytesPerSecond: number, family: "bits" | "bytes") => {
 };
 
 describe("rate readout", () => {
-  it("keeps two significant digits", () => {
+  it("keeps two significant digits below a hundred, whole numbers above", () => {
     expect(show(1_237.5, "bits")).toBe("9,9 kbit/s");
     expect(show(4_000, "bits")).toBe("32 kbit/s");
-    expect(show(13_925, "bits")).toBe("110 kbit/s");
+    expect(show(13_925, "bits")).toBe("111 kbit/s");
     expect(show(475_000, "bits")).toBe("3,8 Mbit/s");
-    expect(show(476_000, "bytes")).toBe("480 kB/s");
+    expect(show(476_000, "bytes")).toBe("476 kB/s");
   });
 
   it("shows a decimal comma below ten", () => {
@@ -22,10 +22,10 @@ describe("rate readout", () => {
   });
 
   it("switches unit before the figure rounds to a thousand", () => {
-    expect(show(124_300, "bits")).toBe("990 kbit/s");
-    expect(show(124_375, "bits")).toBe("1,0 Mbit/s");
+    expect(show(124_900, "bits")).toBe("999 kbit/s");
+    expect(show(124_950, "bits")).toBe("1,0 Mbit/s");
     expect(show(157_000_000, "bits")).toBe("1,3 Gbit/s");
-    expect(show(995, "bytes")).toBe("1,0 kB/s");
+    expect(show(999.5, "bytes")).toBe("1,0 kB/s");
     expect(show(1_500_000_000, "bytes")).toBe("1,5 GB/s");
   });
 
