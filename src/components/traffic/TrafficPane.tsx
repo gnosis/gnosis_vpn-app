@@ -20,6 +20,8 @@ import {
 
 /** Frame cadence; one request is in flight at a time. */
 const FRAME_INTERVAL_MS = 100;
+/** Restart cadence once capture broke, like the status poll while the service is unreachable. */
+const RESTART_INTERVAL_MS = 5_000;
 
 /** Live traffic beside the main screen; capture runs only while it is mounted, so every opening starts empty. */
 export default function TrafficPane() {
@@ -37,6 +39,7 @@ export default function TrafficPane() {
   let disposed = false;
   let polling = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let restartTimer: ReturnType<typeof setTimeout> | undefined;
 
   const live = () => capture()?.active === true;
   const exit = () => connection().exit;
@@ -65,6 +68,16 @@ export default function TrafficPane() {
     timer = undefined;
   };
 
+  // The warning stays until a restart succeeds; logged only when the reason changes.
+  const fail = (reason: string) => {
+    stopPolling();
+    if (failure() !== reason) logWarn(`traffic capture failed: ${reason}`);
+    setFailure(reason);
+    setFrame(null);
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(() => void start(), RESTART_INTERVAL_MS);
+  };
+
   const tick = async () => {
     if (disposed || !polling) return;
     try {
@@ -73,21 +86,14 @@ export default function TrafficPane() {
       setFrame(response.frame);
       setCapture(response.capture);
       setGap(response.gap);
-      setFailure(null);
       if (!response.capture.active) {
-        stopPolling();
-        // Surface an unexpected end with a way to start over.
         const reason = response.capture.error ??
-          (response.capture.ended
-            ? `Capture ended: ${response.capture.ended}`
-            : null);
-        if (reason) setFailure(reason);
+          `Capture ended: ${response.capture.ended ?? "unknown reason"}`;
+        fail(reason);
         return;
       }
     } catch (error) {
-      logWarn(`traffic frame request failed: ${error}`);
-      setFailure(String(error));
-      stopPolling();
+      fail(String(error));
       return;
     }
     timer = setTimeout(() => void tick(), FRAME_INTERVAL_MS);
@@ -95,17 +101,14 @@ export default function TrafficPane() {
 
   const start = async () => {
     stopPolling();
-    setBusy(true);
-    setFailure(null);
     setGap(false);
-    setFrame(null);
     try {
       const list = await listTrafficInterfaces();
       if (disposed) return;
       // No picker in the pane: the default route's interface carries the traffic worth showing.
       const chosen = list.find((entry) => entry.is_default) ?? list[0];
       if (!chosen) {
-        setFailure("No interface available to capture on");
+        fail("No interface available to capture on");
         return;
       }
       // A previous session may still be running; the daemon replaces it anyway.
@@ -114,16 +117,16 @@ export default function TrafficPane() {
       if (disposed) return;
       setCapture(status);
       if (!status.active) {
-        setFailure(status.error ?? status.ended ?? "capture did not start");
+        fail(status.error ?? status.ended ?? "capture did not start");
         return;
       }
       logInfo(`traffic capture started on ${chosen.id}`);
+      setFailure(null);
       polling = true;
       void tick();
     } catch (error) {
       if (disposed) return;
-      logWarn(`traffic capture failed to start: ${error}`);
-      setFailure(String(error));
+      fail(String(error));
     } finally {
       if (!disposed) setBusy(false);
     }
@@ -149,6 +152,7 @@ export default function TrafficPane() {
   onCleanup(() => {
     disposed = true;
     stopPolling();
+    clearTimeout(restartTimer);
     void stopTrafficCapture().catch(() => {});
   });
 
@@ -214,16 +218,7 @@ export default function TrafficPane() {
           }
         >
           {(message) => (
-            <>
-              <span class="min-w-0 flex-1 text-text-red">{message()}</span>
-              <button
-                type="button"
-                class="rounded-lg bg-accent px-3 py-1 text-xs text-accent-text hover:bg-accent-hover"
-                onClick={() => void start()}
-              >
-                Retry
-              </button>
-            </>
+            <span class="min-w-0 flex-1 text-text-red">{message()}</span>
           )}
         </Show>
       </footer>
