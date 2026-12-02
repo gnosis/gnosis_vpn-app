@@ -32,11 +32,16 @@ function applyTheme(theme: Theme) {
 
   render(() => {
     const [settings, settingsActions] = useSettingsStore();
-    // The OS paths below only report; the user's Theme setting decides what is shown.
-    const [osTheme, setOsTheme] = createSignal<Theme | null>(null);
+    // The window's theme as the paths below report it: the OS theme on Auto, but under a
+    // Light/Dark pin some of them report the pin instead. The Theme setting decides what is shown.
+    // Rust pins the native window too, yet Linux is why this is still resolved here:
+    // WebKitGTK is not trusted to carry that pin, or an OS change, into prefers-color-scheme.
+    const [windowTheme, setWindowTheme] = createSignal<Theme | null>(null);
     createEffect(() => {
-      const os = osTheme();
-      if (os !== null) applyTheme(resolveTheme(settings.theme, os));
+      const reported = windowTheme();
+      if (reported !== null) {
+        applyTheme(resolveTheme(settings.theme, reported));
+      }
     });
 
     onMount(() => {
@@ -59,15 +64,15 @@ function applyTheme(theme: Theme) {
           logWarn(`[theme] initial theme fetch failed: ${e}`);
         }
         await settingsLoaded;
-        if (initial !== null) setOsTheme(initial);
+        if (initial !== null) setWindowTheme(initial);
 
         // Each block is isolated so a failure in one does not skip the others.
         try {
           const mq = globalThis.matchMedia("(prefers-color-scheme: dark)");
           // matchMedia is always current, the backend's startup reading can be stale.
-          setOsTheme(mq.matches ? "dark" : "light");
+          setWindowTheme(mq.matches ? "dark" : "light");
           const handleMediaChange = (e: MediaQueryListEvent) =>
-            setOsTheme(e.matches ? "dark" : "light");
+            setWindowTheme(e.matches ? "dark" : "light");
           mq.addEventListener("change", handleMediaChange);
           mqCleanup = () => mq.removeEventListener("change", handleMediaChange);
         } catch (e) {
@@ -79,7 +84,7 @@ function applyTheme(theme: Theme) {
         try {
           unlistenTauri = await curWindow.onThemeChanged(
             ({ payload: theme }) => {
-              setOsTheme(toTheme(theme));
+              setWindowTheme(toTheme(theme));
             },
           );
         } catch (e) {
@@ -92,7 +97,7 @@ function applyTheme(theme: Theme) {
           unlistenLinux = await listen<string>(
             "os-theme-changed",
             ({ payload: theme }) => {
-              setOsTheme(toTheme(theme));
+              setWindowTheme(toTheme(theme));
             },
           );
         } catch (e) {

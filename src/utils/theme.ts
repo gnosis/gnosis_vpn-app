@@ -2,12 +2,15 @@ import type { ThemePreference } from "@src/stores/settingsStore.ts";
 
 export type Theme = "light" | "dark";
 
-/** The theme to render: the user's pin, or the OS theme on "auto". */
-export function resolveTheme(preference: ThemePreference, os: Theme): Theme {
-  return preference === "auto" ? os : preference;
+/** The theme to render: the user's pin, or on "auto" the window's theme, which then follows the OS. */
+export function resolveTheme(
+  preference: ThemePreference,
+  windowTheme: Theme,
+): Theme {
+  return preference === "auto" ? windowTheme : preference;
 }
 
-/** Narrows an OS report to a theme; anything but "light" counts as dark, as in Rust. */
+/** Narrows a reported theme to light or dark; anything but "light" counts as dark, as in Rust. */
 export function toTheme(value: string): Theme {
   return value === "light" ? "light" : "dark";
 }

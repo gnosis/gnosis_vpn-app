@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { resolveTheme, toTheme } from "./theme.ts";
 
 describe("resolveTheme", () => {
-  it("follows the OS on auto", () => {
+  it("follows the window theme on auto", () => {
     expect(resolveTheme("auto", "light")).toBe("light");
     expect(resolveTheme("auto", "dark")).toBe("dark");
   });
 
-  it("keeps a pin whatever the OS says", () => {
+  it("keeps a pin whatever the window reports", () => {
     expect(resolveTheme("light", "light")).toBe("light");
     expect(resolveTheme("light", "dark")).toBe("light");
     expect(resolveTheme("dark", "light")).toBe("dark");
