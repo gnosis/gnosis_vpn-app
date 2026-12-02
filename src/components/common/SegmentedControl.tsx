@@ -1,7 +1,6 @@
 import { For } from "solid-js";
 import { segmentStateClass } from "@src/components/settings/segment.ts";
 
-/** Small pills of which exactly one is pressed, e.g. the exit list's sort order. */
 export default function SegmentedControl<T extends string>(props: {
   ariaLabel: string;
   options: readonly { value: T; label: string }[];

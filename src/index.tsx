@@ -31,10 +31,7 @@ function applyTheme(theme: Theme) {
 
   render(() => {
     const [settings, settingsActions] = useSettingsStore();
-    // The window's theme as the paths below report it: the OS theme on Auto, but under a
-    // Light/Dark pin some of them report the pin instead. The Theme setting decides what is shown.
-    // Rust pins the native window too, yet Linux is why this is still resolved here:
-    // WebKitGTK is not trusted to carry that pin, or an OS change, into prefers-color-scheme.
+    // Resolve the preference here because WebKitGTK may not reflect the native theme.
     const [windowTheme, setWindowTheme] = createSignal<Theme | null>(null);
     createEffect(() => {
       const reported = windowTheme();
@@ -52,8 +49,7 @@ function applyTheme(theme: Theme) {
         let unlistenTauri: () => void = () => {};
         let unlistenLinux: () => void = () => {};
 
-        // index.html already set the .dark class from prefers-color-scheme, before first paint.
-        // Nothing is resolved until the settings are in, so a Light/Dark pin is not undone meanwhile.
+        // Wait for settings before resolving the theme, so a saved pin is not undone.
         await settingsActions.load();
 
         // Each block is isolated so a failure in one does not skip the others.
@@ -80,8 +76,7 @@ function applyTheme(theme: Theme) {
           logWarn(`[theme] onThemeChanged setup failed: ${e}`);
         }
 
-        // Linux: backend emits "os-theme-changed" via XDG Desktop Portal / gsettings fallback.
-        // All OS: also emitted on a switch back to Auto, since a pin masks the OS theme.
+        // Auto re-sends the OS theme on all platforms because a pin can mask it.
         try {
           unlistenLinux = await listen<string>(
             "os-theme-changed",
@@ -100,8 +95,7 @@ function applyTheme(theme: Theme) {
         };
       };
 
-      // initTheme never rejects: the settings load and each listener setup handle their own
-      // failures, so no rejection propagates. The .catch() is intentionally absent.
+      // Settings loading and listener setup handle their own failures.
       initTheme().then((c) => {
         if (disposed) c();
         else cleanup = c;

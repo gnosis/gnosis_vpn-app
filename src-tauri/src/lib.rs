@@ -310,7 +310,6 @@ pub fn run() {
             tracing::info!(target: "settings", path = %settings_path.display(), settings = ?settings_store.current(), "loaded");
             app.manage(settings_store);
 
-            // The window follows the OS unless a Light/Dark pin overrides it
             let theme_preference = app.state::<SettingsStore>().current().theme;
             if theme_preference != ThemePreference::Auto {
                 apply_theme_preference(app.handle(), theme_preference);

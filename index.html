@@ -8,8 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/gnosis.svg" />
     <title>Gnosis VPN</title>
     <script>
-    // index.css themes by this class, not by the media query the splash uses: set it before
-    // first paint, or a dark launch shows index.css's light tokens until index.tsx resolves the theme.
+    // Set the class before paint to prevent a light flash on dark launches.
     document.documentElement.classList.toggle(
       "dark",
       matchMedia("(prefers-color-scheme: dark)").matches,
@@ -20,7 +19,7 @@
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
     <style>
-    /* Layered so index.css's unlayered tokens win once loaded: a Light/Dark pin can differ from the OS. */
+    /* Let app tokens override the OS-based splash when the theme is pinned. */
     @layer splash {
       :root {
         --color-bg-primary: #121219;

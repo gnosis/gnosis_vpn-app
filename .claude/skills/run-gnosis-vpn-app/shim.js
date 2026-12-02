@@ -275,8 +275,7 @@
     },
   };
 
-  // The app reads the OS theme from matchMedia, so force it in both directions —
-  // the browser's own prefers-color-scheme follows the host OS, not the fixture.
+  // Override the host OS theme so matchMedia follows the fixture.
   const wantDark = (fixture.theme ?? "dark") === "dark";
   const origMatchMedia = globalThis.matchMedia.bind(globalThis);
   globalThis.matchMedia = (query) => {

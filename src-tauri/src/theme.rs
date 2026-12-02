@@ -1,6 +1,4 @@
 //! Theme detection and change handling for app windows.
-//! Provides OS theme detection, OS theme change monitoring on Linux via the XDG Desktop Portal,
-//! and pins the window theme when the user picks Light or Dark.
 
 use crate::settings::{SettingsStore, ThemePreference};
 
@@ -48,7 +46,6 @@ fn linux_theme_from_portal() -> Option<tauri::Theme> {
     theme
 }
 
-/// Reports an OS theme change to the frontend and, on Auto, moves the native window with it.
 #[cfg(target_os = "linux")]
 fn os_theme_changed(app: &AppHandle, theme: tauri::Theme) {
     let _ = app.emit("os-theme-changed", theme_name(theme));
@@ -163,7 +160,6 @@ pub fn spawn_linux_theme_monitor(app: AppHandle) {
     });
 }
 
-/// The OS theme right now. Defaults to dark theme.
 fn system_theme() -> tauri::Theme {
     #[cfg(target_os = "linux")]
     {
@@ -201,8 +197,7 @@ fn set_window_theme(app: &AppHandle, theme: Option<tauri::Theme>) {
     }
 }
 
-/// Pins the native window theme (title bar, `prefers-color-scheme`) to the user's choice.
-/// Auto hands it back to the OS and re-sends the OS theme, which the pin may have masked.
+/// Auto re-sends the OS theme because a pin may have masked it.
 pub fn apply_preference(app: &AppHandle, pref: ThemePreference) {
     tracing::info!(target: "theme", preference = ?pref, "applying theme preference");
     match pref {
@@ -210,14 +205,14 @@ pub fn apply_preference(app: &AppHandle, pref: ThemePreference) {
         ThemePreference::Dark => set_window_theme(app, Some(tauri::Theme::Dark)),
         ThemePreference::Auto => {
             let app = app.clone();
-            // the portal query blocks for up to its timeout
+            // The portal query can block until timeout.
             tauri::async_runtime::spawn_blocking(move || {
                 let os = system_theme();
-                // a Light/Dark pick made during that query keeps its pin
+                // Preserve a pin selected during the query.
                 if app.state::<SettingsStore>().current().theme != ThemePreference::Auto {
                     return;
                 }
-                // GTK reads None as light, so Linux pins the OS theme instead
+                // GTK reads None as light, so pin the OS theme on Linux.
                 #[cfg(target_os = "linux")]
                 set_window_theme(&app, Some(os));
                 #[cfg(not(target_os = "linux"))]

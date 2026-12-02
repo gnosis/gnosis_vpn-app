@@ -95,7 +95,6 @@ export const SettingsSchema = z.object({
   advancedView: z.boolean(),
   // the service runs only its bootstrap exits and relayers
   bootstrapMode: z.boolean(),
-  // "auto" follows the OS
   theme: ThemePreferenceSchema,
 });
 export type SettingsState = z.infer<typeof SettingsSchema>;
