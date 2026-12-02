@@ -32,7 +32,7 @@ export default function TrafficReadout(props: TrafficReadoutProps) {
   const step = 1 - Math.exp(-UPDATE_MS / 1000 / EASE_SECONDS);
   let source = props.source;
   const timer = setInterval(() => {
-    // A wire peak would stand in for the tunnel's and pin the unit.
+    // A wire peak would stand in for the tunnel's.
     if (props.source !== source) {
       source = props.source;
       setDown(0);
@@ -55,8 +55,8 @@ export default function TrafficReadout(props: TrafficReadoutProps) {
     value: () => number,
     peak: () => number,
   ) => {
-    // From the peak, so the figure and its peak share a unit and the unit settles once.
-    const scale = () => rateScale(peak(), family());
+    const scale = () => rateScale(value(), family());
+    const peakScale = () => rateScale(peak(), family());
     return (
       <div class="flex min-w-0 flex-col gap-0.5 rounded-[10px] bg-traffic-cell px-3 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.12)]">
         <span class="flex items-center gap-1.5 font-mono text-[10px] tracking-[1.5px] text-text-muted">
@@ -76,7 +76,7 @@ export default function TrafficReadout(props: TrafficReadoutProps) {
           </span>
         </span>
         <span class="font-mono text-[10px] text-text-muted">
-          peak {formatRate(peak(), scale())}
+          peak {formatRate(peak(), peakScale())} {peakScale().unit}
         </span>
       </div>
     );

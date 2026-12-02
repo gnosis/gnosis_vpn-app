@@ -8,8 +8,20 @@ const show = (bytesPerSecond: number, family: "bits" | "bytes") => {
 };
 
 describe("rate readout", () => {
+  it("shows bits and bytes per second as whole numbers", () => {
+    expect(show(0, "bits")).toBe("0 bit/s");
+    expect(show(100, "bits")).toBe("800 bit/s");
+    expect(show(999, "bytes")).toBe("999 B/s");
+  });
+
+  it("switches to kilo before the figure reaches a thousand", () => {
+    expect(show(124.95, "bits")).toBe("1,0 kbit/s");
+    expect(show(4_000, "bits")).toBe("32,0 kbit/s");
+    expect(show(999.5, "bytes")).toBe("1,00 kB/s");
+  });
+
   it("shows megabits with one decimal and a decimal comma", () => {
-    expect(show(0, "bits")).toBe("0,0 Mbit/s");
+    expect(show(124_950, "bits")).toBe("1,0 Mbit/s");
     expect(show(475_000, "bits")).toBe("3,8 Mbit/s");
     expect(show(124_900_000, "bits")).toBe("999,2 Mbit/s");
   });
@@ -21,7 +33,8 @@ describe("rate readout", () => {
   });
 
   it("shows megabytes with two decimals until a hundred", () => {
-    expect(show(476_000, "bytes")).toBe("0,48 MB/s");
+    expect(show(476_000, "bytes")).toBe("476,0 kB/s");
+    expect(show(4_760_000, "bytes")).toBe("4,76 MB/s");
     expect(show(125_000_000, "bytes")).toBe("125,0 MB/s");
     expect(show(1_500_000_000, "bytes")).toBe("1,50 GB/s");
   });
@@ -40,13 +53,8 @@ describe("rate readout", () => {
     }
   });
 
-  it("formats a figure in the scale it is given, so value and peak match", () => {
-    const peak = rateScale(157_000_000, "bits");
-    expect(formatRate(12_500_000, peak)).toBe("0,10");
-  });
-
   it("treats unusable values as zero", () => {
-    expect(show(-5, "bits")).toBe("0,0 Mbit/s");
-    expect(show(Number.NaN, "bytes")).toBe("0,00 MB/s");
+    expect(show(-5, "bits")).toBe("0 bit/s");
+    expect(show(Number.NaN, "bytes")).toBe("0 B/s");
   });
 });
