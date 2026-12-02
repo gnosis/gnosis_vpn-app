@@ -3,7 +3,6 @@ import "@src/index.css";
 import { render } from "solid-js/web";
 import App from "./windows/App.tsx";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { logError, logWarn } from "@src/utils/appLog.ts";
@@ -53,23 +52,13 @@ function applyTheme(theme: Theme) {
         let unlistenTauri: () => void = () => {};
         let unlistenLinux: () => void = () => {};
 
-        // index.html applies initial colors via a CSS media query.
-        // Apply the backend theme to set the Tailwind .dark class consistently across all OS.
-        // Waits for the settings too, so a Light/Dark pin never flashes the OS theme first.
-        const settingsLoaded = settingsActions.load();
-        let initial: Theme | null = null;
-        try {
-          initial = toTheme(await invoke<string>("get_initial_theme"));
-        } catch (e) {
-          logWarn(`[theme] initial theme fetch failed: ${e}`);
-        }
-        await settingsLoaded;
-        if (initial !== null) setWindowTheme(initial);
+        // index.html already set the .dark class from prefers-color-scheme, before first paint.
+        // Nothing is resolved until the settings are in, so a Light/Dark pin is not undone meanwhile.
+        await settingsActions.load();
 
         // Each block is isolated so a failure in one does not skip the others.
         try {
           const mq = globalThis.matchMedia("(prefers-color-scheme: dark)");
-          // matchMedia is always current, the backend's startup reading can be stale.
           setWindowTheme(mq.matches ? "dark" : "light");
           const handleMediaChange = (e: MediaQueryListEvent) =>
             setWindowTheme(e.matches ? "dark" : "light");
@@ -111,8 +100,8 @@ function applyTheme(theme: Theme) {
         };
       };
 
-      // initTheme never rejects: each of the 4 async operations has its own try/catch,
-      // so no rejection propagates. The .catch() is intentionally absent.
+      // initTheme never rejects: the settings load and each listener setup handle their own
+      // failures, so no rejection propagates. The .catch() is intentionally absent.
       initTheme().then((c) => {
         if (disposed) c();
         else cleanup = c;

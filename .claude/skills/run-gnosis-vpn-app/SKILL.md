@@ -219,12 +219,12 @@ nix fmt
 - **Screen changes are throttled.** `App.tsx` enforces `MIN_SCREEN_DISPLAY_TIME`
   (1333 ms) between screen switches. The driver waits this out after mount, but
   add `wait 1500` after any action that triggers a screen transition.
-- **Theme comes from `matchMedia`, not the backend.** `index.tsx` overrides the
-  backend theme with `prefers-color-scheme`, and headless Chromium follows the
+- **Theme comes from `matchMedia`, not the backend.** `index.html` and
+  `index.tsx` read `prefers-color-scheme`, and headless Chromium follows the
   host OS's setting. `shim.js` patches `matchMedia` to answer with the fixture's
-  theme (both directions) — answering `get_initial_theme` alone is not enough.
-  That is the OS theme; `settings.theme` (`"light"`/`"dark"`, default `"auto"`)
-  pins the app's theme over it, as the Settings → Theme control does.
+  theme (both directions). That is the OS theme; `settings.theme`
+  (`"light"`/`"dark"`, default `"auto"`) pins the app's theme over it, as the
+  Settings → Theme control does.
 - **Tooltips need a focused window.** Headless Chromium never focuses the page,
   so `gateOnWindowFocus` blocks every tooltip (the "Feature coming" ones too).
   Fire `window.dispatchEvent(new Event('focus'))` in an `eval` before a

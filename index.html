@@ -7,6 +7,14 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/gnosis.svg" />
     <title>Gnosis VPN</title>
+    <script>
+    // index.css themes by this class, not by the media query the splash uses: set it before
+    // first paint, or a dark launch shows index.css's light tokens until index.tsx resolves the theme.
+    document.documentElement.classList.toggle(
+      "dark",
+      matchMedia("(prefers-color-scheme: dark)").matches,
+    );
+    </script>
   </head>
 
   <body>

@@ -42,12 +42,9 @@ use icons::{IconState, TrayIconState, determine_tray_icon, start_icon_heartbeat}
 use platform::{Platform, PlatformInterface, get_platform, get_system_info};
 use service_control::{get_service_not_running_info, start_service};
 use settings::{SettingsStore, ThemePreference, get_settings, update_settings};
+use theme::apply_preference as apply_theme_preference;
 #[cfg(target_os = "linux")]
 use theme::spawn_linux_theme_monitor;
-#[cfg_attr(target_os = "macos", allow(unused_imports))]
-use theme::{
-    InitialTheme, apply_preference as apply_theme_preference, get_initial_theme, system_theme,
-};
 use toolkit::get_toolkit_version;
 use tray::{
     PendingSettings, create_tray_menu, handle_tray_event, show_settings, take_settings_target,
@@ -313,10 +310,7 @@ pub fn run() {
             tracing::info!(target: "settings", path = %settings_path.display(), settings = ?settings_store.current(), "loaded");
             app.manage(settings_store);
 
-            // First step: OS theme for the app window, overridden by a Light/Dark pin
-            let theme = system_theme();
-            tracing::info!(target: "theme", theme = ?theme, "initial os theme");
-            app.manage(InitialTheme(theme));
+            // The window follows the OS unless a Light/Dark pin overrides it
             let theme_preference = app.state::<SettingsStore>().current().theme;
             if theme_preference != ThemePreference::Auto {
                 apply_theme_preference(app.handle(), theme_preference);
@@ -569,7 +563,6 @@ pub fn run() {
             upload_logs,
             log_from_frontend,
             set_app_icon,
-            get_initial_theme,
             get_log_uploader_website_url,
             check_update,
             get_cached_state,
