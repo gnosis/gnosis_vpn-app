@@ -205,7 +205,11 @@ describe("StatusResponseSchema", () => {
     expect(reconnecting.data?.connection).toMatchObject({
       type: "reconnecting",
       step: "securing",
-      issue: { kind: "payment_route_unavailable", attempts: 2 },
+      issue: {
+        kind: { type: "registration_failed", reason: "timeout" },
+        attempts: 2,
+        message: "Request timed out",
+      },
     });
   });
 

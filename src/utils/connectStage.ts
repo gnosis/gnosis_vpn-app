@@ -51,7 +51,10 @@ export function stepCap(step: ConnectStep | null): number {
   return next === undefined ? 1 : STEP_START[next] - CREEP_HEADROOM;
 }
 
-const ISSUE_TEXT: Record<ConnectIssue["kind"], (exit: string) => string> = {
+const ISSUE_TEXT: Record<
+  ConnectIssue["kind"]["type"],
+  (exit: string) => string
+> = {
   exit_unreachable: (exit) => `The exit in ${exit} does not answer`,
   payment_route_unavailable: (exit) =>
     `The exit in ${exit} cannot reach the payment service`,
@@ -59,12 +62,13 @@ const ISSUE_TEXT: Record<ConnectIssue["kind"], (exit: string) => string> = {
   payment_failed: (exit) => `Paying the exit in ${exit} failed`,
   insufficient_funds: (exit) => `Not enough funds to pay the exit in ${exit}`,
   tunnel_unverified: (exit) => `The tunnel to ${exit} does not answer yet`,
-  other: (exit) => `Connecting to ${exit} failed`,
+  // A fault on this host the user cannot act on, so only say it is slow.
+  internal: (exit) => `Connecting to ${exit} takes longer than usual`,
 };
 
 /** The daemon retries every issue in place, so the caption counts the retries. */
 export function issueCaption(issue: ConnectIssue, exitName: string): string {
-  return `${ISSUE_TEXT[issue.kind](exitName)} · retry ${issue.attempts}`;
+  return `${ISSUE_TEXT[issue.kind.type](exitName)} · retry ${issue.attempts}`;
 }
 
 function approach(
