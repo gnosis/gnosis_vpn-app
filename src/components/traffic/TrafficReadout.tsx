@@ -58,7 +58,7 @@ export default function TrafficReadout(props: TrafficReadoutProps) {
     const scale = () => rateScale(value(), family());
     const peakScale = () => rateScale(peak(), family());
     return (
-      <div class="flex min-w-0 flex-col gap-0.5 rounded-[10px] bg-traffic-cell px-3 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.12)]">
+      <div class="flex min-w-0 flex-col items-center gap-0.5 rounded-[10px] bg-traffic-cell px-3 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.12)]">
         <span class="flex items-center gap-1.5 font-mono text-[10px] tracking-[1.5px] text-text-muted">
           <span class={`size-2 rounded-full ${dotClass}`} aria-hidden="true" />
           {label}
