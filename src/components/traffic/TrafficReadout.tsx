@@ -90,7 +90,7 @@ export default function TrafficReadout(props: TrafficReadoutProps) {
       onClick={() => setFamily((f) => (f === "bits" ? "bytes" : "bits"))}
     >
       <span
-        class={`col-span-2 px-2 pt-0.5 font-mono text-[10px] tracking-[1.5px] transition-colors duration-300 ${
+        class={`col-span-2 pt-1.5 pb-1 text-center font-mono text-[10px] tracking-[1.5px] transition-colors duration-300 ${
           props.live ? "text-text-muted" : "text-text-muted/50"
         }`}
       >
