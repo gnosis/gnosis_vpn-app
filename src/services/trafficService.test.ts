@@ -73,24 +73,27 @@ describe("TrafficFrameResponseSchema fixtures", () => {
 });
 
 describe("averageRates", () => {
-  it("reads the tunnel while connected", () => {
+  it("reads the tunnel totals", () => {
     const parsed = TrafficFrameResponseSchema.parse(frame);
-    const rates = averageRates(parsed.frame, true);
+    const rates = averageRates(parsed.frame, "tunnel");
     expect(rates.sent).toBe(90_000 / 10);
     expect(rates.received).toBe(2_500_000 / 10);
   });
 
-  it("reads the unfiltered wire totals while not connected", () => {
+  it("reads the unfiltered wire totals", () => {
     // Above the listed endpoints' sum: one-way relays count too.
     const parsed = TrafficFrameResponseSchema.parse(frame);
-    const rates = averageRates(parsed.frame, false);
+    const rates = averageRates(parsed.frame, "wire");
     expect(rates.sent).toBe(520_000 / 10);
     expect(rates.received).toBe(5_300_000 / 10);
   });
 
   it("is zero before the first second completes", () => {
     const parsed = TrafficFrameResponseSchema.parse(failed);
-    expect(averageRates(parsed.frame, false)).toEqual({ sent: 0, received: 0 });
+    expect(averageRates(parsed.frame, "wire")).toEqual({
+      sent: 0,
+      received: 0,
+    });
   });
 });
 
@@ -101,11 +104,12 @@ describe("readConnection", () => {
     destinations: [exit],
     exit_names: routeHealth.exit_names,
   };
-  const disconnectedView = { connected: false, exit: null };
+  const disconnectedView = { connected: false, exit: null, rateSource: "wire" };
 
   it("names the exit the service is connected to", () => {
     expect(readConnection({ Ok: status })).toEqual({
       connected: true,
+      rateSource: "tunnel",
       exit: {
         id: "test-exit",
         title: "test-exit",
@@ -125,7 +129,35 @@ describe("readConnection", () => {
     expect(readConnection({ Ok: { ...status, destinations: [] } })).toEqual({
       connected: true,
       exit: null,
+      rateSource: "tunnel",
     });
+  });
+
+  it("reads the tunnel while connecting or reconnecting", () => {
+    const connectingView = {
+      connected: false,
+      exit: null,
+      rateSource: "tunnel",
+    };
+    const connecting = {
+      type: "connecting",
+      destination: "test-exit",
+      since: 0,
+      step: { type: "securing" },
+      issue: null,
+      pix: null,
+    };
+    const reconnecting = {
+      type: "reconnecting",
+      destination: "test-exit",
+      since: 0,
+      step: null,
+      issue: null,
+    };
+    expect(readConnection({ Ok: { ...status, connection: connecting } }))
+      .toEqual(connectingView);
+    expect(readConnection({ Ok: { ...status, connection: reconnecting } }))
+      .toEqual(connectingView);
   });
 
   it("is disconnected without a status answer", () => {

@@ -67,13 +67,16 @@ export type TrafficFrameResponse = z.infer<typeof TrafficFrameResponseSchema>;
 // Derived Values
 // ==========================================
 
-/** Bytes per second; while connected the tunnel's, since the wire carries relay overhead and probing even during a stall. */
+/** Which capture side the rate figures read. */
+export type RateSource = "wire" | "tunnel";
+
+/** Bytes per second over one side of the capture window. */
 export function averageRates(
   frame: TrafficFrame,
-  connected: boolean,
+  source: RateSource,
 ): { sent: number; received: number } {
   if (frame.observed_seconds === 0) return { sent: 0, received: 0 };
-  const side = connected ? frame.tunnel : frame.wire;
+  const side = source === "tunnel" ? frame.tunnel : frame.wire;
   return {
     sent: side.sent / frame.observed_seconds,
     received: side.received / frame.observed_seconds,
@@ -91,9 +94,20 @@ export interface ConnectionView {
   connected: boolean;
   /** Null when connected to a destination the status doesn't list. */
   exit: ConnectedExit | null;
+  // Tunnel from Connect on: the wire carries relay overhead, probing and other apps' traffic.
+  rateSource: RateSource;
 }
 
-const DISCONNECTED: ConnectionView = { connected: false, exit: null };
+const DISCONNECTED: ConnectionView = {
+  connected: false,
+  exit: null,
+  rateSource: "wire",
+};
+const CONNECTING: ConnectionView = {
+  connected: false,
+  exit: null,
+  rateSource: "tunnel",
+};
 
 /** Reads a `status` event payload; anything but a parsable Connected answer means disconnected. */
 export function readConnection(payload: unknown): ConnectionView {
@@ -102,14 +116,16 @@ export function readConnection(payload: unknown): ConnectionView {
   const status = StatusResponseSchema.safeParse(answer.data.Ok);
   if (!status.success) return DISCONNECTED;
   const connection = status.data.connection;
-  if (connection.type !== "connected") return DISCONNECTED;
+  if (connection.type === "disconnected") return DISCONNECTED;
+  if (connection.type !== "connected") return CONNECTING;
   const exitId = connection.destination;
   const exit = status.data.destinations.find((entry) =>
     entry.destination.id === exitId
   );
-  if (!exit) return { connected: true, exit: null };
+  if (!exit) return { connected: true, exit: null, rateSource: "tunnel" };
   return {
     connected: true,
+    rateSource: "tunnel",
     exit: {
       id: exit.destination.id,
       title: destinationTitle(exit.destination),

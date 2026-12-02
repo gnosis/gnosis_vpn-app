@@ -4,6 +4,7 @@ import {
   type RateFamily,
   rateScale,
 } from "@src/utils/trafficFormat.ts";
+import type { RateSource } from "@src/services/trafficService.ts";
 
 /** About five updates a second stays readable. */
 const UPDATE_MS = 200;
@@ -16,8 +17,8 @@ interface TrafficReadoutProps {
   received: number;
   /** False while nothing is being captured; the figures dim. */
   live: boolean;
-  /** Which capture the figures read: the tunnel while connected, the wire otherwise. */
-  source: "wire" | "tunnel";
+  /** Which capture the figures read: the tunnel from Connect on, the wire otherwise. */
+  source: RateSource;
 }
 
 /** Downstream and upstream in an inset track of two raised cells; a click switches units. */
@@ -88,6 +89,13 @@ export default function TrafficReadout(props: TrafficReadoutProps) {
       class="mx-auto mb-3 grid w-[calc(100%-40px)] max-w-95 cursor-default grid-cols-2 gap-1 rounded-[14px] bg-traffic-track p-1 text-left select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-traffic-gt"
       onClick={() => setFamily((f) => (f === "bits" ? "bytes" : "bits"))}
     >
+      <span
+        class={`col-span-2 px-2 pt-0.5 font-mono text-[10px] tracking-[1.5px] transition-colors duration-300 ${
+          props.live ? "text-text-muted" : "text-text-muted/50"
+        }`}
+      >
+        {props.source === "tunnel" ? "VPN TUNNEL" : "NETWORK"}
+      </span>
       {cell("DOWNSTREAM", "bg-traffic-sync", down, downPeak)}
       {cell("UPSTREAM", "bg-traffic-sync-hi", up, upPeak)}
     </button>

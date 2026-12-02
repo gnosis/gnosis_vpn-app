@@ -31,6 +31,7 @@ export default function TrafficPane() {
   const [connection, setConnection] = createSignal<ConnectionView>({
     connected: false,
     exit: null,
+    rateSource: "wire",
   });
 
   let disposed = false;
@@ -39,8 +40,6 @@ export default function TrafficPane() {
 
   const live = () => capture()?.active === true;
   const exit = () => connection().exit;
-  // The tunnel carries the traffic even when its exit isn't listed.
-  const connected = () => connection().connected;
   const endpoints = createMemo(() => {
     const all = frame()?.endpoints ?? [];
     // Tunnel destinations hang off the exit, so they go once it does.
@@ -56,7 +55,7 @@ export default function TrafficPane() {
   const rates = createMemo(() => {
     const current = frame();
     return current && live()
-      ? averageRates(current, connected())
+      ? averageRates(current, connection().rateSource)
       : { sent: 0, received: 0 };
   });
 
@@ -193,7 +192,7 @@ export default function TrafficPane() {
         sent={rates().sent}
         received={rates().received}
         live={live()}
-        source={connected() ? "tunnel" : "wire"}
+        source={connection().rateSource}
       />
 
       <footer class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-border px-3.5 pt-2.5 pb-3 text-[11px] text-text-secondary">
