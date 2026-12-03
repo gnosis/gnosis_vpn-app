@@ -113,6 +113,7 @@ describe("readConnection", () => {
       exit: {
         id: "test-exit",
         title: "test-exit",
+        shortId: "AaaAa",
         flag: "de",
         country: "Germany",
       },

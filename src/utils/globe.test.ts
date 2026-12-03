@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   angleBetween,
   arcPoints,
+  bowAwayFrom,
   cameraTarget,
   createStage,
   easeCamera,
   endpointGeo,
   exitGeo,
   FADE_SECONDS,
+  type Geo,
   geoOf,
   type ListedEndpoint,
   MAX_SHOWN_ENDPOINTS,
@@ -16,7 +18,9 @@ import {
   MIN_EXIT_ANGLE,
   projector,
   relayGeo,
+  returnRelay,
   stageEndpoints,
+  tunnelRelay,
   vec,
   YOU,
 } from "./globe.ts";
@@ -69,6 +73,27 @@ describe("sphere maths", () => {
   it("grows an arc only part of the way", () => {
     const half = arcPoints([0, 0], [0, 90], 0.5, 0);
     expect(geoOf(half[half.length - 1])[1]).toBeCloseTo(45, 6);
+  });
+});
+
+describe("bowed arcs", () => {
+  const dot = (a: readonly number[], b: readonly number[]) =>
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+  it("keeps both ends and swings the middle to the left of travel", () => {
+    const [from, to]: [Geo, Geo] = [[0, 0], [0, 60]];
+    const bowed = arcPoints(from, to, 1, 0, 30, 0.3);
+    expect(dot(bowed[0], vec(from))).toBeCloseTo(1, 6);
+    expect(dot(bowed[30], vec(to))).toBeCloseTo(1, 6);
+    // Eastward along the equator, left is north.
+    expect(bowed[15][2]).toBeGreaterThan(0.2);
+    expect(Math.hypot(...bowed[15])).toBeCloseTo(1, 6);
+  });
+
+  it("bows away from the other place", () => {
+    const [from, to]: [Geo, Geo] = [[0, 0], [0, 60]];
+    expect(bowAwayFrom(from, to, [40, 30])).toBe(-1);
+    expect(bowAwayFrom(from, to, [-40, 30])).toBe(1);
   });
 });
 
@@ -174,5 +199,80 @@ describe("stageEndpoints", () => {
     stageEndpoints(stage, [only], 1.5, () => 0);
     expect(stage.shown.get(only.id)?.dying).toBeNull();
     expect(stage.shown.get(only.id)?.born).toBe(0);
+  });
+});
+
+describe("tunnel relays", () => {
+  const exit = exitGeo("exit");
+  const staged = (endpoints: ListedEndpoint[]) => {
+    const stage = createStage();
+    for (let t = 0; t < 30; t += 0.1) {
+      stageEndpoints(stage, endpoints, t, () => 0);
+    }
+    return stage;
+  };
+  // Positive on one side of the You-to-exit line, negative on the other.
+  const side = (id: string) => {
+    const [a, b, p] = [vec(YOU), vec(exit), vec(relayGeo(id))];
+    return Math.sign(
+      (a[1] * b[2] - a[2] * b[1]) * p[0] + (a[2] * b[0] - a[0] * b[2]) * p[1] +
+        (a[0] * b[1] - a[1] * b[0]) * p[2],
+    );
+  };
+  const inView = (id: string) =>
+    angleBetween(cameraTarget(exit), relayGeo(id)) < 75;
+  const furthest = (relays: ListedEndpoint[]) =>
+    relays.reduce((far, relay) =>
+      angleBetween(YOU, relayGeo(relay.id)) >
+          angleBetween(YOU, relayGeo(far.id))
+        ? relay
+        : far
+    ).id;
+  const relays = listed(12, "relay");
+  const visible = relays.filter((relay) => inView(relay.id));
+
+  it("leaves over the relay furthest from You that stays in view, never another kind", () => {
+    const busyOther = { ...listed(1, "other", "b")[0], rate: 1e9 };
+    expect(visible.length).toBeGreaterThan(2);
+    expect(tunnelRelay(staged([...relays, busyOther]), null, exit)).toBe(
+      furthest(visible),
+    );
+    expect(tunnelRelay(staged([busyOther]), null, exit)).toBeNull();
+  });
+
+  it("keeps its relay while it is shown and moves on once it leaves", () => {
+    const stage = staged(relays);
+    const held = relays[5].id;
+    expect(tunnelRelay(stage, held, exit)).toBe(held);
+    const without = relays.filter((relay) => relay.id !== held);
+    stageEndpoints(stage, without, 31, () => 0);
+    expect(tunnelRelay(stage, held, exit)).not.toBe(held);
+  });
+
+  it("returns over another far relay, across the route when one is in view", () => {
+    const stage = staged(relays);
+    const outbound = tunnelRelay(stage, null, exit)!;
+    const across = visible.filter((relay) => side(relay.id) !== side(outbound));
+    expect(across.length).toBeGreaterThan(0);
+    expect(returnRelay(stage, null, outbound, exit)).toBe(furthest(across));
+  });
+
+  it("returns over the same side when it must, and over nothing with one relay", () => {
+    const outbound = relays[0].id;
+    const sameSide = relays.filter((relay) =>
+      side(relay.id) === side(outbound)
+    );
+    expect(sameSide.length).toBeGreaterThan(1);
+    const back = returnRelay(staged(sameSide), null, outbound, exit);
+    expect(back).not.toBeNull();
+    expect(back).not.toBe(outbound);
+    expect(returnRelay(staged([relays[0]]), null, outbound, exit)).toBeNull();
+  });
+
+  it("keeps its return relay unless that one becomes the outbound", () => {
+    const stage = staged(relays);
+    const held = relays[5].id;
+    expect(returnRelay(stage, held, relays[0].id, exit)).toBe(held);
+    expect(returnRelay(stage, held, held, exit)).not.toBe(held);
   });
 });

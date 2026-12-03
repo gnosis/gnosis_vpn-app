@@ -156,7 +156,7 @@ export default function TrafficPane() {
     void stopTrafficCapture().catch(() => {});
   });
 
-  const footerStatus = () => {
+  const headerStatus = () => {
     if (busy()) return "Starting capture…";
     if (!live()) return "Capture stopped";
     if (observedSeconds() === 0) return "Collecting traffic…";
@@ -173,8 +173,8 @@ export default function TrafficPane() {
         <span class="text-xs font-semibold text-text-primary">
           Live traffic
         </span>
-        <span class="text-[11px] text-text-secondary">
-          {observedSeconds() || frame()?.window_seconds || 10} s avg
+        <span class="text-[11px] text-text-secondary tabular-nums">
+          {headerStatus()}
         </span>
       </header>
 
@@ -199,12 +199,11 @@ export default function TrafficPane() {
         source={connection().rateSource}
       />
 
-      <footer class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-border px-3.5 pt-2.5 pb-3 text-[11px] text-text-secondary">
+      <footer class="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-border px-3 pt-2.5 pb-3 text-[11px] text-text-secondary">
         <Show
           when={failure()}
           fallback={
             <>
-              <span>{footerStatus()}</span>
               <TrafficLegend
                 relayCount={relayCount()}
                 connected={exit() !== null}

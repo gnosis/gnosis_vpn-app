@@ -4,7 +4,7 @@ import Tooltip from "@src/components/common/Tooltip.tsx";
 const RELAYS_TIP =
   "HOPR nodes this computer exchanges traffic with directly. Some of them carry your tunnel.";
 const TUNNEL_TIP =
-  "Your VPN tunnel runs through HOPR relays. This computer only sees its own connections, so the globe can't show which relay passes it on to the exit.";
+  "Your VPN tunnel runs through HOPR relays. This computer only sees its own connections, so the globe draws the tunnel out over one relay and back over another, and can't show which ones really carry it.";
 const VIA_VPN_TIP =
   "Sites and services reached through the tunnel. To them, your traffic comes from the exit.";
 const NOT_VIA_VPN_TIP =
@@ -35,18 +35,34 @@ function Swatch(props: { class: string; width: number; dash?: string }) {
 }
 
 function LegendItem(
-  props: { label: string; tip: string; swatch: Parameters<typeof Swatch>[0] },
+  props: {
+    label: string;
+    tip: string;
+    swatch: Parameters<typeof Swatch>[0];
+    /** Shown before the label in a two-digit slot, so a changing figure moves nothing. */
+    count?: number;
+    /** Keeps the label as wide as "HOPR relays" when the count makes it singular. */
+    reserveLabel?: boolean;
+  },
 ) {
   const descriptionId = createUniqueId();
   return (
     <Tooltip content={<span>{props.tip}</span>} triggerClass="w-fit shrink-0">
       <span
-        class="inline-flex cursor-help items-center gap-1.5"
+        class="inline-flex cursor-help items-center gap-1.5 font-mono whitespace-nowrap"
         tabIndex={0}
         aria-describedby={descriptionId}
       >
         <Swatch {...props.swatch} />
-        <span class="underline decoration-text-muted decoration-dotted underline-offset-2">
+        <Show when={props.count !== undefined}>
+          <span class="inline-block min-w-[2ch] text-right tabular-nums">
+            {props.count}
+          </span>
+        </Show>
+        <span
+          class="inline-block underline decoration-text-muted decoration-dotted underline-offset-2"
+          classList={{ "min-w-[11ch]": props.reserveLabel }}
+        >
           {props.label}
         </span>
       </span>
@@ -63,9 +79,9 @@ export default function TrafficLegend(
   return (
     <>
       <LegendItem
-        label={`${props.relayCount} HOPR ${
-          props.relayCount === 1 ? "relay" : "relays"
-        }`}
+        count={props.relayCount}
+        label={`HOPR ${props.relayCount === 1 ? "relay" : "relays"}`}
+        reserveLabel
         tip={RELAYS_TIP}
         swatch={{ class: "text-traffic-gt", width: 2.5 }}
       />

@@ -141,16 +141,32 @@ export function projector(center: Geo): (v: Vec3) => Vec3 {
   };
 }
 
-/** Great-circle arc lifted off the surface, drawn up to `grow` of its length. */
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+/** The sign of `bow` that swings an arc from `from` to `to` away from `other`: 1 or -1. */
+export function bowAwayFrom(from: Geo, to: Geo, other: Geo): number {
+  const normal = cross(vec(from), vec(to));
+  const p = vec(other);
+  return normal[0] * p[0] + normal[1] * p[1] + normal[2] * p[2] > 0 ? -1 : 1;
+}
+
+/** Great-circle arc lifted off the surface, drawn up to `grow` of its length; `bow` swings it sideways, to the left of travel when positive. */
 export function arcPoints(
   from: Geo,
   to: Geo,
   grow = 1,
   lift = 0.18,
   segments = 30,
+  bow = 0,
 ): Vec3[] {
   const a = vec(from);
   const b = vec(to);
+  const side = cross(a, b);
+  const sideLength = Math.hypot(...side) || 1;
   const omega =
     Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)) ||
     1e-6;
@@ -158,12 +174,16 @@ export function arcPoints(
   const at = (f: number): Vec3 => {
     const s1 = Math.sin((1 - f) * omega) / sinOmega;
     const s2 = Math.sin(f * omega) / sinOmega;
-    const height = 1 + lift * omega * Math.sin(Math.PI * f);
-    return [
-      (a[0] * s1 + b[0] * s2) * height,
-      (a[1] * s1 + b[1] * s2) * height,
-      (a[2] * s1 + b[2] * s2) * height,
+    const swell = omega * Math.sin(Math.PI * f);
+    const swing = (bow * swell) / sideLength;
+    const on: Vec3 = [
+      a[0] * s1 + b[0] * s2 + side[0] * swing,
+      a[1] * s1 + b[1] * s2 + side[1] * swing,
+      a[2] * s1 + b[2] * s2 + side[2] * swing,
     ];
+    // Back onto the sphere before lifting, so a bowed arc does not float higher.
+    const height = (1 + lift * swell) / (Math.hypot(...on) || 1);
+    return [on[0] * height, on[1] * height, on[2] * height];
   };
   const reach = clamp(grow, 0, 1);
   const whole = Math.floor(segments * reach);
@@ -191,6 +211,72 @@ export function easeOutCubic(t: number): number {
 
 export function createStage(): Stage {
   return { shown: new Map(), nextReveal: 0, nextRelay: 0 };
+}
+
+/** Relays further than this (degrees) from the camera's resting centre can drift behind the rim. */
+const IN_VIEW_ANGLE = 75;
+
+/** Which side of the You-to-exit line a place lies on: 1 or -1. */
+function sideOfRoute(exit: Geo, place: Geo): number {
+  const p = vec(place);
+  const normal = cross(vec(YOU), vec(exit));
+  return normal[0] * p[0] + normal[1] * p[1] + normal[2] * p[2] < 0 ? -1 : 1;
+}
+
+/** A shown relay for a tunnel line: `current` while it stays, so the line does not jump; else the one furthest from You, in view and `preferred` first. */
+function pickRelay(
+  stage: Stage,
+  current: string | null,
+  exit: Geo,
+  allowed: (id: string) => boolean,
+  preferred: (spot: Geo) => boolean,
+): string | null {
+  const usable = (id: string, shown: StagedEndpoint | undefined) =>
+    allowed(id) && shown !== undefined && shown.kind === "relay" &&
+    shown.dying === null;
+  if (current !== null && usable(current, stage.shown.get(current))) {
+    return current;
+  }
+  const centre = cameraTarget(exit);
+  let best: string | null = null;
+  let bestScore = -1;
+  for (const [id, shown] of stage.shown) {
+    if (!usable(id, shown)) continue;
+    const spot = relayGeo(id);
+    const score = (angleBetween(centre, spot) < IN_VIEW_ANGLE ? 2000 : 0) +
+      (preferred(spot) ? 1000 : 0) + angleBetween(YOU, spot);
+    if (score > bestScore) {
+      best = id;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/** The relay the tunnel line leaves from: the one furthest from You that stays in view, so its line reads clearly. */
+export function tunnelRelay(
+  stage: Stage,
+  current: string | null,
+  exit: Geo,
+): string | null {
+  return pickRelay(stage, current, exit, () => true, () => true);
+}
+
+/** The relay the tunnel's way back passes: another far one than `outbound`, across the route from it when one is shown, so the two lines stay apart. */
+export function returnRelay(
+  stage: Stage,
+  current: string | null,
+  outbound: string,
+  exit: Geo,
+): string | null {
+  const outboundSide = sideOfRoute(exit, relayGeo(outbound));
+  return pickRelay(
+    stage,
+    current,
+    exit,
+    (id) => id !== outbound,
+    (spot) => sideOfRoute(exit, spot) !== outboundSide,
+  );
 }
 
 const between = (span: { min: number; max: number }, random: () => number) =>

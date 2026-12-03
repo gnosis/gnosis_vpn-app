@@ -1,11 +1,11 @@
 import { createEffect, onCleanup, onMount, Show } from "solid-js";
-import Tooltip from "@src/components/common/Tooltip.tsx";
 import type {
   ConnectedExit,
   TrafficEndpoint,
 } from "@src/services/trafficService.ts";
 import {
   arcPoints,
+  bowAwayFrom,
   cameraTarget,
   createStage,
   easeCamera,
@@ -20,7 +20,9 @@ import {
   type ListedEndpoint,
   projector,
   relayGeo,
+  returnRelay,
   stageEndpoints,
+  tunnelRelay,
   vec,
   type Vec3,
   YOU,
@@ -61,10 +63,38 @@ const VIEW = { width: 420, height: 400, radius: 168 };
 const GRATICULE = graticule();
 /** Points this far behind the rim still count as visible, so lines ease out instead of popping. */
 const HORIZON = -0.05;
+/** How far a tunnel leg swings sideways at its middle, as a share of its length. */
+const TUNNEL_BOW = 0.3;
+/** Packets on each direction of the tunnel's route at once, evenly spaced. */
+const TUNNEL_PACKETS = 3;
 
 function kindOf(endpoint: TrafficEndpoint): EndpointKind {
   if (endpoint.tunnel) return "vpn";
   return endpoint.hopr_peer ? "relay" : "other";
+}
+
+/** The point a fraction `f` of the way along a polyline, by drawn length, so pace is even across legs. */
+function pointAlong(path: Point[], f: number): { x: number; y: number } {
+  const lengths = path.slice(1).map((point, n) =>
+    Math.hypot(point.x - path[n].x, point.y - path[n].y)
+  );
+  let left = f * lengths.reduce((sum, length) => sum + length, 0);
+  for (let n = 0; n < lengths.length; n++) {
+    if (left <= lengths[n] || n === lengths.length - 1) {
+      const u = lengths[n] > 0 ? Math.min(1, left / lengths[n]) : 0;
+      return {
+        x: path[n].x + (path[n + 1].x - path[n].x) * u,
+        y: path[n].y + (path[n + 1].y - path[n].y) * u,
+      };
+    }
+    left -= lengths[n];
+  }
+  return path[0];
+}
+
+interface Carrier {
+  id: string;
+  since: number;
 }
 
 function withAlpha(color: string, alpha: number): string {
@@ -83,6 +113,9 @@ export default function TrafficGlobe(props: TrafficGlobeProps) {
   let listed: ListedEndpoint[] = [];
   const stage = createStage();
   let camera: Geo | null = null;
+  /** The relays the tunnel lines pass on the way out and back, and when each line starts growing. */
+  let outbound: Carrier | null = null;
+  let inbound: Carrier | null = null;
   let lastTime: number | undefined;
   let frameRequest: number | undefined;
 
@@ -200,23 +233,62 @@ export default function TrafficGlobe(props: TrafficGlobeProps) {
 
     const exitPoint = exitSpot ? screen(vec(exitSpot)) : null;
     const exitVisible = exitPoint !== null && exitPoint.z > HORIZON;
-    if (exitSpot && exitVisible) {
-      context.setLineDash([4 * scale, 4 * scale]);
-      context.lineWidth = 1.4 * scale;
-      context.strokeStyle = c.syncHi;
-      context.globalAlpha = 0.8;
-      stroke(arcPoints(YOU, exitSpot, 1, 0.5).map(screen));
-      context.globalAlpha = 1;
-      context.setLineDash([]);
-    }
 
     stageEndpoints(stage, listed, time);
+
+    // The tunnel leaves You over one relay and comes back over another, so its lines join the exit to those; a relay not shown has no line.
+    const follow = (held: Carrier | null, id: string | null) => {
+      if (id === null) return null;
+      if (held?.id === id) return held;
+      // Waits for the relay's own line to arrive.
+      const born = stage.shown.get(id)?.born ?? time;
+      return { id, since: Math.max(time, born + 0.7) };
+    };
+    outbound = follow(
+      outbound,
+      exitSpot ? tunnelRelay(stage, outbound?.id ?? null, exitSpot) : null,
+    );
+    inbound = follow(
+      inbound,
+      exitSpot && outbound
+        ? returnRelay(stage, inbound?.id ?? null, outbound.id, exitSpot)
+        : null,
+    );
+    // A leg in the direction packets cross it, once fully drawn; they cross it only then.
+    const tunnelLeg = (
+      carrier: Carrier | null,
+      other: Carrier | null,
+      back: boolean,
+    ) => {
+      if (!exitSpot || !exitVisible || !carrier) return null;
+      const grow = easeOutCubic((time - carrier.since) / 0.9);
+      const relaySpot = relayGeo(carrier.id);
+      const [from, to] = back ? [exitSpot, relaySpot] : [relaySpot, exitSpot];
+      // The two legs swing apart, so they reach the exit from opposite sides instead of overlapping.
+      const bow = TUNNEL_BOW *
+        bowAwayFrom(from, to, other ? relayGeo(other.id) : YOU);
+      const path = arcPoints(from, to, grow, 0.15, 30, bow).map(screen);
+      if (path.length >= 2) {
+        context.setLineDash([4 * scale, 4 * scale]);
+        context.lineWidth = 1.4 * scale;
+        context.strokeStyle = c.syncHi;
+        context.globalAlpha = 0.8;
+        stroke(path);
+        context.globalAlpha = 1;
+        context.setLineDash([]);
+      }
+      return grow >= 0.999 ? path : null;
+    };
+    const outLeg = tunnelLeg(outbound, inbound, false);
+    const backLeg = tunnelLeg(inbound, outbound, true);
+
     const drawn: {
       kind: EndpointKind;
       path: Point[];
       grow: number;
       fade: number;
       phase: number;
+      id: string;
     }[] = [];
     for (const [id, shown] of stage.shown) {
       const origin = shown.kind === "vpn" ? exitSpot : YOU;
@@ -241,6 +313,7 @@ export default function TrafficGlobe(props: TrafficGlobeProps) {
         grow,
         fade: leaving * arriving * horizon,
         phase: idFraction(id, "packet"),
+        id,
       });
     }
 
@@ -262,28 +335,40 @@ export default function TrafficGlobe(props: TrafficGlobeProps) {
     context.globalAlpha = 1;
 
     // Packets glide at a fixed pace: their speed is decoration, not bandwidth.
-    for (const { kind, path, grow, fade, phase } of drawn) {
-      const relay = kind === "relay";
-      if (relay ? !exitSpot || phase >= 0.34 : grow < 0.999 || phase >= 0.45) {
-        continue;
-      }
-      const f = relay
-        ? (time * 0.35 + phase) % 1
-        : (time * 0.45 + phase * 3) % 1;
-      const x = f * (path.length - 1);
-      const n = Math.min(path.length - 2, Math.floor(x));
-      const u = x - n;
-      context.globalAlpha = fade;
+    const packet = (at: { x: number; y: number }, r: number, fill: string) => {
       context.beginPath();
-      context.arc(
-        path[n].x + (path[n + 1].x - path[n].x) * u,
-        path[n].y + (path[n + 1].y - path[n].y) * u,
-        (relay ? 2 : 1.8) * scale,
-        0,
-        Math.PI * 2,
-      );
-      context.fillStyle = kind === "other" ? c.warn : c.syncHi;
+      context.arc(at.x, at.y, r * scale, 0, Math.PI * 2);
+      context.fillStyle = fill;
       context.fill();
+    };
+    for (const { kind, path, grow, fade, phase, id } of drawn) {
+      if (grow < 0.999) continue;
+      context.globalAlpha = fade;
+      if (kind === "relay") {
+        // Only the tunnel's route carries packets: from You over one relay to the exit, and back over the other.
+        const route = id === outbound?.id && outLeg
+          ? [...path, ...outLeg.slice(1)]
+          : id === inbound?.id && backLeg
+          ? [...backLeg, ...[...path].reverse().slice(1)]
+          : null;
+        if (!route) continue;
+        for (let n = 0; n < TUNNEL_PACKETS; n++) {
+          const f = (time * 0.22 + n / TUNNEL_PACKETS) % 1;
+          packet(pointAlong(route, f), 2, c.syncHi);
+        }
+      } else if (kind === "other" && phase < 0.45) {
+        const x = ((time * 0.45 + phase * 3) % 1) * (path.length - 1);
+        const n = Math.min(path.length - 2, Math.floor(x));
+        const u = x - n;
+        packet(
+          {
+            x: path[n].x + (path[n + 1].x - path[n].x) * u,
+            y: path[n].y + (path[n + 1].y - path[n].y) * u,
+          },
+          1.8,
+          c.warn,
+        );
+      }
     }
     context.globalAlpha = 1;
 
@@ -376,14 +461,14 @@ export default function TrafficGlobe(props: TrafficGlobeProps) {
         {(exit) => (
           <div
             ref={exitLabel}
-            class="pointer-events-none invisible absolute top-0 left-0 flex items-center gap-1 rounded-[5px] border border-border bg-bg-surface px-2 py-px text-[11px] leading-4 font-medium whitespace-nowrap text-text-secondary"
+            class="invisible absolute top-0 left-0 flex items-center gap-1 rounded-[5px] border border-border bg-bg-surface px-2 py-px text-[11px] leading-4 font-medium whitespace-nowrap text-text-secondary"
           >
             <span>{exit().country ?? exit().title}</span>
-            <span class="pointer-events-auto">
-              {/* The id hashes the exit's public IP, which the client does not hand over yet. */}
-              <Tooltip content="Feature coming" position="top">
-                <span class="font-mono text-text-muted">#X</span>
-              </Tooltip>
+            <span
+              class="font-mono text-text-muted"
+              title="End of this exit's address"
+            >
+              #{exit().shortId}
             </span>
           </div>
         )}

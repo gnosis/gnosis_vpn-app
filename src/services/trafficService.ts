@@ -4,6 +4,7 @@ import { StatusResponseSchema } from "@src/services/vpnService.ts";
 import {
   destinationCountry,
   destinationTitle,
+  exitShortId,
 } from "@src/utils/destinations.ts";
 
 // ==========================================
@@ -86,6 +87,8 @@ export function averageRates(
 export interface ConnectedExit {
   id: string;
   title: string;
+  /** The hash the exit list shows after the name. */
+  shortId: string;
   flag: string;
   country: string | null;
 }
@@ -129,6 +132,7 @@ export function readConnection(payload: unknown): ConnectionView {
     exit: {
       id: exit.destination.id,
       title: destinationTitle(exit.destination),
+      shortId: exitShortId(exit.destination),
       flag: exit.destination.geo?.country ?? "",
       country: destinationCountry(exit.destination),
     },
