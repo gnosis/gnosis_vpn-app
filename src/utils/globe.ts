@@ -223,7 +223,7 @@ function sideOfRoute(exit: Geo, place: Geo): number {
   return normal[0] * p[0] + normal[1] * p[1] + normal[2] * p[2] < 0 ? -1 : 1;
 }
 
-/** A shown relay for a tunnel line: `current` while it stays, so the line does not jump; else the one furthest from You, in view and `preferred` first. */
+/** A shown relay for a tunnel line: `current` while it stays in view, so the line does not jump; else the one furthest from You, in view and `preferred` first. */
 function pickRelay(
   stage: Stage,
   current: string | null,
@@ -234,16 +234,21 @@ function pickRelay(
   const usable = (id: string, shown: StagedEndpoint | undefined) =>
     allowed(id) && shown !== undefined && shown.kind === "relay" &&
     shown.dying === null;
-  if (current !== null && usable(current, stage.shown.get(current))) {
+  const centre = cameraTarget(exit);
+  const inView = (spot: Geo) => angleBetween(centre, spot) < IN_VIEW_ANGLE;
+  // Kept only while in view: another exit moves the camera, and a relay behind it has no line from You.
+  if (
+    current !== null && usable(current, stage.shown.get(current)) &&
+    inView(relayGeo(current))
+  ) {
     return current;
   }
-  const centre = cameraTarget(exit);
   let best: string | null = null;
   let bestScore = -1;
   for (const [id, shown] of stage.shown) {
     if (!usable(id, shown)) continue;
     const spot = relayGeo(id);
-    const score = (angleBetween(centre, spot) < IN_VIEW_ANGLE ? 2000 : 0) +
+    const score = (inView(spot) ? 2000 : 0) +
       (preferred(spot) ? 1000 : 0) + angleBetween(YOU, spot);
     if (score > bestScore) {
       best = id;

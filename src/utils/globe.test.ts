@@ -240,9 +240,18 @@ describe("tunnel relays", () => {
     expect(tunnelRelay(staged([busyOther]), null, exit)).toBeNull();
   });
 
+  it("drops a relay the camera of another exit leaves behind", () => {
+    const stage = staged(relays);
+    const hidden = relays.find((relay) => !inView(relay.id))!;
+    expect(hidden).toBeDefined();
+    expect(tunnelRelay(stage, hidden.id, exit)).toBe(furthest(visible));
+    const outbound = furthest(visible);
+    expect(returnRelay(stage, hidden.id, outbound, exit)).not.toBe(hidden.id);
+  });
+
   it("keeps its relay while it is shown and moves on once it leaves", () => {
     const stage = staged(relays);
-    const held = relays[5].id;
+    const held = visible[1].id;
     expect(tunnelRelay(stage, held, exit)).toBe(held);
     const without = relays.filter((relay) => relay.id !== held);
     stageEndpoints(stage, without, 31, () => 0);
@@ -271,7 +280,7 @@ describe("tunnel relays", () => {
 
   it("keeps its return relay unless that one becomes the outbound", () => {
     const stage = staged(relays);
-    const held = relays[5].id;
+    const held = visible[1].id;
     expect(returnRelay(stage, held, relays[0].id, exit)).toBe(held);
     expect(returnRelay(stage, held, held, exit)).not.toBe(held);
   });

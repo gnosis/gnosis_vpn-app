@@ -70,6 +70,8 @@ export default function TrafficPane() {
 
   // The warning stays until a restart succeeds; logged only when the reason changes.
   const fail = (reason: string) => {
+    // A request still pending when the pane closed must not schedule a restart.
+    if (disposed) return;
     stopPolling();
     if (failure() !== reason) logWarn(`traffic capture failed: ${reason}`);
     setFailure(reason);
