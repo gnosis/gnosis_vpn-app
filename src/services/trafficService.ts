@@ -4,6 +4,7 @@ import { StatusResponseSchema } from "@src/services/vpnService.ts";
 import {
   destinationCountry,
   destinationTitle,
+  exitShortId,
 } from "@src/utils/destinations.ts";
 
 // ==========================================
@@ -31,10 +32,18 @@ export const TrafficEndpointSchema = z.strictObject({
 });
 export type TrafficEndpoint = z.infer<typeof TrafficEndpointSchema>;
 
+const BytesSchema = z.object({
+  sent: z.number().int().nonnegative(),
+  received: z.number().int().nonnegative(),
+});
+
 export const TrafficFrameSchema = z.object({
   window_seconds: z.number().int().positive(),
   current_second: z.number().int().nonnegative(),
   observed_seconds: z.number().int().nonnegative(),
+  // Unfiltered per side, unlike `endpoints`, which only lists two-way endpoints for the globe.
+  wire: BytesSchema,
+  tunnel: BytesSchema,
   endpoints: z.array(TrafficEndpointSchema),
   omitted_endpoints: z.number().int().nonnegative(),
 });
@@ -59,49 +68,74 @@ export type TrafficFrameResponse = z.infer<typeof TrafficFrameResponseSchema>;
 // Derived Values
 // ==========================================
 
-/** Bytes per second, wire only: tunnel destinations carry the same bytes and would count the VPN twice. */
+/** Which capture side the rate figures read. */
+export type RateSource = "wire" | "tunnel";
+
+/** Bytes per second over one side of the capture window. */
 export function averageRates(
   frame: TrafficFrame,
+  source: RateSource,
 ): { sent: number; received: number } {
   if (frame.observed_seconds === 0) return { sent: 0, received: 0 };
-  let sent = 0;
-  let received = 0;
-  for (const endpoint of frame.endpoints) {
-    if (endpoint.tunnel) continue;
-    sent += endpoint.sent;
-    received += endpoint.received;
-  }
+  const side = source === "tunnel" ? frame.tunnel : frame.wire;
   return {
-    sent: sent / frame.observed_seconds,
-    received: received / frame.observed_seconds,
+    sent: side.sent / frame.observed_seconds,
+    received: side.received / frame.observed_seconds,
   };
 }
 
 export interface ConnectedExit {
   id: string;
   title: string;
+  /** The hash the exit list shows after the name. */
+  shortId: string;
   flag: string;
   country: string | null;
 }
 
-/** Reads the exit from a `status` event payload; anything but a parsable Connected answer means no exit. */
-export function connectedExit(payload: unknown): ConnectedExit | null {
+export interface ConnectionView {
+  connected: boolean;
+  /** Null when connected to a destination the status doesn't list. */
+  exit: ConnectedExit | null;
+  // Tunnel from Connect on: the wire carries relay overhead, probing and other apps' traffic.
+  rateSource: RateSource;
+}
+
+const DISCONNECTED: ConnectionView = {
+  connected: false,
+  exit: null,
+  rateSource: "wire",
+};
+const CONNECTING: ConnectionView = {
+  connected: false,
+  exit: null,
+  rateSource: "tunnel",
+};
+
+/** Reads a `status` event payload; anything but a parsable Connected answer means disconnected. */
+export function readConnection(payload: unknown): ConnectionView {
   const answer = z.object({ Ok: z.unknown() }).safeParse(payload);
-  if (!answer.success) return null;
+  if (!answer.success) return DISCONNECTED;
   const status = StatusResponseSchema.safeParse(answer.data.Ok);
-  if (!status.success) return null;
+  if (!status.success) return DISCONNECTED;
   const connection = status.data.connection;
-  if (connection.type !== "connected") return null;
+  if (connection.type === "disconnected") return DISCONNECTED;
+  if (connection.type !== "connected") return CONNECTING;
   const exitId = connection.destination;
   const exit = status.data.destinations.find((entry) =>
     entry.destination.id === exitId
   );
-  if (!exit) return null;
+  if (!exit) return { connected: true, exit: null, rateSource: "tunnel" };
   return {
-    id: exit.destination.id,
-    title: destinationTitle(exit.destination),
-    flag: exit.destination.geo?.country ?? "",
-    country: destinationCountry(exit.destination),
+    connected: true,
+    rateSource: "tunnel",
+    exit: {
+      id: exit.destination.id,
+      title: destinationTitle(exit.destination),
+      shortId: exitShortId(exit.destination),
+      flag: exit.destination.geo?.country ?? "",
+      country: destinationCountry(exit.destination),
+    },
   };
 }
 
@@ -130,7 +164,7 @@ export async function stopTrafficCapture(): Promise<void> {
   await invoke("traffic_stop");
 }
 
-export async function fetchConnectedExit(): Promise<ConnectedExit | null> {
+export async function fetchConnection(): Promise<ConnectionView> {
   const cached = await invoke<{ status: unknown }>("get_cached_state");
-  return connectedExit(cached.status);
+  return readConnection(cached.status);
 }

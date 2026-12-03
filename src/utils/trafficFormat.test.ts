@@ -8,45 +8,44 @@ const show = (bytesPerSecond: number, family: "bits" | "bytes") => {
 };
 
 describe("rate readout", () => {
-  it("shows megabits with one decimal and a decimal comma", () => {
-    expect(show(0, "bits")).toBe("0,0 Mbit/s");
+  it("keeps two significant digits below a hundred, whole numbers above", () => {
+    expect(show(1_237.5, "bits")).toBe("9,9 kbit/s");
+    expect(show(4_000, "bits")).toBe("32 kbit/s");
+    expect(show(13_925, "bits")).toBe("111 kbit/s");
     expect(show(475_000, "bits")).toBe("3,8 Mbit/s");
-    expect(show(124_900_000, "bits")).toBe("999,2 Mbit/s");
+    expect(show(476_000, "bytes")).toBe("476 kB/s");
   });
 
-  it("switches to gigabits before the figure reaches a thousand", () => {
-    expect(show(124_950_000, "bits")).toBe("1,00 Gbit/s");
-    expect(show(157_000_000, "bits")).toBe("1,26 Gbit/s");
-    expect(show(1_250_000_000, "bits")).toBe("10,00 Gbit/s");
+  it("shows a decimal comma below ten", () => {
+    expect(show(1.24, "bits")).toBe("9,9 bit/s");
+    expect(show(1.25, "bits")).toBe("10 bit/s");
   });
 
-  it("shows megabytes with two decimals until a hundred", () => {
-    expect(show(476_000, "bytes")).toBe("0,48 MB/s");
-    expect(show(125_000_000, "bytes")).toBe("125,0 MB/s");
-    expect(show(1_500_000_000, "bytes")).toBe("1,50 GB/s");
+  it("switches unit before the figure rounds to a thousand", () => {
+    expect(show(124_900, "bits")).toBe("999 kbit/s");
+    expect(show(124_950, "bits")).toBe("1,0 Mbit/s");
+    expect(show(157_000_000, "bits")).toBe("1,3 Gbit/s");
+    expect(show(999.5, "bytes")).toBe("1,0 kB/s");
+    expect(show(1_500_000_000, "bytes")).toBe("1,5 GB/s");
   });
 
-  it("drops to one decimal when the figure rounds up to a hundred", () => {
-    expect(show(99_999_000, "bytes")).toBe("100,0 MB/s");
-    expect(show(99_994_000, "bytes")).toBe("99,99 MB/s");
-  });
-
-  it("never needs more than five characters for the figure", () => {
+  it("never needs more than three characters for the figure", () => {
     for (let rate = 1; rate < 1e11; rate *= 1.37) {
       for (const family of ["bits", "bytes"] as const) {
         expect(formatRate(rate, rateScale(rate, family)).length)
-          .toBeLessThanOrEqual(5);
+          .toBeLessThanOrEqual(3);
       }
     }
   });
 
-  it("formats a figure in the scale it is given, so value and peak match", () => {
-    const peak = rateScale(157_000_000, "bits");
-    expect(formatRate(12_500_000, peak)).toBe("0,10");
+  it("treats unusable values as zero", () => {
+    expect(show(-5, "bits")).toBe("0 bit/s");
+    expect(show(Number.NaN, "bytes")).toBe("0 B/s");
   });
 
-  it("treats unusable values as zero", () => {
-    expect(show(-5, "bits")).toBe("0,0 Mbit/s");
-    expect(show(Number.NaN, "bytes")).toBe("0,00 MB/s");
+  it("shows nothing below a tenth as a plain zero", () => {
+    expect(show(0, "bits")).toBe("0 bit/s");
+    expect(show(0.006, "bits")).toBe("0 bit/s");
+    expect(show(0.0125, "bits")).toBe("0,1 bit/s");
   });
 });

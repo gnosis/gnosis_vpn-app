@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
 
-pub use model::{Endpoint, Frame, MAX_ENDPOINTS, WINDOW_SECONDS};
+pub use model::{Bytes, Endpoint, Frame, MAX_ENDPOINTS, WINDOW_SECONDS};
 
 /// What the window shows about the capture itself, as opposed to its data.
 #[derive(Clone, Debug, Default, Serialize)]

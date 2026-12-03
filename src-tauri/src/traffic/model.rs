@@ -27,13 +27,23 @@ pub struct Endpoint {
     pub tunnel: bool,
 }
 
+/// Bytes over the rolling window, summed over every endpoint on one side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Bytes {
+    pub sent: u64,
+    pub received: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Frame {
     pub window_seconds: u64,
     pub current_second: u64,
     /// Below `window_seconds` until capture has run for a full window.
     pub observed_seconds: u64,
-    /// Wire endpoints first, then tunnel destinations, each busiest first.
+    // Unfiltered: forward and return relays can differ, so each carries one-way bulk traffic.
+    pub wire: Bytes,
+    pub tunnel: Bytes,
+    /// The globe's view: two-way only, wire endpoints first, then tunnel destinations, each busiest first.
     pub endpoints: Vec<Endpoint>,
     /// Endpoints with traffic in the window that did not fit into `endpoints`.
     pub omitted_endpoints: usize,
@@ -123,6 +133,14 @@ impl Model {
             }
         }
 
+        let mut wire = Bytes::default();
+        let mut tunnel = Bytes::default();
+        for ((_, on_tunnel), total) in &totals {
+            let side = if *on_tunnel { &mut tunnel } else { &mut wire };
+            side.sent = side.sent.saturating_add(total.sent);
+            side.received = side.received.saturating_add(total.received);
+        }
+
         let mut endpoints = Vec::new();
         let mut omitted_endpoints = 0;
         for tunnel in [false, true] {
@@ -157,6 +175,8 @@ impl Model {
             window_seconds: WINDOW_SECONDS,
             current_second: now,
             observed_seconds: now - first,
+            wire,
+            tunnel,
             endpoints,
             omitted_endpoints,
         }
@@ -460,6 +480,56 @@ mod tests {
         assert_eq!(frame.endpoints.len(), 1, "{:?}", frame.endpoints);
         assert_eq!(frame.endpoints[0].sent, 50);
         assert_eq!(frame.omitted_endpoints, 0);
+    }
+
+    #[test]
+    fn side_totals_keep_one_way_traffic_and_omitted_endpoints() {
+        // Upload to the forward relay, download from a different return relay.
+        let mut model = Model::default();
+        let mut deltas = vec![
+            delta(0, A, Direction::Upstream, 300),
+            delta(0, B, Direction::Downstream, 1200),
+        ];
+        deltas.extend(
+            (0..(MAX_ENDPOINTS as u64 + 3))
+                .flat_map(|n| exchange(0, &format!("10.0.{}.{}", n / 256, n % 256), 1)),
+        );
+        model.ingest(&batch(0, 1000, deltas)).expect("ingest");
+        let frame = model.project();
+        let pairs = MAX_ENDPOINTS as u64 + 3;
+        assert_eq!(
+            frame.wire,
+            Bytes {
+                sent: 300 + pairs,
+                received: 1200 + pairs
+            }
+        );
+        assert_eq!(frame.tunnel, Bytes::default());
+    }
+
+    #[test]
+    fn wire_and_tunnel_totals_stay_apart() {
+        let mut model = Model::default();
+        let mut deltas = exchange(0, A, 100);
+        deltas.extend(tunnel_exchange(0, B, 40));
+        deltas.push(delta(1, A, Direction::Upstream, 7));
+        model.ingest(&batch(0, 1500, deltas)).expect("ingest");
+        let frame = model.project();
+        assert_eq!(
+            frame.wire,
+            Bytes {
+                sent: 100,
+                received: 100
+            },
+            "the second still being captured is left out"
+        );
+        assert_eq!(
+            frame.tunnel,
+            Bytes {
+                sent: 40,
+                received: 40
+            }
+        );
     }
 
     #[test]

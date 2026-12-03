@@ -6,12 +6,16 @@ export interface RateScale {
   bytesPerUnit: number;
 }
 
-const SCALES: Record<RateFamily, [RateScale, RateScale]> = {
+const SCALES: Record<RateFamily, RateScale[]> = {
   bits: [
+    { unit: "bit/s", bytesPerUnit: 1 / 8 },
+    { unit: "kbit/s", bytesPerUnit: 1e3 / 8 },
     { unit: "Mbit/s", bytesPerUnit: 1e6 / 8 },
     { unit: "Gbit/s", bytesPerUnit: 1e9 / 8 },
   ],
   bytes: [
+    { unit: "B/s", bytesPerUnit: 1 },
+    { unit: "kB/s", bytesPerUnit: 1e3 },
     { unit: "MB/s", bytesPerUnit: 1e6 },
     { unit: "GB/s", bytesPerUnit: 1e9 },
   ],
@@ -20,20 +24,21 @@ const SCALES: Record<RateFamily, [RateScale, RateScale]> = {
 const usable = (bytesPerSecond: number) =>
   Number.isFinite(bytesPerSecond) && bytesPerSecond > 0 ? bytesPerSecond : 0;
 
-/** Mega until the figure would round to a thousand, giga after, so it never outgrows its cell. */
+/** The smallest unit whose figure stays below a thousand once rounded, so it never outgrows its cell. */
 export function rateScale(
   bytesPerSecond: number,
   family: RateFamily,
 ): RateScale {
-  const [mega, giga] = SCALES[family];
-  return usable(bytesPerSecond) / mega.bytesPerUnit >= 999.5 ? giga : mega;
+  const scales = SCALES[family];
+  const bytes = usable(bytesPerSecond);
+  const fitting = scales.find((scale) => bytes / scale.bytesPerUnit < 999.5);
+  return fitting ?? scales[scales.length - 1];
 }
 
-/** At most five characters with a decimal comma, as the live traffic readout shows them ("3,8"). */
+/** Two significant digits below a hundred, whole numbers above ("9,9", "32", "283"); finer steps only flicker. */
 export function formatRate(bytesPerSecond: number, scale: RateScale): string {
   const value = usable(bytesPerSecond) / scale.bytesPerUnit;
-  // Rounding decides: 99.999 would print as "100,00", a digit too wide.
-  const roundsToHundred = Number(value.toFixed(2)) >= 100;
-  const digits = scale.unit === "Mbit/s" || roundsToHundred ? 1 : 2;
-  return value.toFixed(digits).replace(".", ",");
+  if (value < 0.05) return "0";
+  if (value < 9.95) return value.toFixed(1).replace(".", ",");
+  return value.toFixed(0);
 }

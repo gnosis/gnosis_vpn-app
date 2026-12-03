@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   averageRates,
-  connectedExit,
+  readConnection,
   TrafficFrameResponseSchema,
 } from "./trafficService.ts";
 
@@ -73,49 +73,98 @@ describe("TrafficFrameResponseSchema fixtures", () => {
 });
 
 describe("averageRates", () => {
-  it("averages each direction over the observed seconds, on the wire only", () => {
-    // Tunnel destinations are the same bytes pre-encryption; counting them doubles the VPN's traffic.
+  it("reads the tunnel totals", () => {
     const parsed = TrafficFrameResponseSchema.parse(frame);
-    const rates = averageRates(parsed.frame);
-    expect(rates.sent).toBe((120_000 + 300_000 + 12_000 + 2_400 + 600) / 10);
-    expect(rates.received).toBe((4_800_000 + 90_000 + 40_000 + 6_100) / 10);
+    const rates = averageRates(parsed.frame, "tunnel");
+    expect(rates.sent).toBe(90_000 / 10);
+    expect(rates.received).toBe(2_500_000 / 10);
+  });
+
+  it("reads the unfiltered wire totals", () => {
+    // Above the listed endpoints' sum: one-way relays count too.
+    const parsed = TrafficFrameResponseSchema.parse(frame);
+    const rates = averageRates(parsed.frame, "wire");
+    expect(rates.sent).toBe(520_000 / 10);
+    expect(rates.received).toBe(5_300_000 / 10);
   });
 
   it("is zero before the first second completes", () => {
     const parsed = TrafficFrameResponseSchema.parse(failed);
-    expect(averageRates(parsed.frame)).toEqual({ sent: 0, received: 0 });
+    expect(averageRates(parsed.frame, "wire")).toEqual({
+      sent: 0,
+      received: 0,
+    });
   });
 });
 
-describe("connectedExit", () => {
+describe("readConnection", () => {
   const exit = routeHealth.destinations[0];
   const status = {
     ...connected,
     destinations: [exit],
     exit_names: routeHealth.exit_names,
   };
+  const disconnectedView = { connected: false, exit: null, rateSource: "wire" };
 
   it("names the exit the service is connected to", () => {
-    expect(connectedExit({ Ok: status })).toEqual({
-      id: "test-exit",
-      title: "test-exit",
-      flag: "de",
-      country: "Germany",
+    expect(readConnection({ Ok: status })).toEqual({
+      connected: true,
+      rateSource: "tunnel",
+      exit: {
+        id: "test-exit",
+        title: "test-exit",
+        shortId: "AaaAa",
+        flag: "de",
+        country: "Germany",
+      },
     });
   });
 
-  it("has no exit while not connected", () => {
+  it("is disconnected while not connected", () => {
     const disconnected = { type: "disconnected" };
-    expect(connectedExit({ Ok: { ...status, connection: disconnected } }))
-      .toBeNull();
+    expect(readConnection({ Ok: { ...status, connection: disconnected } }))
+      .toEqual(disconnectedView);
   });
 
-  it("has no exit when the connected destination is not listed", () => {
-    expect(connectedExit({ Ok: { ...status, destinations: [] } })).toBeNull();
+  it("stays connected without an exit when the destination is not listed", () => {
+    expect(readConnection({ Ok: { ...status, destinations: [] } })).toEqual({
+      connected: true,
+      exit: null,
+      rateSource: "tunnel",
+    });
   });
 
-  it("has no exit without a status answer", () => {
-    expect(connectedExit({ Ok: null })).toBeNull();
-    expect(connectedExit({ Err: "service not running" })).toBeNull();
+  it("reads the tunnel while connecting or reconnecting", () => {
+    const connectingView = {
+      connected: false,
+      exit: null,
+      rateSource: "tunnel",
+    };
+    const connecting = {
+      type: "connecting",
+      destination: "test-exit",
+      since: 0,
+      step: { type: "securing" },
+      issue: null,
+      pix: null,
+    };
+    const reconnecting = {
+      type: "reconnecting",
+      destination: "test-exit",
+      since: 0,
+      step: null,
+      issue: null,
+    };
+    expect(readConnection({ Ok: { ...status, connection: connecting } }))
+      .toEqual(connectingView);
+    expect(readConnection({ Ok: { ...status, connection: reconnecting } }))
+      .toEqual(connectingView);
+  });
+
+  it("is disconnected without a status answer", () => {
+    expect(readConnection({ Ok: null })).toEqual(disconnectedView);
+    expect(readConnection({ Err: "service not running" })).toEqual(
+      disconnectedView,
+    );
   });
 });

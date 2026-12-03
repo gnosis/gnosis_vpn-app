@@ -3,6 +3,14 @@
     "window_seconds": 10,
     "current_second": 0,
     "observed_seconds": 0,
+    "wire": {
+      "sent": 0,
+      "received": 0
+    },
+    "tunnel": {
+      "sent": 0,
+      "received": 0
+    },
     "endpoints": [],
     "omitted_endpoints": 0
   },
