@@ -40,6 +40,7 @@ export const ConnectStepSchema = z
 
 export const ConnectIssueKindSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("exit_unreachable") }),
+  z.object({ type: z.literal("peers_unavailable") }),
   z.object({ type: z.literal("payment_route_unavailable") }),
   z.object({
     type: z.literal("registration_failed"),

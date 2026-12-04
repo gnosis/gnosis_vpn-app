@@ -56,6 +56,7 @@ const ISSUE_TEXT: Record<
   (exit: string) => string
 > = {
   exit_unreachable: (exit) => `The exit in ${exit} does not answer`,
+  peers_unavailable: () => "Waiting for the network's node list",
   payment_route_unavailable: (exit) =>
     `The exit in ${exit} cannot reach the payment service`,
   registration_failed: (exit) => `The exit in ${exit} did not accept the key`,
