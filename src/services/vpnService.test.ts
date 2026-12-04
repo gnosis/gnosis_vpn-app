@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   BalanceResponseSchema,
   connectionPix,
+  ConnectIssueKindSchema,
   ConnectResponseSchema,
   ConnectStepSchema,
   DestinationSchema,
@@ -219,6 +220,13 @@ describe("StatusResponseSchema", () => {
       payment: { type: "sent" },
     });
     expect(paying).toBe("paying_sent");
+  });
+
+  it("parses a connect waiting for the announced peers", () => {
+    const parsed = ConnectIssueKindSchema.safeParse({
+      type: "peers_unavailable",
+    });
+    expect(parsed.success).toBe(true);
   });
 
   it("parses a teardown with nothing connected", () => {

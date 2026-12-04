@@ -107,6 +107,19 @@ describe("issueCaption", () => {
       ),
     ).toBe("Connecting to Berlin takes longer than usual · retry 3");
   });
+
+  it("waits for the node list without naming the exit", () => {
+    expect(
+      issueCaption(
+        {
+          kind: { type: "peers_unavailable" },
+          attempts: 1,
+          message: "announced peers fetch failed",
+        },
+        "Berlin",
+      ),
+    ).toBe("Waiting for the network's node list · retry 1");
+  });
 });
 
 describe("tween", () => {
