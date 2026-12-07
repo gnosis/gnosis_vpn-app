@@ -232,6 +232,18 @@ fn send_probing_boost() {
     });
 }
 
+fn nudge_status_poll(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<Mutex<StatusPollingHandle>>() else {
+        return;
+    };
+    match state.lock() {
+        Ok(guard) => guard.trigger.notify_one(),
+        Err(e) => {
+            tracing::warn!(target: "status", error = %e, "cannot trigger status poll on focus")
+        }
+    };
+}
+
 fn nudge_balance_poll(app: &tauri::AppHandle) {
     let Some(state) = app.try_state::<Mutex<BalancePollingHandle>>() else {
         return;
@@ -488,6 +500,7 @@ pub fn run() {
                     }
                     tauri::WindowEvent::Focused(true) => {
                         send_probing_boost();
+                        nudge_status_poll(&app_handle);
                         nudge_balance_poll(&app_handle);
                     }
                     _ => {}

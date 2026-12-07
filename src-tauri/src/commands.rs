@@ -30,6 +30,7 @@ use crate::{AppStateCache, BalancePollingHandle, PollingExit, StatusPollingHandl
 const STATUS_POLL_FAST: Duration = Duration::from_millis(500);
 /// Connected with the window shown: the PIX data left moves by the second; hidden, only the tray reads status.
 const STATUS_POLL_CONNECTED: Duration = Duration::from_secs(1);
+const STATUS_POLL_IDLE: Duration = Duration::from_millis(2300);
 /// The service answers from its own cache, which moves within seconds of a PIX payment.
 const BALANCE_POLL: Duration = Duration::from_secs(5);
 /// Hidden, the balance only feeds the tray and dock icons' funds level.
@@ -1176,7 +1177,7 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>, is_visible: bo
             } else if is_connected && is_visible {
                 STATUS_POLL_CONNECTED
             } else {
-                Duration::from_secs_f64(2.3)
+                STATUS_POLL_IDLE
             };
             StatusPoll {
                 delay,
@@ -1203,7 +1204,7 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>, is_visible: bo
         },
         // Same screen as at startup: the service stopped underneath a running app.
         Err(CallError::ServiceNotRunning) => StatusPoll {
-            delay: Duration::from_secs_f64(2.3),
+            delay: STATUS_POLL_IDLE,
             needs_reinit: false,
             answer: Some(Err(SERVICE_NOT_RUNNING_ERROR.to_string())),
         },
@@ -1214,7 +1215,7 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>, is_visible: bo
             answer: Some(Ok(None)),
         },
         Err(e) => StatusPoll {
-            delay: Duration::from_secs_f64(2.3),
+            delay: STATUS_POLL_IDLE,
             needs_reinit: false,
             answer: Some(Err(e.to_string())),
         },
@@ -1243,6 +1244,8 @@ mod tests {
             pix_price_per_byte: ipc::Balance::zero(),
             probing: None,
             recent: vec![],
+            mode: ipc::Mode::Normal,
+            bootstrap_available: false,
         }
     }
 
@@ -1257,7 +1260,7 @@ mod tests {
     fn connected_polls_slowly_for_the_tray_alone() {
         let poll = classify_status_response(Ok(connected_status()), false);
 
-        assert_eq!(poll.delay, Duration::from_secs_f64(2.3));
+        assert_eq!(poll.delay, STATUS_POLL_IDLE);
     }
 
     // A routine worker bounce must not drop the app onto the critical error screen.
