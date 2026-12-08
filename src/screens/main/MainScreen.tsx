@@ -189,7 +189,7 @@ export function MainScreen() {
         </Show>
         {/* No dismiss: it clears once the daemon stops listing the other VPN. */}
         <Show when={appState.otherVpns.length > 0}>
-          <Banner icon={<WarningIcon filled />} variant="warning">
+          <Banner icon={<WarningIcon filled />} variant="warning" announce>
             Turn off the other VPN ({appState.otherVpns.join(", ")}) to connect
           </Banner>
         </Show>
