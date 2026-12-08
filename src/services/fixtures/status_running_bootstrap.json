@@ -51,6 +51,7 @@
     "type": "bootstrap"
   },
   "bootstrap_available": true,
+  "other_vpns": [],
   "exit_names": {
     "bootstrap-amsterdam": {
       "display_name": "bootstrap-amsterdam",

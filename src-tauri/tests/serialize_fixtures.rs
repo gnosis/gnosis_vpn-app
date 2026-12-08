@@ -152,6 +152,7 @@ fn status_base(run_mode: RunMode) -> Status {
         recent: vec![],
         mode: ipc::Mode::Normal,
         bootstrap_available: false,
+        other_vpns: vec![],
     }
 }
 
