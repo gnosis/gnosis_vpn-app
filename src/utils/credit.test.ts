@@ -295,26 +295,16 @@ describe("exitsCovered", () => {
 
 const FUNDED: PixChunkStats = {
   phase: "funded",
-  chunks_committed: 2,
-  chunks_paid: 2,
-  chunks_failed: 0,
   chunk_bytes: 600 * 1_048_576,
   bytes_bought: 1200 * 1_048_576,
-  cost: 0n,
-  bytes_spent: 300 * 1_048_576,
   bytes_left: 900 * 1_048_576,
-  bytes_received: null,
-  empty_in: null,
 };
 
 const FREE: PixChunkStats = {
   ...FUNDED,
   phase: "free",
-  chunks_committed: 0,
-  chunks_paid: 0,
   chunk_bytes: 0,
   bytes_bought: 0,
-  bytes_spent: null,
   bytes_left: null,
 };
 
@@ -342,15 +332,12 @@ describe("dataLeftFraction", () => {
   it("refills when the exit renews the quota", () => {
     const draining = {
       ...FUNDED,
-      chunks_committed: 1,
       bytes_bought: 600 * MB,
-      bytes_spent: 510 * MB,
       bytes_left: 90 * MB,
     };
     expect(dataLeftFraction(draining)).toBe(0.15);
     expect(dataLeftFraction({
       ...draining,
-      chunks_committed: 2,
       bytes_bought: 1200 * MB,
       bytes_left: 690 * MB,
     })).toBe(1);

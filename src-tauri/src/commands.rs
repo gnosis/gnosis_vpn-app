@@ -1,13 +1,11 @@
 use gnosis_vpn_ipc::{self as ipc, CallError, ServiceError};
 
 use flate2::read::GzDecoder;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio_util::sync::CancellationToken;
-use url::Url;
 use zstd::stream::Encoder;
 
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -17,7 +15,7 @@ use std::time::Duration;
 use tokio::task::spawn_blocking;
 use tokio::time::{self, Instant};
 
-use crate::cli::{self, Cli};
+use crate::cli;
 use crate::icons::{self, TrayIconState};
 use crate::platform::{SystemInfo, get_system_info};
 use crate::settings::SettingsStore;
@@ -28,6 +26,9 @@ use crate::{AppStateCache, BalancePollingHandle, PollingExit, StatusPollingHandl
 
 /// Poll cap while the destination list is open; mirrors STATUS_POLL_FAST_MS in docs/destinationMode.md.
 const STATUS_POLL_FAST: Duration = Duration::from_millis(500);
+/// Connected with the window shown: the PIX data left moves by the second; hidden, only the tray reads status.
+const STATUS_POLL_CONNECTED: Duration = Duration::from_secs(1);
+const STATUS_POLL_IDLE: Duration = Duration::from_millis(2300);
 /// The service answers from its own cache, which moves within seconds of a PIX payment.
 const BALANCE_POLL: Duration = Duration::from_secs(5);
 /// Hidden, the balance only feeds the tray and dock icons' funds level.
@@ -390,9 +391,8 @@ fn write_log_section<W: Write>(
 // The uploader UTF-8-checks only the first 100 bytes, so a multi-byte character cut at that
 // boundary gets the bundle rejected; an ASCII preamble keeps user text and logs past it.
 const LOG_BUNDLE_PREAMBLE: &str = "===== Gnosis VPN log bundle =====\n\
-    Sections: system info, user description (if given), gnosis_vpn-app logs, gnosisvpn daemon logs, \
+    Sections: system info, gnosis_vpn-app logs, gnosisvpn daemon logs, \
     gnosisvpn worker logs.\n\n";
-const MAX_DESCRIPTION_CHARS: usize = 2000;
 
 struct LogBundleSources {
     system: SystemInfo,
@@ -404,11 +404,7 @@ struct LogBundleSources {
     worker_logs: Vec<PathBuf>,
 }
 
-fn write_log_bundle<W: Write>(
-    writer: W,
-    description: Option<&str>,
-    sources: &LogBundleSources,
-) -> Result<W, String> {
+fn write_log_bundle<W: Write>(writer: W, sources: &LogBundleSources) -> Result<W, String> {
     let mut encoder =
         Encoder::new(writer, 5).map_err(|e| format!("Failed to create zstd encoder: {e}"))?;
     encoder
@@ -427,11 +423,6 @@ fn write_log_bundle<W: Write>(
         sources.system.distribution.as_deref().unwrap_or("unknown"),
     )
     .map_err(|e| format!("Failed to write system info: {e}"))?;
-    if let Some(description) = description.map(str::trim).filter(|d| !d.is_empty()) {
-        let description: String = description.chars().take(MAX_DESCRIPTION_CHARS).collect();
-        writeln!(encoder, "===== user description =====\n{description}\n")
-            .map_err(|e| format!("Failed to write description: {e}"))?;
-    }
     for path in &sources.app_logs {
         write_log_section(&mut encoder, "gnosis_vpn-app log", path)?;
     }
@@ -592,161 +583,13 @@ async fn export_logs_inner(app: AppHandle, dest_path: String) -> Result<String, 
     spawn_blocking(move || -> Result<(), String> {
         let output_file =
             File::create(dest_file).map_err(|e| format!("Failed to create output file: {e}"))?;
-        write_log_bundle(&output_file, None, &sources)?;
+        write_log_bundle(&output_file, &sources)?;
         Ok(())
     })
     .await
     .map_err(|e| format!("export_logs: blocking task panicked: {e}"))??;
 
     Ok(written)
-}
-
-const LOG_UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
-// Mirrors the uploader's UPLOAD_HEAD_BYTES.
-const UPLOAD_HEAD_BYTES: usize = 4 * 1024 * 1024;
-
-/// Uploads the bundle `export_logs` would write and returns the uploader's reference ID.
-#[tauri::command]
-pub async fn upload_logs(
-    app: AppHandle,
-    state: State<'_, Cli>,
-    file_name: String,
-    description: String,
-) -> Result<String, String> {
-    let api_url = state.log_upload_api_url.clone();
-    tracing::info!(target: "upload", file_name = %file_name, url = %api_url, "uploading logs");
-    let result = upload_logs_inner(app, api_url, file_name, description).await;
-    match &result {
-        Ok(id) => tracing::info!(target: "upload", reference_id = %id, "log upload finished"),
-        Err(e) => tracing::warn!(target: "upload", error = %e, "log upload failed"),
-    }
-    result
-}
-
-async fn upload_logs_inner(
-    app: AppHandle,
-    api_url: Url,
-    file_name: String,
-    description: String,
-) -> Result<String, String> {
-    if description.trim().is_empty() {
-        return Err("Describe what went wrong before uploading".to_string());
-    }
-    let sources = collect_log_sources(&app).await;
-    let bundle = spawn_blocking(move || write_log_bundle(Vec::new(), Some(&description), &sources))
-        .await
-        .map_err(|e| format!("upload_logs: blocking task panicked: {e}"))??;
-    tracing::info!(target: "upload", bytes = bundle.len(), "log bundle compressed");
-    send_log_bundle(api_url, file_name, bundle).await
-}
-
-async fn send_log_bundle(
-    api_url: Url,
-    file_name: String,
-    bundle: Vec<u8>,
-) -> Result<String, String> {
-    let client = reqwest::Client::builder()
-        .timeout(LOG_UPLOAD_TIMEOUT)
-        .build()
-        .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
-
-    // The uploader vets only the head, then signs a URL for PUTting the whole bundle to Cloud Storage.
-    let head = bundle[..bundle.len().min(UPLOAD_HEAD_BYTES)].to_vec();
-    let part = reqwest::multipart::Part::bytes(head)
-        .file_name(file_name)
-        .mime_str("application/zstd")
-        .map_err(|e| format!("Invalid upload content type: {e}"))?;
-    let form = reqwest::multipart::Form::new()
-        .part("head", part)
-        .text("size", bundle.len().to_string());
-    let response = client
-        .post(api_url)
-        .multipart(form)
-        .send()
-        .await
-        .map_err(|e| send_error("the log uploader", e))?;
-    let status = response.status().as_u16();
-    let body = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read upload response: {e}"))?;
-    let signed = parse_upload_response(status, &body)?;
-
-    let mut put = client.put(&signed.url).body(bundle);
-    for (name, value) in &signed.headers {
-        put = put.header(name, value);
-    }
-    let response = put
-        .send()
-        .await
-        .map_err(|e| send_error("Cloud Storage", e))?;
-    let status = response.status();
-    if !status.is_success() {
-        let body: String = response
-            .text()
-            .await
-            .unwrap_or_default()
-            .chars()
-            .take(500)
-            .collect();
-        return Err(format!(
-            "Cloud Storage rejected the upload (HTTP {}): {body}",
-            status.as_u16()
-        ));
-    }
-    Ok(signed.uuid)
-}
-
-fn send_error(target: &str, e: reqwest::Error) -> String {
-    if e.is_timeout() {
-        "Upload timed out".to_string()
-    } else {
-        // The Display form embeds the URL, which on the storage leg carries the signed credentials.
-        format!("Could not reach {target}: {}", e.without_url())
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct UploadResponse {
-    uuid: Option<String>,
-    upload_url: Option<String>,
-    upload_headers: Option<HashMap<String, String>>,
-    error: Option<String>,
-}
-
-#[derive(Debug, PartialEq)]
-struct SignedUpload {
-    uuid: String,
-    url: String,
-    // The signature covers these, so the PUT must send them unchanged.
-    headers: HashMap<String, String>,
-}
-
-fn parse_upload_response(status: u16, body: &str) -> Result<SignedUpload, String> {
-    let parsed = serde_json::from_str::<UploadResponse>(body);
-    if !(200..300).contains(&status) {
-        // Proxies in front of the uploader (e.g. Cloud Run's 413) answer with HTML, not JSON.
-        return Err(parsed
-            .ok()
-            .and_then(|r| r.error)
-            .unwrap_or_else(|| format!("Upload failed (HTTP {status})")));
-    }
-    let response =
-        parsed.map_err(|e| format!("Upload returned malformed JSON (HTTP {status}): {e}"))?;
-    let missing = |field: &str| format!("Upload returned no {field} (HTTP {status})");
-    let uuid = response
-        .uuid
-        .filter(|uuid| !uuid.is_empty())
-        .ok_or_else(|| missing("uuid"))?;
-    let url = response
-        .upload_url
-        .filter(|url| !url.is_empty())
-        .ok_or_else(|| missing("uploadUrl"))?;
-    let headers = response
-        .upload_headers
-        .ok_or_else(|| missing("uploadHeaders"))?;
-    Ok(SignedUpload { uuid, url, headers })
 }
 
 pub async fn stop_client() -> Result<(), String> {
@@ -940,7 +783,8 @@ async fn spawn_polling_tasks(app_handle: AppHandle) -> Result<(), String> {
                     tick_timeout.as_mut().reset(Instant::now());
                 }
                 _ = tick_timeout.as_mut() => {
-                    let StatusPoll { delay, needs_reinit, answer } = query_status().await;
+                    let StatusPoll { delay, needs_reinit, answer } =
+                        query_status(main_window_visible(&app)).await;
                     let delay = if fast.load(Ordering::Relaxed) {
                         delay.min(STATUS_POLL_FAST)
                     } else {
@@ -1145,12 +989,12 @@ struct StatusPoll {
     answer: Option<Result<Option<NamedStatus>, String>>,
 }
 
-async fn query_status() -> StatusPoll {
-    classify_status_response(on_socket(ipc::status).await)
+async fn query_status(is_visible: bool) -> StatusPoll {
+    classify_status_response(on_socket(ipc::status).await, is_visible)
 }
 
 /// Decides whether initialization must restart, when to poll next, and what the frontend is told.
-fn classify_status_response(resp: Result<ipc::Status, CallError>) -> StatusPoll {
+fn classify_status_response(resp: Result<ipc::Status, CallError>, is_visible: bool) -> StatusPoll {
     match resp {
         Ok(status) => {
             if matches!(status.run_mode, ipc::RunMode::NotRunning) {
@@ -1167,10 +1011,13 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>) -> StatusPoll 
                 ipc::Connection::Connecting { .. }
                     | ipc::Connection::Reconnecting { phase: Some(_), .. }
             );
+            let is_connected = matches!(status.connection, ipc::Connection::Connected { .. });
             let delay = if is_in_transition {
                 Duration::from_millis(222)
+            } else if is_connected && is_visible {
+                STATUS_POLL_CONNECTED
             } else {
-                Duration::from_secs_f64(2.3)
+                STATUS_POLL_IDLE
             };
             StatusPoll {
                 delay,
@@ -1197,7 +1044,7 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>) -> StatusPoll 
         },
         // Same screen as at startup: the service stopped underneath a running app.
         Err(CallError::ServiceNotRunning) => StatusPoll {
-            delay: Duration::from_secs_f64(2.3),
+            delay: STATUS_POLL_IDLE,
             needs_reinit: false,
             answer: Some(Err(SERVICE_NOT_RUNNING_ERROR.to_string())),
         },
@@ -1208,7 +1055,7 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>) -> StatusPoll 
             answer: Some(Ok(None)),
         },
         Err(e) => StatusPoll {
-            delay: Duration::from_secs_f64(2.3),
+            delay: STATUS_POLL_IDLE,
             needs_reinit: false,
             answer: Some(Err(e.to_string())),
         },
@@ -1219,11 +1066,49 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>) -> StatusPoll 
 mod tests {
     use super::*;
 
+    fn connected_status() -> ipc::Status {
+        ipc::Status {
+            run_mode: ipc::RunMode::Shutdown,
+            destinations: vec![],
+            target: Some("x".into()),
+            connection: ipc::Connection::Connected {
+                destination: "x".into(),
+                since: std::time::SystemTime::UNIX_EPOCH,
+                tunnel_ping_rtt: None,
+                stall: None,
+                pix: None,
+            },
+            disconnecting: vec![],
+            probe: None,
+            pix_chunk_bytes: None,
+            pix_price_per_byte: ipc::Balance::zero(),
+            recent: vec![],
+            mode: ipc::Mode::Normal,
+            bootstrap_available: false,
+        }
+    }
+
+    #[test]
+    fn connected_polls_every_second_while_the_window_shows() {
+        let poll = classify_status_response(Ok(connected_status()), true);
+
+        assert_eq!(poll.delay, STATUS_POLL_CONNECTED);
+    }
+
+    #[test]
+    fn connected_polls_slowly_for_the_tray_alone() {
+        let poll = classify_status_response(Ok(connected_status()), false);
+
+        assert_eq!(poll.delay, STATUS_POLL_IDLE);
+    }
+
     // A routine worker bounce must not drop the app onto the critical error screen.
     #[test]
     fn worker_restarting_is_not_reported_as_an_error() {
-        let poll =
-            classify_status_response(Err(CallError::Service(ServiceError::WorkerRestarting)));
+        let poll = classify_status_response(
+            Err(CallError::Service(ServiceError::WorkerRestarting)),
+            true,
+        );
 
         assert!(
             poll.answer.is_none(),
@@ -1239,7 +1124,8 @@ mod tests {
     // Every owner hand-over goes through WorkerOffline; an empty event would flash the critical screen.
     #[test]
     fn worker_offline_restarts_initialization() {
-        let poll = classify_status_response(Err(CallError::Service(ServiceError::WorkerOffline)));
+        let poll =
+            classify_status_response(Err(CallError::Service(ServiceError::WorkerOffline)), true);
 
         assert!(poll.needs_reinit);
         assert!(
@@ -1250,18 +1136,22 @@ mod tests {
 
     #[test]
     fn genuinely_unexpected_responses_still_surface_as_errors() {
-        let poll =
-            classify_status_response(Err(CallError::Service(ServiceError::InvalidRequest {
+        let poll = classify_status_response(
+            Err(CallError::Service(ServiceError::InvalidRequest {
                 reason: "unknown request".to_string(),
-            })));
+            })),
+            true,
+        );
 
         assert!(matches!(poll.answer, Some(Err(_))));
     }
 
     #[test]
     fn in_use_by_other_user_is_its_own_status_answer() {
-        let poll =
-            classify_status_response(Err(CallError::Service(ServiceError::InUseByOtherUser)));
+        let poll = classify_status_response(
+            Err(CallError::Service(ServiceError::InUseByOtherUser)),
+            true,
+        );
 
         assert!(
             !poll.needs_reinit,
@@ -1278,7 +1168,7 @@ mod tests {
 
     #[test]
     fn service_not_running_is_its_own_tray_state() {
-        let poll = classify_status_response(Err(CallError::ServiceNotRunning));
+        let poll = classify_status_response(Err(CallError::ServiceNotRunning), true);
 
         let Some(answer) = poll.answer else {
             panic!("expected an answer for the frontend");
@@ -1393,7 +1283,7 @@ mod tests {
             daemon_logs: vec![rotated],
             ..test_bundle_sources()
         };
-        let bytes = write_log_bundle(Vec::new(), None, &sources).unwrap();
+        let bytes = write_log_bundle(Vec::new(), &sources).unwrap();
         let text = String::from_utf8(zstd::decode_all(&bytes[..]).unwrap()).unwrap();
 
         assert!(text.contains(
@@ -1422,7 +1312,7 @@ mod tests {
             daemon_logs: vec![truncated, older],
             ..test_bundle_sources()
         };
-        let bytes = write_log_bundle(Vec::new(), None, &sources).unwrap();
+        let bytes = write_log_bundle(Vec::new(), &sources).unwrap();
         let text = String::from_utf8(zstd::decode_all(&bytes[..]).unwrap()).unwrap();
 
         assert!(text.contains("<truncated:"));
@@ -1435,10 +1325,12 @@ mod tests {
     // would otherwise only surface as a silent runtime mismatch.
     #[test]
     fn a_daemon_of_another_protocol_restarts_initialization() {
-        let poll =
-            classify_status_response(Err(CallError::Service(ServiceError::ProtocolMismatch {
+        let poll = classify_status_response(
+            Err(CallError::Service(ServiceError::ProtocolMismatch {
                 service: ipc::PROTOCOL_VERSION + 1,
-            })));
+            })),
+            true,
+        );
 
         assert!(poll.needs_reinit);
     }
@@ -1494,8 +1386,7 @@ mod tests {
             worker_logs: vec![worker_log],
             ..test_bundle_sources()
         };
-        let bytes =
-            write_log_bundle(Vec::new(), Some("  VPN drops după o oră  "), &sources).unwrap();
+        let bytes = write_log_bundle(Vec::new(), &sources).unwrap();
         let text = String::from_utf8(zstd::decode_all(&bytes[..]).unwrap()).unwrap();
 
         assert_eq!(&bytes[..4], &[0x28, 0xB5, 0x2F, 0xFD]);
@@ -1506,7 +1397,6 @@ mod tests {
              OS: linux (x86_64)\n\
              Distribution: Ubuntu 24.04.3 LTS\n"
         ));
-        assert!(text.contains("===== user description =====\nVPN drops după o oră\n"));
         assert!(text.contains("app line"));
         assert!(text.contains("===== gnosisvpn daemon log (unavailable) ====="));
         assert!(
@@ -1521,7 +1411,7 @@ mod tests {
 
     #[test]
     fn missing_worker_logs_are_spelled_out() {
-        let bytes = write_log_bundle(Vec::new(), None, &test_bundle_sources()).unwrap();
+        let bytes = write_log_bundle(Vec::new(), &test_bundle_sources()).unwrap();
         let text = String::from_utf8(zstd::decode_all(&bytes[..]).unwrap()).unwrap();
 
         assert!(text.contains("===== gnosisvpn worker log (unavailable) ====="));
@@ -1534,14 +1424,6 @@ mod tests {
     }
 
     #[test]
-    fn blank_description_adds_no_section() {
-        let bytes = write_log_bundle(Vec::new(), Some(" \n "), &test_bundle_sources()).unwrap();
-        let text = String::from_utf8(zstd::decode_all(&bytes[..]).unwrap()).unwrap();
-
-        assert!(!text.contains("user description ====="));
-    }
-
-    #[test]
     fn unknown_system_details_are_spelled_out() {
         let sources = LogBundleSources {
             system: SystemInfo {
@@ -1551,267 +1433,10 @@ mod tests {
             package_version: None,
             ..test_bundle_sources()
         };
-        let bytes = write_log_bundle(Vec::new(), None, &sources).unwrap();
+        let bytes = write_log_bundle(Vec::new(), &sources).unwrap();
         let text = String::from_utf8(zstd::decode_all(&bytes[..]).unwrap()).unwrap();
 
         assert!(text.contains("Gnosis VPN package version: unknown\n"));
         assert!(text.contains("Distribution: unknown\n"));
-    }
-
-    #[test]
-    fn upload_response_yields_the_signed_upload_on_success() {
-        let body = r#"{"success":true,"uuid":"3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d","uploadUrl":"https://storage.googleapis.com/bucket/obj?X-Goog-Signature=abc","uploadHeaders":{"Content-Type":"application/zstd","x-goog-content-length-range":"42,42"}}"#;
-        assert_eq!(
-            parse_upload_response(200, body),
-            Ok(SignedUpload {
-                uuid: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d".to_string(),
-                url: "https://storage.googleapis.com/bucket/obj?X-Goog-Signature=abc".to_string(),
-                headers: HashMap::from([
-                    ("Content-Type".to_string(), "application/zstd".to_string()),
-                    (
-                        "x-goog-content-length-range".to_string(),
-                        "42,42".to_string()
-                    ),
-                ]),
-            })
-        );
-    }
-
-    #[test]
-    fn upload_response_without_an_upload_url_is_an_error() {
-        // The old single-request protocol: accepting it would hand out an ID for an object never stored.
-        let body = r#"{"success":true,"uuid":"3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d","message":"File uploaded successfully"}"#;
-        assert_eq!(
-            parse_upload_response(201, body),
-            Err("Upload returned no uploadUrl (HTTP 201)".to_string())
-        );
-    }
-
-    #[test]
-    fn upload_response_names_what_is_missing() {
-        assert_eq!(
-            parse_upload_response(201, "{}"),
-            Err("Upload returned no uuid (HTTP 201)".to_string())
-        );
-        let body = r#"{"uuid":"3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d","uploadUrl":"https://storage.googleapis.com/bucket/obj"}"#;
-        assert_eq!(
-            parse_upload_response(200, body),
-            Err("Upload returned no uploadHeaders (HTTP 200)".to_string())
-        );
-        let malformed = parse_upload_response(200, "<html>ok</html>").unwrap_err();
-        assert!(
-            malformed.starts_with("Upload returned malformed JSON (HTTP 200): "),
-            "{malformed}"
-        );
-    }
-
-    #[test]
-    fn upload_response_surfaces_the_server_error() {
-        let body = r#"{"error":"File is empty."}"#;
-        assert_eq!(
-            parse_upload_response(413, body),
-            Err("File is empty.".to_string())
-        );
-    }
-
-    #[test]
-    fn upload_response_falls_back_to_the_status_for_non_json_bodies() {
-        let body = "<html><body>413 Request Entity Too Large</body></html>";
-        assert_eq!(
-            parse_upload_response(413, body),
-            Err("Upload failed (HTTP 413)".to_string())
-        );
-    }
-
-    const UPLOAD_UUID: &str = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
-    const BUNDLE_NAME: &str = "gnosis_vpn-20261008-122431.log.zst";
-
-    struct Received {
-        method: String,
-        target: String,
-        headers: Vec<(String, String)>,
-        body: Vec<u8>,
-    }
-
-    impl Received {
-        fn header(&self, name: &str) -> &str {
-            self.headers
-                .iter()
-                .find(|(n, _)| n == name)
-                .map(|(_, v)| v.as_str())
-                .unwrap_or_else(|| panic!("no {name} header in {:?}", self.headers))
-        }
-    }
-
-    // One canned (status, body) per expected connection; the thread exits (closing the channel) after the last.
-    fn serve(
-        responses: impl FnOnce(&str) -> Vec<(u16, String)>,
-    ) -> (String, std::sync::mpsc::Receiver<Received>) {
-        use std::io::{BufRead, Read};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        let responses = responses(&base);
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            for (status, body) in responses {
-                let (stream, _) = listener.accept().unwrap();
-                let mut reader = BufReader::new(stream);
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                let mut request_line = line.split_whitespace();
-                let method = request_line.next().unwrap().to_string();
-                let target = request_line.next().unwrap().to_string();
-                let mut headers = Vec::new();
-                loop {
-                    let mut line = String::new();
-                    reader.read_line(&mut line).unwrap();
-                    let Some((name, value)) = line.trim_end().split_once(':') else {
-                        break;
-                    };
-                    headers.push((name.to_ascii_lowercase(), value.trim().to_string()));
-                }
-                let length: usize = headers
-                    .iter()
-                    .find(|(name, _)| name == "content-length")
-                    .map(|(_, value)| value.parse().unwrap())
-                    .expect("requests must declare Content-Length");
-                let mut received = vec![0; length];
-                reader.read_exact(&mut received).unwrap();
-                tx.send(Received {
-                    method,
-                    target,
-                    headers,
-                    body: received,
-                })
-                .unwrap();
-                let mut stream = reader.into_inner();
-                write!(
-                    stream,
-                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                )
-                .unwrap();
-                stream.flush().unwrap();
-            }
-        });
-        (base, rx)
-    }
-
-    fn signed_response(base: &str, size: usize) -> String {
-        format!(
-            r#"{{"success":true,"uuid":"{UPLOAD_UUID}","uploadUrl":"{base}/bucket/obj?X-Goog-Signature=abc","uploadHeaders":{{"Content-Type":"application/zstd","x-goog-content-length-range":"{size},{size}"}}}}"#
-        )
-    }
-
-    fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-        haystack.windows(needle.len()).position(|w| w == needle)
-    }
-
-    // Each part: delimiter CRLF headers CRLFCRLF payload CRLF; the closing delimiter ends in "--".
-    fn multipart_parts(received: &Received) -> Vec<(String, Vec<u8>)> {
-        let content_type = received.header("content-type");
-        let delimiter = format!("--{}", content_type.split_once("boundary=").unwrap().1);
-        let mut parts = Vec::new();
-        let mut rest = received.body.as_slice();
-        while let Some(start) = find(rest, delimiter.as_bytes()) {
-            rest = &rest[start + delimiter.len()..];
-            if rest.starts_with(b"--") {
-                break;
-            }
-            let end = find(rest, delimiter.as_bytes()).unwrap();
-            let part = &rest[2..end - 2];
-            let split = find(part, b"\r\n\r\n").unwrap();
-            parts.push((
-                String::from_utf8(part[..split].to_vec()).unwrap(),
-                part[split + 4..].to_vec(),
-            ));
-            rest = &rest[end..];
-        }
-        parts
-    }
-
-    fn send(base: &str, bundle: Vec<u8>) -> Result<String, String> {
-        let api_url = Url::parse(&format!("{base}/api/upload")).unwrap();
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(send_log_bundle(api_url, BUNDLE_NAME.to_string(), bundle))
-    }
-
-    #[test]
-    fn log_bundle_head_is_vetted_then_the_whole_bundle_is_put_to_the_signed_url() {
-        let bundle: Vec<u8> = (0..UPLOAD_HEAD_BYTES + 3)
-            .map(|i| (i % 251) as u8)
-            .collect();
-        let size = bundle.len();
-        let (base, requests) =
-            serve(|base| vec![(200, signed_response(base, size)), (200, String::new())]);
-
-        assert_eq!(send(&base, bundle.clone()), Ok(UPLOAD_UUID.to_string()));
-
-        let post = requests.recv().unwrap();
-        assert_eq!(
-            (post.method.as_str(), post.target.as_str()),
-            ("POST", "/api/upload")
-        );
-        let parts = multipart_parts(&post);
-        let [(head_headers, head), (size_headers, size_text)] = parts.as_slice() else {
-            panic!("expected head and size parts, got {}", parts.len());
-        };
-        assert!(
-            head_headers.contains(&format!(r#"name="head"; filename="{BUNDLE_NAME}""#)),
-            "{head_headers}"
-        );
-        assert!(
-            head_headers.contains("Content-Type: application/zstd"),
-            "{head_headers}"
-        );
-        assert_eq!(head.as_slice(), &bundle[..UPLOAD_HEAD_BYTES]);
-        assert!(size_headers.contains(r#"name="size""#), "{size_headers}");
-        assert_eq!(size_text.as_slice(), size.to_string().as_bytes());
-
-        let put = requests.recv().unwrap();
-        assert_eq!(
-            (put.method.as_str(), put.target.as_str()),
-            ("PUT", "/bucket/obj?X-Goog-Signature=abc")
-        );
-        assert_eq!(put.header("content-type"), "application/zstd");
-        assert_eq!(
-            put.header("x-goog-content-length-range"),
-            format!("{size},{size}")
-        );
-        assert_eq!(put.body, bundle);
-    }
-
-    #[test]
-    fn rejected_storage_put_withholds_the_reference_id() {
-        let bundle = b"bundle".to_vec();
-        let (base, requests) = serve(|base| {
-            vec![
-                (200, signed_response(base, 6)),
-                (
-                    403,
-                    "<Error><Code>SignatureDoesNotMatch</Code></Error>".to_string(),
-                ),
-            ]
-        });
-
-        assert_eq!(
-            send(&base, bundle),
-            Err("Cloud Storage rejected the upload (HTTP 403): <Error><Code>SignatureDoesNotMatch</Code></Error>".to_string())
-        );
-        assert_eq!(requests.iter().count(), 2);
-    }
-
-    #[test]
-    fn rejected_head_skips_the_storage_put() {
-        let (base, requests) = serve(|_| vec![(413, r#"{"error":"File too large."}"#.to_string())]);
-
-        assert_eq!(
-            send(&base, b"bundle".to_vec()),
-            Err("File too large.".to_string())
-        );
-        assert_eq!(requests.iter().count(), 1);
     }
 }

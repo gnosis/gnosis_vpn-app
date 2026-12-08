@@ -35,7 +35,7 @@ use cli::{Cli, get_log_uploader_website_url};
 use commands::{
     check_update, connect, disconnect, export_logs, get_cached_state, log_from_frontend, probe,
     quick_probe, run_initialization_loop, set_app_icon, set_mode, set_status_poll_fast,
-    stop_client, upload_logs,
+    stop_client,
 };
 use gnosis_vpn_ipc::{self as ipc, InfoResponse};
 use icons::{IconState, TrayIconState, determine_tray_icon, start_icon_heartbeat};
@@ -232,6 +232,18 @@ fn send_probing_boost() {
     });
 }
 
+fn nudge_status_poll(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<Mutex<StatusPollingHandle>>() else {
+        return;
+    };
+    match state.lock() {
+        Ok(guard) => guard.trigger.notify_one(),
+        Err(e) => {
+            tracing::warn!(target: "status", error = %e, "cannot trigger status poll on focus")
+        }
+    };
+}
+
 fn nudge_balance_poll(app: &tauri::AppHandle) {
     let Some(state) = app.try_state::<Mutex<BalancePollingHandle>>() else {
         return;
@@ -279,7 +291,6 @@ pub fn run() {
                             os = std::env::consts::OS,
                             arch = std::env::consts::ARCH,
                             args = ?std::env::args().collect::<Vec<_>>(),
-                            log_upload_api_url = %cli.log_upload_api_url,
                             log_uploader_website_url = %cli.log_uploader_website_url,
                             log_filter = %filter,
                             log_dir = %dir.display(),
@@ -488,6 +499,7 @@ pub fn run() {
                     }
                     tauri::WindowEvent::Focused(true) => {
                         send_probing_boost();
+                        nudge_status_poll(&app_handle);
                         nudge_balance_poll(&app_handle);
                     }
                     _ => {}
@@ -559,7 +571,6 @@ pub fn run() {
             quick_probe,
             set_status_poll_fast,
             export_logs,
-            upload_logs,
             log_from_frontend,
             set_app_icon,
             get_log_uploader_website_url,
