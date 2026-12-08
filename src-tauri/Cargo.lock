@@ -5215,7 +5215,7 @@ dependencies = [
 [[package]]
 name = "gnosis_vpn-ipc"
 version = "1.3.2"
-source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#fe896ea6684d4c7ce2633d3d887a4ac03799461e"
+source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#f4fba534cf5638000f01871f5e8b1092d509a5af"
 dependencies = [
  "base64 0.23.1",
  "humantime",
@@ -5229,7 +5229,7 @@ dependencies = [
 [[package]]
 name = "gnosis_vpn-lib"
 version = "1.3.2"
-source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#fe896ea6684d4c7ce2633d3d887a4ac03799461e"
+source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#f4fba534cf5638000f01871f5e8b1092d509a5af"
 dependencies = [
  "async-trait",
  "backon",
@@ -5252,6 +5252,7 @@ dependencies = [
  "nftnl",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
+ "parking_lot 0.12.5",
  "pfctl",
  "ping",
  "rand 0.10.3",
