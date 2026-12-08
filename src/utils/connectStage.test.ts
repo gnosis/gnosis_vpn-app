@@ -120,6 +120,19 @@ describe("issueCaption", () => {
       ),
     ).toBe("Waiting for the network's node list · retry 1");
   });
+
+  it("names the other VPN's interfaces to turn off", () => {
+    expect(
+      issueCaption(
+        {
+          kind: { type: "other_vpn_active" },
+          attempts: 2,
+          message: "tailscale0",
+        },
+        "Berlin",
+      ),
+    ).toBe("Turn off the other VPN (tailscale0) to connect · retry 2");
+  });
 });
 
 describe("tween", () => {

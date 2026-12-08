@@ -56,6 +56,7 @@ export const ConnectIssueKindSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("payment_failed") }),
   z.object({ type: z.literal("insufficient_funds") }),
   z.object({ type: z.literal("tunnel_unverified") }),
+  z.object({ type: z.literal("other_vpn_active") }),
   z.object({
     type: z.literal("internal"),
     reason: unitVariant([
@@ -72,7 +73,7 @@ export const ConnectIssueSchema = z.object({
   kind: ConnectIssueKindSchema,
   // In a row, across the daemon's retries of this connect.
   attempts: z.number(),
-  // Raw root cause for the log; captions key on kind, which is what the user can act on.
+  // Raw root cause for the log; captions key on kind, except that other_vpn_active names interfaces.
   message: z.string(),
 });
 export type ConnectIssue = z.infer<typeof ConnectIssueSchema>;
