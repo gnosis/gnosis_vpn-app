@@ -101,8 +101,7 @@ source:
   `"macos"` to enable the driven install-update flow on Settings → Update.
 - `arch` / `osDistribution` — `get_system_info`'s `arch` (default `"x86_64"`)
   and `distribution` (default `"Ubuntu 24.04.3 LTS"`; `null` = unknown); its
-  `os` is `platform`. Shown in the Upload logs modal's pre-filled GitHub
-  discussion link.
+  `os` is `platform`.
 - `installScript` — steps replayed as `update-install-status` events after an
   `install_update` invoke, e.g.
   `[{ "delay": 400, "status": { "kind": "Downloading" } }, ...]` (defaults to a
@@ -163,12 +162,6 @@ source:
   `checkUpdateError` rejects instead — `"VpnNotConnected"` drives the
   connect-first modal. `checkUpdateDelayMs` (default 2000) keeps the "Checking…"
   state observable.
-- `uploadLogsUuid` — reference ID that `upload_logs` resolves with after ~800ms
-  (defaults to a fixed UUID), shown once Settings → General's Upload logs modal
-  is acknowledged and submitted. `uploadLogsError` rejects instead; the modal
-  then shows the fixed `Upload logs error.` whatever the rejection says. The
-  last `upload_logs` args are kept in `globalThis.__GVPN_UPLOAD_ARGS__` for
-  `eval` assertions.
 - `logUploaderWebsiteUrl` — link shown in the Logs saved modal (defaults to
   `https://log-uploader.gnosisvpn.com/`); the real app serves it from the
   `get_log_uploader_website_url` command.

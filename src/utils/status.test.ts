@@ -35,10 +35,10 @@ const BASE: StatusResponse = {
   probe: null,
   pix_chunk_bytes: null,
   pix_price_per_byte: 0n,
-  probing: null,
   recent: [],
   mode: "normal",
   bootstrap_available: false,
+  other_vpns: [],
 };
 
 const CONNECTING: Connection = {
@@ -111,6 +111,7 @@ const BASE_APP_STATE: AppState = {
   recent: [],
   serviceMode: "normal",
   bootstrapAvailable: false,
+  otherVpns: [],
   balance: null,
   packageVersion: null,
   toolkit: { status: "unknown", version: null, packageVersion: null },

@@ -19,16 +19,9 @@
       "phase": {
         "type": "funded"
       },
-      "chunks_committed": 2,
-      "chunks_paid": 2,
-      "chunks_failed": 0,
       "chunk_bytes": 951644160,
       "bytes_bought": 1903288320,
-      "cost": "1903288320000000",
-      "bytes_spent": 475822080,
-      "bytes_left": 1427466240,
-      "bytes_received": 317214720,
-      "empty_in": 5400000
+      "bytes_left": 1427466240
     }
   },
   "disconnecting": [
@@ -73,17 +66,6 @@
   },
   "pix_chunk_bytes": 951644160,
   "pix_price_per_byte": "1000000000",
-  "probing": {
-    "level": {
-      "type": "medium"
-    },
-    "reason": {
-      "type": "connected"
-    },
-    "focus": [
-      "test-exit"
-    ]
-  },
   "recent": [
     "test-exit",
     "pinned-exit"
@@ -92,5 +74,6 @@
     "type": "normal"
   },
   "bootstrap_available": false,
+  "other_vpns": [],
   "exit_names": {}
 }

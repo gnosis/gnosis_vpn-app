@@ -8,10 +8,10 @@ use gnosis_vpn_ipc::{
     Address, ApiVersion, Balance, BalanceRecommendation, Balances, Capacity, CapacityAllocations,
     ChannelMaintenance, Connection, Destination, DestinationSource, DestinationStatus,
     ExitTrafficFunds, ExitVersions, FundingLevel, FundingStatus, Geo, GeoSource, Health, Hops,
-    LoadAvg, Meta, Overrides, ProbeResponse, ProbeState, ProbeView, ProbingLevel, ProbingReason,
-    ProbingView, QuickProbeCheck, QuickProbeResponse, QuickProbeState, RouteHealthState,
-    RouteHealthView, RunMode, Slots, StartupIssue, StartupIssueKind, Status, UnprobeResponse,
-    UnrecoverableReason, WarmupStage, WxHopr, XDai,
+    LoadAvg, Meta, Overrides, ProbeResponse, ProbeState, ProbeView, QuickProbeCheck,
+    QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView, RunMode, Slots,
+    StartupIssue, StartupIssueKind, Status, UnprobeResponse, UnrecoverableReason, WarmupStage,
+    WxHopr, XDai,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -149,10 +149,10 @@ fn status_base(run_mode: RunMode) -> Status {
         probe: None,
         pix_chunk_bytes: None,
         pix_price_per_byte: PIX_PRICE_PER_BYTE,
-        probing: None,
         recent: vec![],
         mode: ipc::Mode::Normal,
         bootstrap_available: false,
+        other_vpns: vec![],
     }
 }
 
@@ -173,16 +173,9 @@ fn status_with_connection(connection: Connection) -> Status {
 fn funded_pix() -> ipc::PixChunkStats {
     ipc::PixChunkStats {
         phase: ipc::PixPhase::Funded,
-        chunks_committed: 2,
-        chunks_paid: 2,
-        chunks_failed: 0,
         chunk_bytes: PIX_CHUNK_BYTES,
         bytes_bought: 2 * PIX_CHUNK_BYTES,
-        cost: Balance::from_wei(1_903_288_320_000_000),
-        bytes_spent: Some(PIX_CHUNK_BYTES / 2),
         bytes_left: Some(PIX_CHUNK_BYTES * 3 / 2),
-        bytes_received: Some(PIX_CHUNK_BYTES / 3),
-        empty_in: Some(Duration::from_secs(5400)),
     }
 }
 
@@ -190,16 +183,9 @@ fn funded_pix() -> ipc::PixChunkStats {
 fn free_pix() -> ipc::PixChunkStats {
     ipc::PixChunkStats {
         phase: ipc::PixPhase::Free,
-        chunks_committed: 0,
-        chunks_paid: 0,
-        chunks_failed: 0,
         chunk_bytes: 0,
         bytes_bought: 0,
-        cost: Balance::from_wei(0),
-        bytes_spent: None,
         bytes_left: None,
-        bytes_received: None,
-        empty_in: None,
     }
 }
 
@@ -374,6 +360,14 @@ fn generate_fixtures() {
     write_status(&fixtures_dir, "status_running.json", status_base(running()));
     write_status(
         &fixtures_dir,
+        "status_other_vpn_active.json",
+        Status {
+            other_vpns: vec!["tailscale0".into()],
+            ..status_base(running())
+        },
+    );
+    write_status(
+        &fixtures_dir,
         "status_running_bootstrap.json",
         Status {
             mode: ipc::Mode::Bootstrap,
@@ -478,11 +472,6 @@ fn generate_fixtures() {
                 phase: ipc::DisconnectPhase::UnregisterWg,
             }],
             probe: Some(ready_probe()),
-            probing: Some(ProbingView {
-                level: ProbingLevel::Medium,
-                reason: ProbingReason::Connected,
-                focus: vec!["test-exit".into()],
-            }),
             recent: vec!["test-exit".into(), "pinned-exit".into()],
             ..status_with_connection(Connection::Connected {
                 destination: "test-exit".into(),
@@ -672,6 +661,13 @@ fn generate_fixtures() {
         &fixtures_dir,
         "connect_destination_not_found.json",
         &ipc::ConnectResponse::DestinationNotFound,
+    );
+    write(
+        &fixtures_dir,
+        "connect_other_vpn_active.json",
+        &ipc::ConnectResponse::OtherVpnActive {
+            interfaces: vec!["tailscale0".into()],
+        },
     );
     write(
         &fixtures_dir,

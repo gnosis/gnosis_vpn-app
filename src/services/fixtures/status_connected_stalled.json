@@ -24,27 +24,20 @@
       "phase": {
         "type": "free"
       },
-      "chunks_committed": 0,
-      "chunks_paid": 0,
-      "chunks_failed": 0,
       "chunk_bytes": 0,
       "bytes_bought": 0,
-      "cost": "0",
-      "bytes_spent": null,
-      "bytes_left": null,
-      "bytes_received": null,
-      "empty_in": null
+      "bytes_left": null
     }
   },
   "disconnecting": [],
   "probe": null,
   "pix_chunk_bytes": 951644160,
   "pix_price_per_byte": "1000000000",
-  "probing": null,
   "recent": [],
   "mode": {
     "type": "normal"
   },
   "bootstrap_available": false,
+  "other_vpns": [],
   "exit_names": {}
 }

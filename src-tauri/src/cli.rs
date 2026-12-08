@@ -10,14 +10,6 @@ use std::sync::OnceLock;
 #[derive(Parser, Debug)]
 #[command(version)]
 pub struct Cli {
-    /// Endpoint log bundles are POSTed to.
-    #[arg(
-        long,
-        env = "GNOSISVPN_LOG_UPLOAD_API_URL",
-        default_value = "https://log-uploader.gnosisvpn.com/api/upload"
-    )]
-    pub log_upload_api_url: Url,
-
     /// Uploader website the UI links to for manual uploads.
     #[arg(
         long,
@@ -83,10 +75,6 @@ mod tests {
     fn defaults_apply_without_args() {
         let cli = Cli::try_parse_from(["app"]).unwrap();
         assert_eq!(
-            cli.log_upload_api_url.as_str(),
-            "https://log-uploader.gnosisvpn.com/api/upload"
-        );
-        assert_eq!(
             cli.log_uploader_website_url.as_str(),
             "https://log-uploader.gnosisvpn.com/"
         );
@@ -96,19 +84,19 @@ mod tests {
     fn flag_overrides_default() {
         let cli = Cli::try_parse_from([
             "app",
-            "--log-upload-api-url",
-            "https://staging.example/api/upload",
+            "--log-uploader-website-url",
+            "https://staging.example/",
         ])
         .unwrap();
         assert_eq!(
-            cli.log_upload_api_url.as_str(),
-            "https://staging.example/api/upload"
+            cli.log_uploader_website_url.as_str(),
+            "https://staging.example/"
         );
     }
 
     #[test]
     fn rejects_invalid_url() {
-        assert!(Cli::try_parse_from(["app", "--log-upload-api-url", "not-a-url"]).is_err());
+        assert!(Cli::try_parse_from(["app", "--log-uploader-website-url", "not-a-url"]).is_err());
     }
 
     #[test]

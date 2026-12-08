@@ -17,7 +17,6 @@ import { logInfo } from "@src/utils/appLog.ts";
 import { Dropdown } from "@src/components/common/Dropdown.tsx";
 import SegmentedControl from "@src/components/common/SegmentedControl.tsx";
 import ExportLogsModal from "@src/components/ExportLogsModal.tsx";
-import UploadLogsModal from "@src/components/UploadLogsModal.tsx";
 import ModeSwitchModal from "@src/components/settings/ModeSwitchModal.tsx";
 import BackIcon from "@src/components/icons/BackIcon.tsx";
 import AccountId from "@src/components/settings/AccountId.tsx";
@@ -31,7 +30,7 @@ import SettingsRow, {
 import Switch from "@src/components/settings/Switch.tsx";
 import { useFunding } from "./useFunding.ts";
 
-// One width for Export and Upload, wide enough for "Exporting…".
+// Wide enough for "Exporting…".
 const LOG_BUTTON = `${ROW_BUTTON} w-20`;
 
 const THEME_OPTIONS = [
@@ -123,8 +122,6 @@ export default function GeneralTab(
 
   // Set while a checked update is not installed, as on the top bar's gear.
   const updateWaiting = () => appState.availableVersion !== null;
-
-  const [showUpload, setShowUpload] = createSignal(false);
 
   // A switch restarts the service worker, so a running connection ends.
   const [confirmBootstrap, setConfirmBootstrap] = createSignal<
@@ -264,22 +261,6 @@ export default function GeneralTab(
             {exporting() ? "Exporting…" : "Export"}
           </button>
         </SettingsRow>
-        <SettingsRow
-          icon="upload"
-          title="Upload logs"
-          description="Sent to support. Check what’s included first."
-        >
-          <button
-            type="button"
-            class={LOG_BUTTON}
-            onClick={() => {
-              setExportError(null);
-              setShowUpload(true);
-            }}
-          >
-            Upload
-          </button>
-        </SettingsRow>
       </SettingsCard>
 
       <SettingsHeading>Gnosis VPN</SettingsHeading>
@@ -309,10 +290,6 @@ export default function GeneralTab(
       </SettingsCard>
 
       <ExportLogsModal path={savedPath()} onClose={() => setSavedPath(null)} />
-      <UploadLogsModal
-        open={showUpload()}
-        onClose={() => setShowUpload(false)}
-      />
     </>
   );
 }

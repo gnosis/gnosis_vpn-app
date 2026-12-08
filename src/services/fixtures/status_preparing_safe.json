@@ -16,11 +16,11 @@
   "probe": null,
   "pix_chunk_bytes": null,
   "pix_price_per_byte": "1000000000",
-  "probing": null,
   "recent": [],
   "mode": {
     "type": "normal"
   },
   "bootstrap_available": false,
+  "other_vpns": [],
   "exit_names": {}
 }

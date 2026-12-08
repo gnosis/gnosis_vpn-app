@@ -121,6 +121,8 @@ export interface AppState {
   serviceMode: Mode;
   // Whether the service has a bootstrap node set; the setting shows only then.
   bootstrapAvailable: boolean;
+  // Another VPN's up tunnels; Connect is refused while any is listed.
+  otherVpns: string[];
   balance: BalanceResponse | null;
   // The installed package version everything update-facing keys off: the toolkit's
   // read of the version file, falling back to the daemon's for older installs.
@@ -185,6 +187,7 @@ function initialState(): AppState {
     recent: [],
     serviceMode: "normal",
     bootstrapAvailable: false,
+    otherVpns: [],
     balance: null,
     packageVersion: null,
     toolkit: { status: "unknown", version: null, packageVersion: null },
@@ -454,6 +457,7 @@ export function createAppStore(): AppStoreTuple {
     setState("recent", reconcile(response.recent));
     setState("serviceMode", response.mode);
     setState("bootstrapAvailable", response.bootstrap_available);
+    setState("otherVpns", reconcile(response.other_vpns));
     setState("connection", reconcile(response.connection));
     setState("disconnecting", reconcile(response.disconnecting));
     setState("probe", reconcile(response.probe));
@@ -841,7 +845,11 @@ export function createAppStore(): AppStoreTuple {
         auto,
       });
       try {
-        await VPNService.connect(targetId);
+        const response = await VPNService.connect(targetId);
+        if (response.type === "other_vpn_active") {
+          const interfaces = response.interfaces.join(", ");
+          log(`Connect refused, another VPN is active on ${interfaces}`);
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         logError(message);

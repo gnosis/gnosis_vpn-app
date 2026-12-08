@@ -4,6 +4,8 @@ export interface BannerProps {
   variant?: "warning" | "critical" | "danger" | "neutral" | "update";
   icon?: JSX.Element;
   onClick?: () => void;
+  // For a banner that appears after mount and cannot be dismissed.
+  announce?: boolean;
   onDismiss?: () => void;
   dismissAriaLabel?: string;
   actions?: JSX.Element;
@@ -24,8 +26,9 @@ const containerClasses: Record<NonNullable<BannerProps["variant"]>, string> = {
 
 export default function Banner(props: BannerProps): JSX.Element {
   const variant = () => props.variant ?? "neutral";
-  // danger appears after mount and cannot be dismissed, so it must be announced.
-  const role = () => (variant() === "danger" ? "alert" : undefined);
+  // These appear after mount and cannot be dismissed, so a screen reader must hear them.
+  const role = () =>
+    variant() === "danger" || props.announce ? "alert" : undefined;
   const content = () => (
     <>
       <Show when={props.icon}>
