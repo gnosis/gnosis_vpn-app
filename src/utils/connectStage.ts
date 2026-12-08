@@ -53,7 +53,7 @@ export function stepCap(step: ConnectStep | null): number {
 
 const ISSUE_TEXT: Record<
   ConnectIssue["kind"]["type"],
-  (exit: string, message: string) => string
+  (exit: string) => string
 > = {
   exit_unreachable: (exit) => `The exit in ${exit} does not answer`,
   peers_unavailable: () => "Waiting for the network's node list",
@@ -63,17 +63,13 @@ const ISSUE_TEXT: Record<
   payment_failed: (exit) => `Paying the exit in ${exit} failed`,
   insufficient_funds: (exit) => `Not enough funds to pay the exit in ${exit}`,
   tunnel_unverified: (exit) => `The tunnel to ${exit} does not answer yet`,
-  // The daemon names the other VPN's interfaces, which is what the user turns off.
-  other_vpn_active: (_exit, interfaces) =>
-    `Turn off the other VPN (${interfaces}) to connect`,
   // A fault on this host the user cannot act on, so only say it is slow.
   internal: (exit) => `Connecting to ${exit} takes longer than usual`,
 };
 
 /** The daemon retries every issue in place, so the caption counts the retries. */
 export function issueCaption(issue: ConnectIssue, exitName: string): string {
-  const text = ISSUE_TEXT[issue.kind.type](exitName, issue.message);
-  return `${text} · retry ${issue.attempts}`;
+  return `${ISSUE_TEXT[issue.kind.type](exitName)} · retry ${issue.attempts}`;
 }
 
 function approach(

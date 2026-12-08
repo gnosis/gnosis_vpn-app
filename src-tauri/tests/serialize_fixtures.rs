@@ -360,6 +360,14 @@ fn generate_fixtures() {
     write_status(&fixtures_dir, "status_running.json", status_base(running()));
     write_status(
         &fixtures_dir,
+        "status_other_vpn_active.json",
+        Status {
+            other_vpns: vec!["tailscale0".into()],
+            ..status_base(running())
+        },
+    );
+    write_status(
+        &fixtures_dir,
         "status_running_bootstrap.json",
         Status {
             mode: ipc::Mode::Bootstrap,
@@ -653,6 +661,13 @@ fn generate_fixtures() {
         &fixtures_dir,
         "connect_destination_not_found.json",
         &ipc::ConnectResponse::DestinationNotFound,
+    );
+    write(
+        &fixtures_dir,
+        "connect_other_vpn_active.json",
+        &ipc::ConnectResponse::OtherVpnActive {
+            interfaces: vec!["tailscale0".into()],
+        },
     );
     write(
         &fixtures_dir,

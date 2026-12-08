@@ -1,0 +1,6 @@
+{
+  "type": "other_vpn_active",
+  "interfaces": [
+    "tailscale0"
+  ]
+}

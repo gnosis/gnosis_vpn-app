@@ -56,7 +56,6 @@ export const ConnectIssueKindSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("payment_failed") }),
   z.object({ type: z.literal("insufficient_funds") }),
   z.object({ type: z.literal("tunnel_unverified") }),
-  z.object({ type: z.literal("other_vpn_active") }),
   z.object({
     type: z.literal("internal"),
     reason: unitVariant([
@@ -73,7 +72,7 @@ export const ConnectIssueSchema = z.object({
   kind: ConnectIssueKindSchema,
   // In a row, across the daemon's retries of this connect.
   attempts: z.number(),
-  // Raw root cause for the log; captions key on kind, except that other_vpn_active names interfaces.
+  // Raw root cause for the log; captions key on kind, which is what the user can act on.
   message: z.string(),
 });
 export type ConnectIssue = z.infer<typeof ConnectIssueSchema>;
@@ -360,6 +359,10 @@ export const ConnectResponseSchema = z.discriminatedUnion("type", [
     type: z.literal("destination_ambiguous"),
     candidates: z.array(z.string()),
   }),
+  z.object({
+    type: z.literal("other_vpn_active"),
+    interfaces: z.array(z.string()),
+  }),
 ]);
 export type ConnectResponse = z.infer<typeof ConnectResponseSchema>;
 
@@ -642,6 +645,8 @@ export const StatusResponseSchema = z.object({
   mode: ModeSchema,
   // Whether the service's configuration has a bootstrap node set; the setting shows only then.
   bootstrap_available: z.boolean(),
+  // Another VPN's up tunnels; the service refuses a first connect while any is listed.
+  other_vpns: z.array(z.string()),
   exit_names: z.record(z.string(), ExitNamesSchema)
     .transform((names) => new Map(Object.entries(names))),
 }).transform(({ exit_names, ...status }, ctx) => {

@@ -187,6 +187,12 @@ export function MainScreen() {
             {balanceWarningNow()?.text}
           </Banner>
         </Show>
+        {/* No dismiss: it clears once the daemon stops listing the other VPN. */}
+        <Show when={appState.otherVpns.length > 0}>
+          <Banner icon={<WarningIcon filled />} variant="warning">
+            Turn off the other VPN ({appState.otherVpns.join(", ")}) to connect
+          </Banner>
+        </Show>
         {/* No dismiss or click: there is no user action, and it clears once the daemon recovers. */}
         <Show when={maintenanceWarning()}>
           {(warning) => (
