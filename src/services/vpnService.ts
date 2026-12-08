@@ -108,17 +108,9 @@ export type PixPhase = z.infer<typeof PixPhaseSchema>;
 // The live session's chunks; byte counts stay far below 2^53.
 export const PixChunkStatsSchema = z.object({
   phase: PixPhaseSchema,
-  chunks_committed: z.number(),
-  chunks_paid: z.number(),
-  chunks_failed: z.number(),
   chunk_bytes: z.number(),
   bytes_bought: z.number(),
-  cost: BigIntStringSchema,
-  bytes_spent: z.number().nullable(),
   bytes_left: z.number().nullable(),
-  bytes_received: z.number().nullable(),
-  // ms until bytes_left runs out at the current rate.
-  empty_in: z.number().nullable(),
 });
 export type PixChunkStats = z.infer<typeof PixChunkStatsSchema>;
 
@@ -336,32 +328,6 @@ export const ProbeViewSchema = z.object({
   last_error: z.string().nullable(),
 });
 export type ProbeView = z.infer<typeof ProbeViewSchema>;
-
-export const ProbingLevelSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("off") }),
-  z.object({ type: z.literal("low") }),
-  z.object({ type: z.literal("medium") }),
-  z.object({ type: z.literal("high") }),
-  z.object({ type: z.literal("ultra") }),
-]);
-export type ProbingLevel = z.infer<typeof ProbingLevelSchema>;
-
-export const ProbingReasonSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("fixed") }),
-  z.object({ type: z.literal("ready"), held_for: z.number() }),
-  z.object({ type: z.literal("not_ready"), held_for: z.number() }),
-  z.object({ type: z.literal("connecting") }),
-  z.object({ type: z.literal("connected") }),
-]);
-export type ProbingReason = z.infer<typeof ProbingReasonSchema>;
-
-// Network probing as the service applies it; the app only renders it.
-export const ProbingViewSchema = z.object({
-  level: ProbingLevelSchema,
-  reason: ProbingReasonSchema,
-  focus: z.array(z.string()),
-});
-export type ProbingView = z.infer<typeof ProbingViewSchema>;
 
 const DestinationStateSchema = z.object({
   destination: DestinationSchema,
@@ -669,8 +635,6 @@ export const StatusResponseSchema = z.object({
   pix_chunk_bytes: z.number().nullable(),
   // The PIX price exit traffic is bought at, from the service's config; 0 from an older service.
   pix_price_per_byte: BigIntStringSchema,
-  // Null until the node runs.
-  probing: ProbingViewSchema.nullable(),
   // Recently connected exits on this network, newest first.
   recent: z.array(z.string()),
   // The mode the service runs, or runs next while no worker runs.
