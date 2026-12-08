@@ -27,6 +27,7 @@ import statusInit from "./fixtures/status_init.json";
 import statusWarmup from "./fixtures/status_warmup.json";
 import statusRunning from "./fixtures/status_running.json";
 import statusRunningBootstrap from "./fixtures/status_running_bootstrap.json";
+import statusOtherVpnActive from "./fixtures/status_other_vpn_active.json";
 import statusPreparingSafe from "./fixtures/status_preparing_safe.json";
 import statusPreparingSafeWithRecommendation from "./fixtures/status_preparing_safe_with_recommendation.json";
 import statusDeployingSafe from "./fixtures/status_deploying_safe.json";
@@ -46,6 +47,7 @@ import connectAlreadyConnected from "./fixtures/connect_already_connected.json";
 import connectWaiting from "./fixtures/connect_waiting.json";
 import connectUnable from "./fixtures/connect_unable.json";
 import connectAmbiguous from "./fixtures/connect_ambiguous.json";
+import connectOtherVpnActive from "./fixtures/connect_other_vpn_active.json";
 import disconnectNotConnected from "./fixtures/disconnect_not_connected.json";
 import disconnectDisconnecting from "./fixtures/disconnect_disconnecting.json";
 import probeProbing from "./fixtures/probe_probing.json";
@@ -104,6 +106,11 @@ describe("StatusResponseSchema", () => {
     expect(StatusResponseSchema.safeParse(statusRunning).success).toBe(true);
   });
 
+  it("reads the other VPN tunnels that block a first connect", () => {
+    const status = StatusResponseSchema.parse(statusOtherVpnActive);
+    expect(status.other_vpns).toEqual(["tailscale0"]);
+  });
+
   it("reads the service mode and whether bootstrap mode is available", () => {
     const normal = StatusResponseSchema.parse(statusRunning);
     expect(normal.mode).toBe("normal");
@@ -112,6 +119,7 @@ describe("StatusResponseSchema", () => {
     const bootstrap = StatusResponseSchema.parse(statusRunningBootstrap);
     expect(bootstrap.mode).toBe("bootstrap");
     expect(bootstrap.bootstrap_available).toBe(true);
+    expect(normal.other_vpns).toEqual([]);
     // A bootstrap exit's country comes from its announced address.
     expect(bootstrap.destinations[0]?.destination.geo).toEqual({
       country: "nl",
@@ -362,6 +370,13 @@ describe("ConnectResponseSchema", () => {
     expect(ConnectResponseSchema.safeParse(connectAmbiguous).success).toBe(
       true,
     );
+  });
+
+  it("parses OtherVpnActive with its interfaces", () => {
+    expect(ConnectResponseSchema.parse(connectOtherVpnActive)).toEqual({
+      type: "other_vpn_active",
+      interfaces: ["tailscale0"],
+    });
   });
 });
 

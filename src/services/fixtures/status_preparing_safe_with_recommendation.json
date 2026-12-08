@@ -32,5 +32,6 @@
     "type": "normal"
   },
   "bootstrap_available": false,
+  "other_vpns": [],
   "exit_names": {}
 }

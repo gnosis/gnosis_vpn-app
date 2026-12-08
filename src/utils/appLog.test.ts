@@ -44,6 +44,7 @@ function status(target: string | null): StatusResponse {
     recent: [],
     mode: "normal",
     bootstrap_available: false,
+    other_vpns: [],
     probe: null,
   };
 }

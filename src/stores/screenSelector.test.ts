@@ -105,6 +105,7 @@ function status(
     recent: [],
     mode: "normal",
     bootstrap_available: false,
+    other_vpns: [],
     probe: null,
   };
 }

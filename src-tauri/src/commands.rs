@@ -1085,6 +1085,7 @@ mod tests {
             recent: vec![],
             mode: ipc::Mode::Normal,
             bootstrap_available: false,
+            other_vpns: vec![],
         }
     }
 

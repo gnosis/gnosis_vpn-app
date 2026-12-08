@@ -359,6 +359,10 @@ export const ConnectResponseSchema = z.discriminatedUnion("type", [
     type: z.literal("destination_ambiguous"),
     candidates: z.array(z.string()),
   }),
+  z.object({
+    type: z.literal("other_vpn_active"),
+    interfaces: z.array(z.string()),
+  }),
 ]);
 export type ConnectResponse = z.infer<typeof ConnectResponseSchema>;
 
@@ -641,6 +645,8 @@ export const StatusResponseSchema = z.object({
   mode: ModeSchema,
   // Whether the service's configuration has a bootstrap node set; the setting shows only then.
   bootstrap_available: z.boolean(),
+  // Another VPN's up tunnels; the service refuses a first connect while any is listed.
+  other_vpns: z.array(z.string()),
   exit_names: z.record(z.string(), ExitNamesSchema)
     .transform((names) => new Map(Object.entries(names))),
 }).transform(({ exit_names, ...status }, ctx) => {

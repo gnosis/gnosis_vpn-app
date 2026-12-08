@@ -477,6 +477,7 @@
     "type": "normal"
   },
   "bootstrap_available": false,
+  "other_vpns": [],
   "exit_names": {
     "pinned-exit": {
       "display_name": "pinned-exit",
