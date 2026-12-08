@@ -41,7 +41,6 @@ function status(target: string | null): StatusResponse {
     disconnecting: [],
     pix_chunk_bytes: null,
     pix_price_per_byte: 0n,
-    probing: null,
     recent: [],
     mode: "normal",
     bootstrap_available: false,

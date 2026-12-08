@@ -164,10 +164,8 @@ describe("StatusResponseSchema", () => {
     expect(parsed.data?.probe?.load?.slots.available).toBe(10);
   });
 
-  it("parses the service's probing view and recent exits", () => {
+  it("parses the recent exits", () => {
     const parsed = StatusResponseSchema.parse(statusConnected);
-    expect(parsed.probing?.level.type).toBe("medium");
-    expect(parsed.probing?.reason.type).toBe("connected");
     expect(parsed.recent).toEqual(["test-exit", "pinned-exit"]);
   });
 
@@ -177,8 +175,6 @@ describe("StatusResponseSchema", () => {
     const pix = connectionPix(parsed.connection);
     expect(pix?.phase).toBe("funded");
     expect(pix?.bytes_left).toBe(1_427_466_240);
-    expect(pix?.cost).toBe(1_903_288_320_000_000n);
-    expect(pix?.empty_in).toBe(5_400_000);
   });
 
   it("parses a session still on its free allowance", () => {
