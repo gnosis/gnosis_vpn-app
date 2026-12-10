@@ -99,7 +99,7 @@
     traffic_pane: () => null,
     get_cached_state: () => fixture.cached_state,
     get_log_uploader_website_url: () =>
-      fixture.logUploaderWebsiteUrl ?? "https://log-uploader.gnosisvpn.com/",
+      fixture.logUploaderWebsiteUrl ?? "https://logs.vpn.gnosis.eth.limo/",
     get_platform: () => fixture.platform ?? "linux",
     get_system_info: () => ({
       os: fixture.platform ?? "linux",

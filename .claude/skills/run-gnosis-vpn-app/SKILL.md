@@ -163,7 +163,7 @@ source:
   connect-first modal. `checkUpdateDelayMs` (default 2000) keeps the "Checking…"
   state observable.
 - `logUploaderWebsiteUrl` — link shown in the Logs saved modal (defaults to
-  `https://log-uploader.gnosisvpn.com/`); the real app serves it from the
+  `https://logs.vpn.gnosis.eth.limo/`); the real app serves it from the
   `get_log_uploader_website_url` command.
 - `exportLogsDest` — path the Export logs save dialog resolves with; omitted, it
   accepts the suggested `/home/user/Downloads/gnosis_vpn-*.log.zst`, and `null`

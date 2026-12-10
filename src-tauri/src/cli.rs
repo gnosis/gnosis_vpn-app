@@ -14,7 +14,7 @@ pub struct Cli {
     #[arg(
         long,
         env = "GNOSISVPN_LOG_UPLOADER_WEBSITE_URL",
-        default_value = "https://log-uploader.gnosisvpn.com/"
+        default_value = "https://logs.vpn.gnosis.eth.limo/"
     )]
     pub log_uploader_website_url: Url,
 
@@ -76,7 +76,7 @@ mod tests {
         let cli = Cli::try_parse_from(["app"]).unwrap();
         assert_eq!(
             cli.log_uploader_website_url.as_str(),
-            "https://log-uploader.gnosisvpn.com/"
+            "https://logs.vpn.gnosis.eth.limo/"
         );
     }
 
