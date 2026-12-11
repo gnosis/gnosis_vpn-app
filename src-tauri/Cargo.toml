@@ -41,6 +41,7 @@ tokio = { version = "1.53.1", features = [
   "sync",
   "process",
   "macros",
+  "signal",
 ] }
 tokio-util = { version = "0.7.19", features = ["rt"] }
 tracing = "0.1"
@@ -55,6 +56,8 @@ ashpd = { version = "0.10", default-features = false }
 gtk = "0.18"
 futures-core = { version = "0.3.34", default-features = false }
 libloading = "0.7"
+# Same version the single-instance plugin uses; tray-host check on the session bus.
+zbus = "5.19.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Only for app_nap until it moves out of the lib (GNO-1045 follow-up).

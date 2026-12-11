@@ -21,6 +21,7 @@ mod icons;
 mod logging;
 mod navigation;
 mod platform;
+mod quit;
 pub mod render;
 mod service_control;
 pub mod settings;
@@ -33,9 +34,9 @@ pub mod update_install;
 
 use cli::{Cli, get_log_uploader_website_url};
 use commands::{
-    check_update, connect, disconnect, export_logs, get_cached_state, log_from_frontend, probe,
-    quick_probe, run_initialization_loop, set_app_icon, set_mode, set_status_poll_fast,
-    stop_client,
+    check_update, connect, disconnect, export_logs, get_cached_state, has_tray_host, hide_window,
+    log_from_frontend, probe, quick_probe, quit_app, run_initialization_loop, set_app_icon,
+    set_mode, set_status_poll_fast,
 };
 use gnosis_vpn_ipc::{self as ipc, InfoResponse};
 use icons::{IconState, TrayIconState, determine_tray_icon, start_icon_heartbeat};
@@ -47,14 +48,14 @@ use theme::apply_preference as apply_theme_preference;
 use theme::spawn_linux_theme_monitor;
 use toolkit::get_toolkit_version;
 use tray::{
-    PendingSettings, create_tray_menu, handle_tray_event, show_settings, take_settings_target,
-    toggle_main_window_visibility,
+    PendingSettings, create_tray_menu, handle_tray_event, show_main_window, show_settings,
+    take_settings_target, toggle_main_window_visibility,
 };
 use types::ConnectionState;
 use types::{BalanceResponse, NamedStatus};
 use update_install::{UpdateInstallState, get_install_status, install_update};
 
-struct HeartbeatHandle(Mutex<Option<tauri::async_runtime::JoinHandle<()>>>);
+pub(crate) struct HeartbeatHandle(pub(crate) Mutex<Option<tauri::async_runtime::JoinHandle<()>>>);
 
 pub enum PollingExit {
     Cancelled,
@@ -195,6 +196,33 @@ fn install_macos_about_panel_override(
     });
 }
 
+/// The default app menu with its Quit swapped for one whose label can follow the connection state.
+#[cfg(target_os = "macos")]
+fn build_macos_app_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+
+    let menu = Menu::default(app)?;
+    let quit_item = MenuItem::with_id(
+        app,
+        tray::APP_MENU_QUIT_ID,
+        tray::quit_label(false),
+        true,
+        Some("CmdOrCtrl+Q"),
+    )?;
+    app.manage(tray::AppMenuQuitItem(Mutex::new(quit_item.clone())));
+
+    let Some(MenuItemKind::Submenu(app_submenu)) = menu.items()?.into_iter().next() else {
+        tracing::warn!(target: "window", "default menu has no app submenu, keeping its Quit");
+        return Ok(menu);
+    };
+    // Tauri's default app submenu ends with the predefined Quit.
+    if let Some(default_quit) = app_submenu.items()?.last() {
+        app_submenu.remove(default_quit)?;
+    }
+    app_submenu.append(&quit_item)?;
+    Ok(menu)
+}
+
 fn hide_to_tray(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
     let _ = window.hide();
     #[cfg(target_os = "macos")]
@@ -256,6 +284,9 @@ fn nudge_balance_poll(app: &tauri::AppHandle) {
     };
 }
 
+#[cfg(target_os = "linux")]
+pub use platform::linux::stash_activation_token;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let cli = Cli::from_env();
@@ -264,20 +295,20 @@ pub fn run() {
     tauri::Builder::default()
         .manage(cli)
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            // A second instance was launched — bring the existing window to focus
-            tracing::info!("second instance launched, focusing existing window");
-            #[cfg(target_os = "macos")]
-            {
-                let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-            }
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            tracing::info!(target: "window", "second instance launched, focusing existing window");
+            #[cfg(target_os = "linux")]
+            platform::linux::apply_activation_token(app);
+            show_main_window(app);
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(navigation::init())
         .plugin(tauri_plugin_dialog::init())
+        .on_menu_event(|app, event| {
+            if event.id.as_ref() == tray::APP_MENU_QUIT_ID {
+                tracing::info!(target: "window", "app menu quit requested");
+                app.exit(0);
+            }
+        })
         .setup(|app| {
             // Logging first so everything below is captured; failure must not block startup.
             match logging::log_dir(app) {
@@ -359,26 +390,8 @@ pub fn run() {
             let tray = builder
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "quit" => {
-                        tracing::info!(target: "tray", "quit requested, disconnecting");
-                        let app_clone = app.clone();
-                        tauri::async_runtime::spawn(async move {
-                            if let Err(e) = commands::on_socket(ipc::disconnect).await {
-                                tracing::warn!(target: "tray", error = %e, "disconnect on quit failed");
-                            }
-                            // The probe we hold keeps the worker awake; nobody reads it once we are gone.
-                            match commands::on_socket(ipc::unprobe).await {
-                                Ok(resp) => {
-                                    tracing::info!(target: "tray", response = ?resp, "unprobe on quit")
-                                }
-                                Err(ipc::CallError::Service(ipc::ServiceError::InUseByOtherUser)) => {
-                                    tracing::info!(target: "tray", "worker owned by another user, nothing to unprobe")
-                                }
-                                Err(e) => {
-                                    tracing::warn!(target: "tray", error = %e, "unprobe on quit failed")
-                                }
-                            }
-                            app_clone.exit(0);
-                        });
+                        tracing::info!(target: "tray", "quit requested");
+                        app.exit(0);
                     }
                     "show" => {
                         tracing::info!(target: "tray", "toggle main window");
@@ -442,6 +455,10 @@ pub fn run() {
             // bundle version) with one that shows the gnosis-vpn package version.
             #[cfg(target_os = "macos")]
             {
+                // Before the About override, which patches this menu's first item.
+                let app_menu = build_macos_app_menu(app.handle())
+                    .inspect_err(|e| tracing::error!(error = %e, "cannot build app menu"))?;
+                app.set_menu(app_menu)?;
                 let app_handle = app.handle().clone();
                 let icon_path: Option<String> = app
                     .path()
@@ -508,8 +525,11 @@ pub fn run() {
 
             // Decide initial window visibility based on settings
             if let Some(window) = app.get_webview_window("main") {
-                let start_minimized = app.state::<SettingsStore>().current().start_minimized;
-                tracing::info!(target: "window", start_minimized, "initial window visibility");
+                let start_minimized_setting = app.state::<SettingsStore>().current().start_minimized;
+                let tray_host = platform::tray_host_present();
+                // Without a tray host a hidden start leaves nothing on screen.
+                let start_minimized = start_minimized_setting && tray_host;
+                tracing::info!(target: "window", start_minimized_setting, tray_host, start_minimized, "initial window visibility");
                 #[cfg(target_os = "macos")]
                 {
                     let policy = if start_minimized {
@@ -524,6 +544,26 @@ pub fn run() {
                     let _ = window.show();
                     let _ = window.set_focus();
                 }
+            }
+
+            // Logout and `kill` end the session scope with SIGTERM, which tao does not handle.
+            #[cfg(target_os = "linux")]
+            {
+                platform::linux::clear_activation_token();
+                let app_handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    use tokio::signal::unix::{SignalKind, signal};
+                    let mut sigterm = match signal(SignalKind::terminate()) {
+                        Ok(sigterm) => sigterm,
+                        Err(e) => {
+                            tracing::error!(target: "quit", error = %e, "cannot listen for SIGTERM");
+                            return;
+                        }
+                    };
+                    sigterm.recv().await;
+                    tracing::info!(target: "quit", "SIGTERM received");
+                    app_handle.exit(0);
+                });
             }
 
             // status polling handle (cancellation token + join handle + trigger)
@@ -576,6 +616,9 @@ pub fn run() {
             get_log_uploader_website_url,
             check_update,
             get_cached_state,
+            has_tray_host,
+            hide_window,
+            quit_app,
             get_settings,
             update_settings,
             get_platform,
@@ -595,58 +638,13 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app_handle, event| {
-            if let tauri::RunEvent::Exit = event {
-                tracing::info!("shutting down");
-                // cancel query status loop and wait for it to finish
-
-                let state = app_handle.state::<Mutex<StatusPollingHandle>>();
-                let handle_opt = match state.lock() {
-                    Ok(mut guard) => {
-                        guard.cancel.cancel();
-                        guard.handle.take()
-                    }
-                    Err(e) => {
-                        tracing::warn!(error = %e, "status polling lock poisoned at exit");
-                        None
-                    }
-                };
-                if let Some(handle) = handle_opt {
-                    let _ = tauri::async_runtime::block_on(handle);
-                }
-
-                let bal_state = app_handle.state::<Mutex<BalancePollingHandle>>();
-                let bal_handle_opt = match bal_state.lock() {
-                    Ok(mut guard) => {
-                        guard.cancel.cancel();
-                        guard.handle.take()
-                    }
-                    Err(e) => {
-                        tracing::warn!(error = %e, "balance polling lock poisoned at exit");
-                        None
-                    }
-                };
-                if let Some(handle) = bal_handle_opt {
-                    let _ = tauri::async_runtime::block_on(handle);
-                }
-
-                match app_handle.state::<HeartbeatHandle>().0.lock() {
-                    Ok(mut guard) => {
-                        if let Some(handle) = guard.take() {
-                            handle.abort();
-                        }
-                    }
-                    Err(e) => tracing::warn!(error = %e, "heartbeat lock poisoned at exit"),
-                }
-
-                // release any traffic capture before tearing the client down
-                tauri::async_runtime::block_on(async { traffic::stop(app_handle).await });
-
-                // inform the client about the shutdown
-                if let Err(reason) = tauri::async_runtime::block_on(async { stop_client().await }) {
-                    tracing::warn!(error = %reason, "error stopping client on exit");
-                }
-                tracing::info!("exit complete");
+        .run(|app_handle, event| match event {
+            tauri::RunEvent::Exit => quit::run_blocking(app_handle),
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => {
+                tracing::info!(target: "window", "reopen requested");
+                show_main_window(app_handle);
             }
+            _ => {}
         });
 }

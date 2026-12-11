@@ -11,6 +11,21 @@ pub struct TrayStatusItem(pub Mutex<MenuItem<tauri::Wry>>);
 /// State to hold a reference to the tray "quit" menu item so commands can update its label.
 pub struct TrayQuitItem(pub Mutex<MenuItem<tauri::Wry>>);
 
+/// The macOS app-menu Quit, relabelled like the tray Quit.
+#[cfg(target_os = "macos")]
+pub struct AppMenuQuitItem(pub Mutex<MenuItem<tauri::Wry>>);
+
+pub const APP_MENU_QUIT_ID: &str = "app_quit";
+
+/// Quitting ends the VPN, so a live connection says so.
+pub fn quit_label(live: bool) -> &'static str {
+    if live {
+        "Disconnect and Quit"
+    } else {
+        "Quit Gnosis VPN"
+    }
+}
+
 /// The Settings target the tray last asked for, until the main window takes it.
 #[derive(Default)]
 pub struct PendingSettings(Mutex<Option<String>>);
@@ -24,7 +39,7 @@ pub fn create_tray_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, tauri::Erro
     let traffic_item = MenuItem::with_id(app, "traffic", "Live traffic", true, None::<&str>)?;
     let check_update_item =
         MenuItem::with_id(app, "check_update", "Check update", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", quit_label(false), true, None::<&str>)?;
 
     app.manage(TrayStatusItem(Mutex::new(status_item.clone())));
     app.manage(TrayQuitItem(Mutex::new(quit_item.clone())));
@@ -57,7 +72,8 @@ pub fn toggle_main_window_visibility(app: &AppHandle) {
     }
 }
 
-fn show_main_window(app: &AppHandle) {
+/// The one show path: reopen, second instance, tray, Settings and Live traffic all end here.
+pub fn show_main_window(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         tracing::warn!(target: "tray", "main window missing, cannot show it");
         return;
@@ -99,4 +115,15 @@ pub fn show_settings(app: &AppHandle, target: &str) {
 #[tauri::command]
 pub fn take_settings_target(pending: State<'_, PendingSettings>) -> Option<String> {
     pending.0.lock().ok().and_then(|mut target| target.take())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quit_label_warns_while_live() {
+        assert_eq!(quit_label(true), "Disconnect and Quit");
+        assert_eq!(quit_label(false), "Quit Gnosis VPN");
+    }
 }

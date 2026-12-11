@@ -1,4 +1,5 @@
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { downloadDir, join } from "@tauri-apps/api/path";
 import { useAppStore } from "@src/stores/appStore.ts";
@@ -13,7 +14,7 @@ import {
   isVpnActive,
 } from "@src/utils/destinations.ts";
 import { logBundleFileName } from "@src/utils/logBundle.ts";
-import { logInfo } from "@src/utils/appLog.ts";
+import { logInfo, logWarn } from "@src/utils/appLog.ts";
 import { Dropdown } from "@src/components/common/Dropdown.tsx";
 import SegmentedControl from "@src/components/common/SegmentedControl.tsx";
 import ExportLogsModal from "@src/components/ExportLogsModal.tsx";
@@ -119,6 +120,19 @@ export default function GeneralTab(
       appState.destinations[id]?.destination;
     return d ? exitOption(d) : { id, name: "Unavailable exit", shortId: null };
   };
+
+  // Without a tray host (Fedora GNOME) this row is the only visible quit.
+  const [hasTrayHost, setHasTrayHost] = createSignal(true);
+  onMount(() => {
+    invoke<boolean>("has_tray_host").then(setHasTrayHost).catch((e) =>
+      logWarn(`has_tray_host failed: ${e}`)
+    );
+  });
+  // Same states as the tray label: quitting ends the VPN.
+  const quitLabel = () =>
+    ["Connected", "Connecting", "Reconnecting"].includes(appState.vpnStatus)
+      ? "Disconnect and Quit"
+      : "Quit Gnosis VPN";
 
   // Set while a checked update is not installed, as on the top bar's gear.
   const updateWaiting = () => appState.availableVersion !== null;
@@ -284,6 +298,13 @@ export default function GeneralTab(
         <SettingsRow icon="info" title="About" onClick={props.onAbout}>
           <BackIcon class="rotate-180 text-text-subtle" />
         </SettingsRow>
+        <Show when={!hasTrayHost()}>
+          <SettingsRow
+            icon="power"
+            title={quitLabel()}
+            onClick={() => void invoke("quit_app")}
+          />
+        </Show>
         <Show when={nodeAddress()}>
           {(address) => <AccountId address={address()} />}
         </Show>

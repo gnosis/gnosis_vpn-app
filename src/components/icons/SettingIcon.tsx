@@ -42,6 +42,12 @@ const PATHS = {
     </>
   ),
   check: () => <path d="M20 6 9 17l-5-5" />,
+  power: () => (
+    <>
+      <path d="M12 3v9" />
+      <path d="M6.3 6.3a8 8 0 1 0 11.4 0" />
+    </>
+  ),
   external: () => (
     <>
       <path d="M15 3h6v6" />

@@ -260,12 +260,7 @@ pub fn show(app: &AppHandle) {
         tracing::warn!(target: "traffic", "main window missing");
         return;
     };
-    #[cfg(target_os = "macos")]
-    {
-        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-    }
-    let _ = window.show();
-    let _ = window.set_focus();
+    crate::tray::show_main_window(app);
     if let Err(e) = window.emit_to("main", "traffic:open", ()) {
         tracing::warn!(target: "traffic", error = %e, "cannot ask the main window to open the traffic pane");
     }

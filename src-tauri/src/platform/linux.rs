@@ -10,6 +10,78 @@ impl PlatformInterface for LinuxPlatform {
     }
 }
 
+/// Whether a StatusNotifierItem host shows tray items; Fedora GNOME ships none.
+pub fn tray_host_present() -> bool {
+    let registered = zbus::blocking::Connection::session().and_then(|bus| {
+        let watcher = zbus::blocking::Proxy::new(
+            &bus,
+            "org.kde.StatusNotifierWatcher",
+            "/StatusNotifierWatcher",
+            "org.kde.StatusNotifierWatcher",
+        )?;
+        watcher.get_property::<bool>("IsStatusNotifierHostRegistered")
+    });
+    match registered {
+        Ok(registered) => registered,
+        Err(e) => {
+            tracing::info!(target: "window", error = %e, "no StatusNotifierItem host");
+            false
+        }
+    }
+}
+
+/// The single-instance plugin forwards only argv, so a launch hands its activation token over this file.
+fn activation_token_path() -> Option<std::path::PathBuf> {
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")?;
+    Some(std::path::Path::new(&runtime_dir).join("gnosisvpn-app-activation-token"))
+}
+
+/// Called from `main` before GTK consumes the launcher's token.
+pub fn stash_activation_token() {
+    // The window is X11 (GDK_BACKEND=x11), so the startup ID is the token that applies.
+    let token =
+        std::env::var("DESKTOP_STARTUP_ID").or_else(|_| std::env::var("XDG_ACTIVATION_TOKEN"));
+    let (Ok(token), Some(path)) = (token, activation_token_path()) else {
+        return;
+    };
+    if let Err(e) = std::fs::write(&path, token) {
+        eprintln!("cannot stash activation token at {}: {e}", path.display());
+    }
+}
+
+/// The first instance owns its own token through GTK; a stale file would misfocus a later launch.
+pub fn clear_activation_token() {
+    if let Some(path) = activation_token_path() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// Lets the window manager focus the window past focus-stealing prevention (GNO-1589).
+pub fn apply_activation_token(app: &tauri::AppHandle) {
+    use gtk::prelude::GtkWindowExt;
+    use tauri::Manager;
+
+    let Some(path) = activation_token_path() else {
+        return;
+    };
+    let token = std::fs::read_to_string(&path);
+    let _ = std::fs::remove_file(&path);
+    let Ok(token) = token else {
+        tracing::info!(target: "window", "second instance brought no activation token");
+        return;
+    };
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    match window.gtk_window() {
+        Ok(gtk_window) => {
+            tracing::info!(target: "window", "applying activation token");
+            gtk_window.set_startup_id(&token);
+        }
+        Err(e) => tracing::warn!(target: "window", error = %e, "cannot reach the GTK window"),
+    }
+}
+
 /// OS release name from os-release(5), e.g. "Ubuntu 24.04.3 LTS".
 pub fn os_distribution() -> Option<String> {
     ["/etc/os-release", "/usr/lib/os-release"]
