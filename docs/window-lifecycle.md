@@ -1,161 +1,116 @@
 # Window and tray lifecycle — specification
 
-What the main window, the tray item and the process MUST do for each user action
-on macOS and Linux. Every row is a test step. When the app disagrees with
-**Expected**, the app has a bug. When a platform disagrees, fix this document
-first.
+What the main window, the tray item and the process do for each user action on
+macOS and Linux. Every row is a test step. When the app disagrees with this
+document, the app has a bug. When a platform disagrees, fix this document first.
 
 Out of scope: Windows.
 
 ## Terms
 
-| term          | meaning                                                                                |
-| ------------- | -------------------------------------------------------------------------------------- |
-| **hidden**    | window hidden to the tray; macOS policy Accessory (no Dock icon)                       |
-| **focused**   | window shown and key                                                                   |
-| **unfocused** | window shown, another app in front                                                     |
-| **minimized** | window in the Dock / taskbar                                                           |
-| **live**      | Status is connected, connecting or reconnecting                                        |
-| **stop**      | `stop_client`: the service stops the worker, disarms the killswitch, clears the target |
-| **quit path** | tray Quit today: `disconnect`, `unprobe`, then exit, whose handler calls `stop`        |
+| term          | meaning                                                          |
+| ------------- | ---------------------------------------------------------------- |
+| **hidden**    | window hidden to the tray; macOS policy Accessory (no Dock icon) |
+| **focused**   | window shown and key                                             |
+| **unfocused** | window shown, another app in front                               |
+| **minimized** | window in the Dock / taskbar                                     |
+| **live**      | Status is connected, connecting or reconnecting                  |
+| **show**      | macOS policy Regular, unminimize, show, focus                    |
+| **quit path** | `disconnect`, `unprobe`, `stop_client`, exit                     |
+| **tray host** | a StatusNotifierItem host on the session bus (Linux)             |
 
 ## Rules
 
-1. **The launcher always brings the window back.** Any launcher route shows and
-   focuses the window from any state. The tray is a convenience and is never the
-   only way back, because the OS may hide it or not offer one [M3, L3].
+1. **The launcher always brings the window back.** Any launcher route shows the
+   window from any state. The tray is a convenience and is never the only way
+   back, because the OS may hide it or not offer one [M3, L3].
 2. **Quit is an explicit stop.** Every quit the user starts runs the quit path,
-   which ends the VPN. This does not break "never auto-disconnect" because
-   quitting is a user action. While live, the quit control MUST say so
-   ("Disconnect and Quit"). Session end (logout, shutdown) runs the quit path
-   without asking, like Proton VPN on macOS [P3].
+   which ends the VPN. This keeps "never auto-disconnect" intact because
+   quitting is a user action. While live, the quit control says "Disconnect and
+   Quit". Session end (logout, shutdown) runs the quit path without asking [P3].
 3. **No code, no change.** A crash, Force Quit or SIGKILL leaves the VPN and the
-   killswitch as they were. While disconnected, the service's 10 s keep-alive
-   stops the worker; while live, the tunnel stays up. The next start
-   re-attaches.
-4. **One show path.** Every "show" route (reopen, second instance, tray,
-   Settings, Live traffic) does the same thing: macOS Regular, unminimize, show,
-   focus.
+   killswitch as they were. While disconnected, the service's keep-alive stops
+   the worker; while live, the tunnel stays up. The next start re-attaches and
+   replaces the old probe.
+4. **One show path.** Every route that shows the window (reopen, second
+   instance, tray, Settings, Live traffic) does **show**.
 5. **Quit stays reachable.** Without a tray item, a visible quit control still
    exists.
 
 ## macOS
 
-States: H hidden · F focused · U unfocused · M minimized. Measured: app 1.4.1,
-Mac mini, macOS 26.6.2, disconnected (GNO-1580).
+States: H hidden · F focused · U unfocused · M minimized.
 
-| #   | Action                                                                       | From       | Expected                                 | Current                                    | Source           |
-| --- | ---------------------------------------------------------------------------- | ---------- | ---------------------------------------- | ------------------------------------------ | ---------------- |
-| M1  | Cold launch                                                                  | –          | window shown, Regular, tray item present | ✅                                         | –                |
-| M2  | Cold launch, Start minimized                                                 | –          | hidden, Accessory, tray item present     | ✅ code                                    | [M2]             |
-| M3  | Close button                                                                 | F, U       | hidden, Accessory, process keeps running | ✅                                         | [M5], [W1]       |
-| M4  | Cmd-W                                                                        | F          | same as M3                               | not measured                               | [M5]             |
-| M5  | Minimize                                                                     | F, U       | minimized, Regular, Dock icon stays      | not measured                               | [M2]             |
-| M6  | Dock / Finder / Launchpad / Spotlight / `open -a`                            | H          | **window shown + focused, Regular**      | ❌ Regular, window stays hidden (GNO-1580) | [M1], [T1]       |
-| M7  | same launchers                                                               | M          | window restored + focused                | not measured                               | [M1]             |
-| M8  | same launchers                                                               | F, U       | window focused                           | not measured                               | [M1]             |
-| M9  | `open -n` (second process)                                                   | H, M, F, U | same as M6; second process exits         | ✅ H; M not measured                       | [T3]             |
-| M10 | Tray left-click                                                              | H, U, M    | window shown + focused                   | ✅ H                                       | –                |
-| M11 | Tray left-click                                                              | F          | hidden, Accessory                        | ✅                                         | –                |
-| M12 | Tray right-click                                                             | any        | tray menu opens                          | ✅ code                                    | [T4]             |
-| M13 | Menu: Show                                                                   | any        | same as M10/M11 (toggle)                 | ✅                                         | –                |
-| M14 | Menu: Settings / Usage / Check update                                        | any        | window shown on that Settings page       | ✅                                         | –                |
-| M15 | Menu: Live traffic                                                           | any        | window shown, traffic pane open          | ✅ code                                    | –                |
-| M16 | Menu: Quit / Disconnect and Quit                                             | any        | quit path                                | ✅                                         | rule 2           |
-| M17 | App menu Quit / Cmd-Q / Dock menu Quit                                       | any        | quit path                                | ❌ `stop` only, no disconnect (GNO-1584)   | [M4], rule 2     |
-| M18 | App menu Quit item, live                                                     | any        | reads "Disconnect and Quit"              | ❌ reads "Quit Gnosis VPN" (GNO-1591)      | rule 2, [P3]     |
-| M19 | Logout / shutdown                                                            | any        | quit path, no dialog                     | ❌ `stop` only (GNO-1584)                  | [M4], [P3], [T2] |
-| M20 | Force Quit / `kill -9`                                                       | any        | rule 3; next start replaces the probe    | ✅                                         | rule 3           |
-| M21 | Tray item hidden (notch overflow, "Allow in the Menu Bar" off, Cmd-drag out) | H          | window back via M6                       | ❌ via M9 only (GNO-1580)                  | [M3], [M6]       |
+| #   | Action                                                                       | From       | Expected                                 | Source             |
+| --- | ---------------------------------------------------------------------------- | ---------- | ---------------------------------------- | ------------------ |
+| M1  | Cold launch                                                                  | –          | window shown, Regular, tray item present | –                  |
+| M2  | Cold launch, Start minimized                                                 | –          | hidden, Accessory, tray item present     | [M2]               |
+| M3  | Close button                                                                 | F, U       | hidden, Accessory, process keeps running | [M5], [W1]         |
+| M4  | Cmd-W                                                                        | F          | same as M3                               | [M5]               |
+| M5  | Minimize                                                                     | F, U       | minimized, Regular, Dock icon stays      | [M2]               |
+| M6  | Dock / Finder / Launchpad / Spotlight / `open -a`                            | H, M, F, U | show                                     | [M1], [T1]         |
+| M7  | `open -n` (second process)                                                   | H, M, F, U | show; second process exits               | [T3]               |
+| M8  | Tray left-click                                                              | H, U, M    | show                                     | –                  |
+| M9  | Tray left-click                                                              | F          | hidden, Accessory                        | –                  |
+| M10 | Tray right-click                                                             | any        | tray menu opens                          | [T4]               |
+| M11 | Menu: Show                                                                   | any        | same as M8/M9                            | –                  |
+| M12 | Menu: Settings / Usage / Check update                                        | any        | show, on that Settings page              | –                  |
+| M13 | Menu: Live traffic                                                           | any        | show, traffic pane open                  | –                  |
+| M14 | Menu: Quit                                                                   | any        | quit path                                | rule 2             |
+| M15 | App menu Quit / Cmd-Q / Dock menu Quit                                       | any        | quit path                                | [M4], rule 2       |
+| M16 | Tray and app menu Quit labels                                                | live       | "Disconnect and Quit"                    | rule 2, [P1], [P3] |
+| M17 | Logout / shutdown                                                            | any        | quit path, no dialog                     | [M4], [P3]         |
+| M18 | Force Quit / `kill -9`                                                       | any        | rule 3                                   | rule 3             |
+| M19 | Tray item hidden (notch overflow, "Allow in the Menu Bar" off, Cmd-drag out) | H          | window back via M6                       | [M3], [M6]         |
 
 Notes:
 
-- **M6.** AppKit calls `applicationShouldHandleReopen` [M1]. tao returns
-  `has_visible_windows` to AppKit itself, so with the window hidden AppKit does
-  nothing, and the app MUST show the window from
-  `RunEvent::Reopen { has_visible_windows: false }` [T1].
-- **M9.** The single-instance plugin fires only when a new process starts. A
-  Finder/Dock reopen starts none, so it never reaches the plugin [T3]. The
-  plugin callback skips `unminimize`, unlike `show_main_window` (rule 4).
-- **M17–M19.** The default menu's Quit, the Dock menu and logout all send
-  `terminate:`. tao has no `applicationShouldTerminate:`, so `ExitRequested` /
-  `prevent_exit` never see them and only `RunEvent::Exit` runs [T2]. The quit
-  path therefore belongs in the Exit handler. The label needs a custom app-menu
-  Quit item.
+- **M6.** AppKit asks `applicationShouldHandleReopen` [M1]. tao answers it with
+  `has_visible_windows`, so with the window hidden AppKit does nothing; the app
+  shows the window from `RunEvent::Reopen` [T1]. The single-instance plugin
+  never sees a reopen, because no new process starts [T3].
+- **M15, M17.** The default menu's Quit, the Dock menu and logout all send
+  `terminate:`. tao has no `applicationShouldTerminate:`, so only
+  `RunEvent::Exit` runs [T2]. The quit path therefore lives in the Exit handler.
+  The M16 label needs a custom app-menu Quit item.
 
 ## Linux
 
-The app runs as X11 (`GDK_BACKEND=x11`, `src-tauri/src/main.rs`), so it runs
-under XWayland on Wayland sessions. The tray is libappindicator via tray-icon
-0.24.2, which emits no click events on Linux [T4]. Measured: app 1.4.1,
-disconnected, on Ubuntu 24.04 GNOME (AppIndicator extension), Fedora GNOME (no
-tray host), Xfce X11 and KDE Plasma (GNO-1580).
+The app runs as X11 (`GDK_BACKEND=x11`), so it runs under XWayland on Wayland
+sessions. The tray is libappindicator via tray-icon, which emits no click events
+on Linux [T4].
 
-| #   | Action                                                           | From       | Expected                                                   | Current                                                                         | Source                       |
-| --- | ---------------------------------------------------------------- | ---------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------- |
-| L1  | Cold launch                                                      | –          | window shown + focused, tray item present                  | ✅                                                                              | –                            |
-| L2  | Cold launch, Start minimized, tray host present                  | –          | hidden, tray item present                                  | ✅ code                                                                         | –                            |
-| L3  | Cold launch, Start minimized, **no tray host**                   | –          | **window shown** (Start minimized ignored)                 | ❌ code: hidden, nothing on screen (GNO-1592)                                   | [L1], [P2]                   |
-| L4  | Close button / Alt+F4, tray host present                         | F, U       | hidden, process keeps running                              | ✅                                                                              | [P2]                         |
-| L5  | Close button / Alt+F4, no tray host                              | F, U       | hidden; a visible quit stays reachable                     | ❌ no way to quit (GNO-1590)                                                    | [P2], rule 5                 |
-| L6  | Ctrl-W                                                           | F          | same as L4                                                 | ❌ code: no-op (GNO-1593)                                                       | [G1]                         |
-| L7  | Minimize                                                         | F, U       | minimized in taskbar/dash                                  | not measured                                                                    | –                            |
-| L8  | Launcher (app grid / dash / taskbar) or running the binary again | H, M, F, U | window shown + unminimized + focused; second process exits | ✅ shown on all four; ❌ not focused on Ubuntu GNOME (GNO-1589); M not measured | [T3], [P1], [P2], [L6], [L7] |
-| L9  | Tray left-click                                                  | any        | tray menu opens                                            | ✅                                                                              | [T4], [L2], [L3], [L4]       |
-| L10 | Tray middle / right-click                                        | any        | menu (right); nothing required (middle)                    | not measured                                                                    | [L1], [L4]                   |
-| L11 | Menu items Show, Settings, Usage, Live traffic, Check update     | any        | as M13–M15                                                 | ✅                                                                              | –                            |
-| L12 | Menu: Quit / Disconnect and Quit                                 | any        | quit path                                                  | ✅                                                                              | rule 2                       |
-| L13 | Ctrl-Q                                                           | F          | quit path                                                  | ❌ no-op (GNO-1588)                                                             | [G1]                         |
-| L14 | Logout / SIGTERM                                                 | any        | quit path, no dialog (same as M19)                         | ❌ dies without Exit handler (GNO-1587)                                         | [L5], rule 2                 |
-| L15 | SIGKILL                                                          | any        | rule 3                                                     | ✅                                                                              | rule 3                       |
+| #   | Action                                                     | From       | Expected                             | Source                       |
+| --- | ---------------------------------------------------------- | ---------- | ------------------------------------ | ---------------------------- |
+| L1  | Cold launch                                                | –          | show, tray item present              | –                            |
+| L2  | Cold launch, Start minimized, tray host                    | –          | hidden, tray item present            | –                            |
+| L3  | Cold launch, Start minimized, no tray host                 | –          | show (Start minimized ignored)       | [L1], [P2]                   |
+| L4  | Close button / Alt+F4 / Ctrl+W                             | F, U       | hidden, process keeps running        | [G1], [P2]                   |
+| L5  | Minimize                                                   | F, U       | minimized in taskbar/dash            | –                            |
+| L6  | Launcher (app grid / dash / taskbar) or running the binary | H, M, F, U | show, focused; second process exits  | [T3], [P1], [P2], [L6], [L7] |
+| L7  | Tray left-click                                            | any        | tray menu opens                      | [T4], [L2], [L3], [L4]       |
+| L8  | Tray right-click                                           | any        | tray menu opens                      | [L1], [L4]                   |
+| L9  | Menu: Show, Settings, Usage, Live traffic, Check update    | any        | as M11–M13                           | –                            |
+| L10 | Menu: Quit                                                 | any        | quit path; label as M16              | rule 2                       |
+| L11 | Ctrl+Q                                                     | F          | quit path                            | [G1]                         |
+| L12 | No tray host                                               | any        | a visible quit control in the window | rule 5, [P2]                 |
+| L13 | Logout / SIGTERM                                           | any        | quit path, no dialog                 | [L5], rule 2                 |
+| L14 | SIGKILL                                                    | any        | rule 3                               | rule 3                       |
 
 Notes:
 
-- **L8 focus.** A launcher hands the new process an activation token
-  (`XDG_ACTIVATION_TOKEN` / `DESKTOP_STARTUP_ID`) [L6]. The plugin forwards only
-  argv and cwd [T3], so the running instance presents without a fresh timestamp,
-  and Mutter may refuse focus [L7].
-- **L9.** KDE sends `Activate` on left click. The libappindicator version the
-  distro ships answers with an error (left-click activate exists only from
-  ayatana 0.6.0, 2026-06), so KDE shows the menu instead [L2], [L4]. GNOME's
-  extension opens the menu on a single click [L3]. The left-click toggle in
-  `tray.rs` is macOS-only in practice.
-- **L14.** Neither the app nor tauri 2.11.5 / tao 0.35.3 handles SIGTERM.
-
-## Quit paths and the connection
-
-| Path                                        | Runs app code     | Disconnect sequence | Worker                                                                   |
-| ------------------------------------------- | ----------------- | ------------------- | ------------------------------------------------------------------------ |
-| Tray Quit / Disconnect and Quit             | yes               | yes                 | stopped (`stop`)                                                         |
-| macOS app menu / Cmd-Q / Dock menu / logout | Exit handler only | **no**              | stopped (`stop`)                                                         |
-| Linux logout / SIGTERM                      | **no**            | no                  | disconnected: stops after 10 s keep-alive; live: stays up (not measured) |
-| Force Quit / SIGKILL / crash                | no                | no                  | as above                                                                 |
-
-`stop` cancels the worker's connection without the regular disconnect sequence,
-so a quit that only reaches `stop` while live skips the exit-side teardown
-(GNO-1584).
-
-## Comparable apps
-
-| App                     | Close                        | Reopen                                       | Quit while connected                                  |
-| ----------------------- | ---------------------------- | -------------------------------------------- | ----------------------------------------------------- |
-| Mullvad (Electron)      | hides                        | `activate` + `second-instance` show window   | tray "Disconnect & quit"; Cmd-Q keeps tunnel          |
-| Proton VPN macOS        | –                            | `applicationShouldHandleReopen` opens window | confirm, then disconnect; logout disconnects silently |
-| Proton VPN Linux        | hides; quits if no tray host | GApplication `activate` → `present()`        | confirm, then disconnect                              |
-| WireGuard macOS         | Accessory, keeps running     | no reopen handler; menu bar only             | tunnel stays up                                       |
-| Tailscale Linux systray | no window                    | –                                            | tunnel stays up                                       |
-
-Details: [P1]–[P5].
+- **L6 focus.** A launcher hands the new process an activation token
+  (`XDG_ACTIVATION_TOKEN` / `DESKTOP_STARTUP_ID`) [L6]. The running instance
+  needs that token to get focus past focus-stealing prevention [L7]; the
+  single-instance plugin forwards only argv and cwd [T3].
+- **L7.** KDE sends `Activate` on left click; libappindicator before ayatana
+  0.6.0 answers with an error, so KDE shows the menu [L2], [L4]. GNOME's
+  extension opens the menu on a single click [L3]. A left-click toggle exists
+  only on macOS.
+- **L13.** Neither tauri nor tao handles SIGTERM, so the app installs its own
+  handler that runs the Exit handler.
 
 ## Sources
-
-Code at gnosis_vpn-app `05e8903c`: `src-tauri/src/lib.rs` — close handler
-L490–507, `hide_to_tray` L198–206, single-instance L266–277, tray Quit L361–382,
-initial visibility L509–527, run loop (Exit only) L598–651.
-`src-tauri/src/tray.rs` — toggle L45–58, `show_main_window` L60–72, left-click
-L74–83. `src-tauri/src/commands.rs` — Quit label L716–720. Client `stop`:
-[gnosis_vpn-root/src/main.rs#L1146-L1160](https://github.com/gnosis/gnosis_vpn-client/blob/4b00cd8ef65e5644b14e61901ccab7456db8ab2d/gnosis_vpn-root/src/main.rs#L1146-L1160).
-Measurements: GNO-1580.
 
 - **[M1]** `applicationShouldHandleReopen(_:hasVisibleWindows:)`: "sent whenever
   the Finder reactivates an already running application because someone
@@ -178,8 +133,7 @@ Measurements: GNO-1580.
 - **[M5]** `applicationShouldTerminateAfterLastWindowClosed(_:)`: returning
   false keeps the app running.
   https://developer.apple.com/documentation/appkit/nsapplicationdelegate/applicationshouldterminateafterlastwindowclosed(_:)
-- **[M6]** Menu Bar settings, "Allow in the Menu Bar" per app (confirmed for the
-  current guide; the Tahoe 26 page could not be fetched); notch:
+- **[M6]** Menu Bar settings, "Allow in the Menu Bar" per app; notch:
   https://support.apple.com/guide/mac-help/change-menu-bar-settings-mchlad96d366/mac
   · https://support.apple.com/en-us/102125
 - **[T1]** Tauri `RunEvent::Reopen` (macOS only):
@@ -251,7 +205,3 @@ Measurements: GNO-1580.
   https://github.com/ProtonVPN/ios-mac-app/blob/d851e0fd1bad01a103d65bf816f2acc99115ff35/apps/macos/ProtonVPN/Scenes/Common/Services/AppSessionManager.swift#L398-L432
   ·
   https://github.com/ProtonVPN/ios-mac-app/blob/d851e0fd1bad01a103d65bf816f2acc99115ff35/apps/macos/ProtonVPN/Scenes/Common/Services/NavigationService.swift#L412-L443
-- **[P4]** Tailscale Linux systray: GNOME needs the AppIndicator extension; Quit
-  leaves `tailscaled` up. https://tailscale.com/kb/1597/linux-systray
-- **[P5]** Tailscale macOS: "Quit (Leave VPN Active)" in the debug menu.
-  https://tailscale.com/docs/reference/debug-menu
