@@ -73,12 +73,17 @@ pub fn apply_activation_token(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    match window.gtk_window() {
+    // The single-instance callback runs on a zbus thread; GTK is main-thread only.
+    let target = window.clone();
+    let queued = window.run_on_main_thread(move || match target.gtk_window() {
         Ok(gtk_window) => {
             tracing::info!(target: "window", "applying activation token");
             gtk_window.set_startup_id(&token);
         }
         Err(e) => tracing::warn!(target: "window", error = %e, "cannot reach the GTK window"),
+    });
+    if let Err(e) = queued {
+        tracing::warn!(target: "window", error = %e, "cannot queue the activation token");
     }
 }
 

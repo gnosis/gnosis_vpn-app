@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{
     AppHandle, Emitter, Manager, State,
     menu::{Menu, MenuBuilder, MenuItem},
@@ -16,6 +17,9 @@ pub struct TrayQuitItem(pub Mutex<MenuItem<tauri::Wry>>);
 pub struct AppMenuQuitItem(pub Mutex<MenuItem<tauri::Wry>>);
 
 pub const APP_MENU_QUIT_ID: &str = "app_quit";
+
+/// Lets a deferred hide notice that the window was shown again meanwhile.
+pub(crate) static SHOW_COUNT: AtomicU64 = AtomicU64::new(0);
 
 /// Quitting ends the VPN, so a live connection says so.
 pub fn quit_label(live: bool) -> &'static str {
@@ -78,6 +82,7 @@ pub fn show_main_window(app: &AppHandle) {
         tracing::warn!(target: "tray", "main window missing, cannot show it");
         return;
     };
+    SHOW_COUNT.fetch_add(1, Ordering::AcqRel);
     #[cfg(target_os = "macos")]
     {
         let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);

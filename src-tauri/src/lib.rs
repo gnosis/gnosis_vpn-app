@@ -242,10 +242,17 @@ pub(crate) fn hide_main_window(app: &tauri::AppHandle, window: &tauri::WebviewWi
     }
     let window = window.clone();
     let handle = app.clone();
+    let shows_before = tray::SHOW_COUNT.load(std::sync::atomic::Ordering::Acquire);
     tauri::async_runtime::spawn(async move {
         // A shrink applied after hiding skips the window manager's gravity.
         tokio::time::sleep(traffic::pane::COLLAPSE_SETTLE).await;
-        hide_to_tray(&handle, &window);
+        let shown_again =
+            tray::SHOW_COUNT.load(std::sync::atomic::Ordering::Acquire) != shows_before;
+        if shown_again {
+            tracing::info!(target: "window", "shown again during pane collapse, staying visible");
+        } else {
+            hide_to_tray(&handle, &window);
+        }
         let _ = window.emit_to("main", "traffic:closed", ());
         traffic::stop(&handle).await;
     });

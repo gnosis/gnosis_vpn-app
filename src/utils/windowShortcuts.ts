@@ -8,7 +8,12 @@ export async function installLinuxWindowShortcuts(): Promise<() => void> {
   const onKey = (e: KeyboardEvent) => {
     const plainCtrl = e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
     if (!plainCtrl) return;
-    const key = e.key.toLowerCase();
+    const typed = e.key.toLowerCase();
+    // Non-Latin layouts (Cyrillic, Greek) fall back to the physical key; AZERTY keeps its letters.
+    const isLatinLetter = /^[a-z]$/.test(typed);
+    const key = isLatinLetter
+      ? typed
+      : e.code.replace(/^Key/, "").toLowerCase();
     if (key === "q") {
       e.preventDefault();
       void invoke("quit_app");
