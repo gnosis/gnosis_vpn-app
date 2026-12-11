@@ -32,7 +32,7 @@ const BASE: StatusResponse = {
   target: null,
   connection: { type: "disconnected" },
   disconnecting: [],
-  probe: null,
+  probes: [],
   pix_chunk_bytes: null,
   pix_price_per_byte: 0n,
   recent: [],
@@ -95,7 +95,7 @@ const BASE_APP_STATE: AppState = {
   destinations: {},
   connection: { type: "disconnected" },
   disconnecting: [],
-  probe: null,
+  probes: [],
   isLoading: false,
   runMode: null,
   vpnStatus: "ServiceUnavailable",
@@ -122,6 +122,8 @@ const BASE_APP_STATE: AppState = {
     confirming: false,
     preferredLocation: null,
     resumeLastSession: true,
+    search: null,
+    nextSearchAt: null,
   },
 };
 
@@ -316,19 +318,16 @@ describe("deriveVPNStatus", () => {
 describe("waitingForRouteMessage", () => {
   it("says it is waiting while route health is still recoverable", () => {
     const state = appStateWithRouteHealth(
-      routeHealth({ type: "not_routable" }),
+      routeHealth({ type: "no_route" }),
     );
     expect(waitingForRouteMessage(state, "dest-1")).toBe(
       "Waiting for route to Brazil",
     );
   });
 
-  it("names the reason once the route is unrecoverable", () => {
+  it("names the reason once the service refuses the exit", () => {
     const state = appStateWithRouteHealth(
-      routeHealth({
-        type: "unrecoverable",
-        reason: { type: "incompatible_api_version", offered: ["v9"] },
-      }),
+      routeHealth({ type: "incompatible", offered: ["v9"] }),
     );
     expect(waitingForRouteMessage(state, "dest-1")).toBe(
       "Route to Brazil: Incompatible server version",

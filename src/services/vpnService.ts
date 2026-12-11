@@ -248,24 +248,18 @@ export const ExitVersionsSchema = z.object({
 });
 export type ExitVersions = z.infer<typeof ExitVersionsSchema>;
 
-export const UnrecoverableReasonSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("not_allowed") }),
-  z.object({
-    type: z.literal("incompatible_api_version"),
-    offered: z.array(z.string()),
-  }),
-  z.object({ type: z.literal("cannot_open_session"), error: z.string() }),
-]);
-export type UnrecoverableReason = z.infer<typeof UnrecoverableReasonSchema>;
-
-// The daemon's verdict on whether a path to the exit exists; how good it is lives in `percent_of_best`.
+// Where an exit stands on the way to a connect; each phase passed every one above it.
 export const RouteHealthStateSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("unrecoverable"),
-    reason: UnrecoverableReasonSchema,
-  }),
-  z.object({ type: z.literal("not_routable") }),
+  // 0-hop or 2+ hops without the service flag that allows them
+  z.object({ type: z.literal("not_allowed") }),
+  z.object({ type: z.literal("no_route") }),
+  // a path, but no probe session on the exit
   z.object({ type: z.literal("routable") }),
+  z.object({ type: z.literal("probing") }),
+  z.object({ type: z.literal("check_failed"), error: z.string() }),
+  z.object({ type: z.literal("incompatible"), offered: z.array(z.string()) }),
+  z.object({ type: z.literal("full") }),
+  z.object({ type: z.literal("ready") }),
 ]);
 export type RouteHealthState = z.infer<typeof RouteHealthStateSchema>;
 
@@ -314,7 +308,7 @@ export const ProbeStateSchema = unitVariant([
 ]);
 export type ProbeState = z.infer<typeof ProbeStateSchema>;
 
-// The one long-lived probe session and the latest result of each of its checks.
+// A long-lived probe session and the latest result of each of its checks.
 export const ProbeViewSchema = z.object({
   destination: z.string(),
   state: ProbeStateSchema,
@@ -343,11 +337,13 @@ export const ConnectResponseSchema = z.discriminatedUnion("type", [
     destination: DestinationSchema,
   }),
   z.object({ type: z.literal("connecting"), destination: DestinationSchema }),
+  // Accepted; the service probes the exit until it is ready, then connects.
   z.object({
     type: z.literal("waiting_to_connect"),
     destination: DestinationSchema,
     route_health: RouteHealthStateSchema,
   }),
+  // Only `not_allowed` or `incompatible`: a config change or an exit upgrade helps.
   z.object({
     type: z.literal("unable_to_connect"),
     destination: DestinationSchema,
@@ -390,7 +386,7 @@ export type DisconnectResponse = z.infer<typeof DisconnectResponseSchema>;
 
 export const ProbeResponseSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("probing"), destination: DestinationSchema }),
-  // Only one probe exists; this one took the place of `previous`.
+  // Only one user probe exists; this one took the place of `previous`.
   z.object({
     type: z.literal("replaced"),
     destination: DestinationSchema,
@@ -400,8 +396,6 @@ export const ProbeResponseSchema = z.discriminatedUnion("type", [
     type: z.literal("already_probing"),
     destination: DestinationSchema,
   }),
-  // A connection still needs this probe's session, so it cannot be replaced yet.
-  z.object({ type: z.literal("in_use"), destination: DestinationSchema }),
   z.object({
     type: z.literal("unable_to_probe"),
     destination: DestinationSchema,
@@ -634,7 +628,8 @@ export const StatusResponseSchema = z.object({
   connection: ConnectionSchema,
   // Teardowns run in the background and may overlap a new connection.
   disconnecting: z.array(DisconnectingSchema),
-  probe: ProbeViewSchema.nullable(),
+  // The connection's probe first, then the user probe.
+  probes: z.array(ProbeViewSchema),
   // Data an exit sells per PIX chunk; null until the node runs.
   pix_chunk_bytes: z.number().nullable(),
   // The PIX price exit traffic is bought at, from the service's config; 0 from an older service.
@@ -863,7 +858,7 @@ export class VPNService {
     }
   }
 
-  /** Points the daemon's one probe session at `id`; the result streams in through status. */
+  /** Points the daemon's user probe session at `id`; the result streams in through status. */
   static async probe(id: string): Promise<ProbeResponse> {
     let rawRes;
     try {

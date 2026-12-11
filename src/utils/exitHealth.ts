@@ -1,54 +1,41 @@
-import type { Destination, RouteHealthView } from "@src/services/vpnService.ts";
+import type {
+  Destination,
+  RouteHealthState,
+  RouteHealthView,
+} from "@src/services/vpnService.ts";
 import type { ExitData } from "@src/utils/destinations.ts";
 
-/** The daemon's verdict on this destination, with exit data tightening a routable one. */
-type RouteVerdict =
-  | "checking"
-  | "ready"
-  | "full"
-  | "no-route"
-  | "unrecoverable";
-
-function routeVerdict(
-  rhv: RouteHealthView,
-  exit: ExitData | null,
-): RouteVerdict {
-  const { state, walked_at } = rhv;
-  if (state.type === "unrecoverable") return "unrecoverable";
-  if (walked_at === null) return "checking";
-  if (state.type === "not_routable") return "no-route";
-  if (exit !== null && exit.slots.available <= 0) return "full";
-  return "ready";
-}
-
-/** Single status label for the route health state. */
+/** Single status label for the exit's route health, with exit data tightening a connectable one. */
 export function formatExitHealthStatus(
   rhv: RouteHealthView,
   exit: ExitData | null,
 ): string {
-  switch (routeVerdict(rhv, exit)) {
-    case "ready":
-      return "Ready to connect";
-    case "full":
-      return "Full";
-    case "no-route":
-      return "No route";
-    case "checking":
-      return "Checking…";
-    case "unrecoverable":
-      return formatUnrecoverable(rhv);
-  }
+  return formatRouteHealthPhase(rhv.state, rhv.walked_at, exit);
 }
 
-function formatUnrecoverable(rhv: RouteHealthView): string {
-  if (rhv.state.type !== "unrecoverable") return "Unreachable";
-  switch (rhv.state.reason.type) {
+/** `walkedAt` null means no graph walk yet, which tells "Checking…" apart from "No route". */
+export function formatRouteHealthPhase(
+  state: RouteHealthState,
+  walked_at: number | null,
+  exit: ExitData | null,
+): string {
+  switch (state.type) {
     case "not_allowed":
       return "Connection not allowed";
-    case "incompatible_api_version":
+    case "incompatible":
       return "Incompatible server version";
-    case "cannot_open_session":
-      return "Cannot open session";
+    case "no_route":
+      return walked_at === null ? "Checking…" : "No route";
+    case "full":
+      return "Full";
+    case "probing":
+      return "Checking…";
+    case "check_failed":
+      return "Check failed";
+    case "routable":
+    case "ready":
+      if (exit !== null && exit.slots.available <= 0) return "Full";
+      return "Ready to connect";
   }
 }
 

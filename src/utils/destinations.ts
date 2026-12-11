@@ -9,6 +9,7 @@ import {
   type ProbeView,
   type QuickProbeCheck,
   type QuickProbeState,
+  type RouteHealthState,
   type SetModeResponse,
   type Slots,
 } from "@src/services/vpnService.ts";
@@ -50,20 +51,35 @@ function compareByName(a: Destination, b: Destination): number {
 
 /** What readiness and ranking need beyond the destination itself. */
 export interface RankContext {
-  probe: ProbeView | null;
+  probes: ProbeView[];
   liveId: string | null;
 }
 
-export const NO_CONTEXT: RankContext = { probe: null, liveId: null };
+export const NO_CONTEXT: RankContext = { probes: [], liveId: null };
 
 export function rankContext(status: {
-  probe: ProbeView | null;
+  probes: ProbeView[];
   connection: Connection;
 }): RankContext {
   return {
-    probe: status.probe,
+    probes: status.probes,
     liveId: connectionDestination(status.connection),
   };
+}
+
+/** The connection's or the user's probe on `id`, whichever runs there. */
+export function probeFor(probes: ProbeView[], id: string): ProbeView | null {
+  return probes.find((p) => p.destination === id) ?? null;
+}
+
+/** The service refuses a connect only here: a config change or an exit upgrade helps, waiting does not. */
+export function isConnectRefused(state: RouteHealthState): boolean {
+  return state.type === "not_allowed" || state.type === "incompatible";
+}
+
+/** Every phase past `no_route` sits on a walked path. */
+export function hasRoute(state: RouteHealthState): boolean {
+  return state.type !== "not_allowed" && state.type !== "no_route";
 }
 
 /** What was measured on the exit itself, by the live probe or a quick probe. */
@@ -83,14 +99,14 @@ function lastQuickCheck(quick: QuickProbeState | null): QuickProbeCheck | null {
   return quick.type === "checking" ? quick.last : null;
 }
 
-/** The probe refreshes continuously, so it wins over a quick probe's snapshot where it applies. */
+/** A probe refreshes continuously, so it wins over a quick probe's snapshot where it applies. */
 export function getExitData(
   state: DestinationState,
-  probe: ProbeView | null,
+  probes: ProbeView[],
 ): ExitData | null {
+  const probe = probeFor(probes, state.destination.id);
   // A reopening probe still carries the closed session's samples - they are no longer current.
-  const probeIsLive = probe?.destination === state.destination.id &&
-    probe.state === "ready";
+  const probeIsLive = probe?.state === "ready";
   if (
     probeIsLive && probe.load && probe.ping_rtt !== null &&
     probe.checked_at !== null && probe.versions
@@ -121,7 +137,7 @@ export function freeSlots(
   state: DestinationState,
   context: RankContext,
 ): number | null {
-  const exit = getExitData(state, context.probe);
+  const exit = getExitData(state, context.probes);
   if (exit === null) return null;
   const occupiedByUs = state.destination.id === context.liveId ? 1 : 0;
   return exit.slots.available + occupiedByUs;
@@ -133,13 +149,68 @@ function hasFreeSlot(state: DestinationState, context: RankContext): boolean {
   return free === null || free > 0;
 }
 
-/** What the user may pick: the daemon connects to any Routable destination, but a full exit can only fail. */
+/** What the user may pick: the daemon waits out every routed phase it does not refuse, but a full exit can only fail. */
 export function isSelectable(
   state: DestinationState | undefined,
   context: RankContext,
 ): boolean {
-  if (state?.route_health?.state.type !== "routable") return false;
-  return hasFreeSlot(state, context);
+  const phase = state?.route_health?.state;
+  if (!state || !phase) return false;
+  if (!hasRoute(phase) || isConnectRefused(phase)) return false;
+  // the probe counts our own slot, so the exit we are on never reads full to us
+  const isFullToUs = phase.type === "full" &&
+    state.destination.id !== context.liveId;
+  return !isFullToUs && hasFreeSlot(state, context);
+}
+
+/** What a list row may offer: a button only once a check found nothing that blocks a connect. */
+export type QuickProbeVerdict =
+  | { kind: "checking" }
+  | { kind: "blocked"; reason: string }
+  | { kind: "clear" };
+
+/** A re-check keeps the verdict of the result it refreshes, so a row's button does not flicker. */
+export function quickProbeVerdict(
+  state: DestinationState | undefined,
+  context: RankContext,
+): QuickProbeVerdict {
+  const health = state?.route_health;
+  if (!state || !health) return { kind: "checking" };
+  if (!isSelectable(state, context)) {
+    return {
+      kind: "blocked",
+      reason: phaseBlocker(health.state, health.walked_at),
+    };
+  }
+  // a ready probe outranks a failed one-shot check, as it does for exit data
+  const probeIsLive =
+    probeFor(context.probes, state.destination.id)?.state === "ready";
+  const quickFailed = health.quick_probe?.type === "failed";
+  if (quickFailed && !probeIsLive) {
+    return { kind: "blocked", reason: "Check failed" };
+  }
+  const exit = getExitData(state, context.probes);
+  if (exit === null) return { kind: "checking" };
+  if (exit.apiVersion === null) {
+    return { kind: "blocked", reason: "Incompatible server version" };
+  }
+  return { kind: "clear" };
+}
+
+function phaseBlocker(
+  state: RouteHealthState,
+  walkedAt: number | null,
+): string {
+  switch (state.type) {
+    case "not_allowed":
+      return "Connection not allowed";
+    case "no_route":
+      return walkedAt === null ? "Checking…" : "No route";
+    case "incompatible":
+      return "Incompatible server version";
+    default:
+      return "Full";
+  }
 }
 
 /** Connectable right now: selectable, and the daemon has graded its path. */
@@ -303,7 +374,7 @@ export function modeSwitchReconnectTarget(
   return pickStartupTarget(destinations, null, null, context);
 }
 
-/** Connect-on-startup pick: where the last session left off, else the preferred location, else the best — each only while ready. */
+/** Connect-on-startup pick: where the last session left off, else the preferred location, else the best — each only while ready; the service probes it before connecting. */
 export function pickStartupTarget(
   destinations: Record<string, DestinationState>,
   preferred: string | null,

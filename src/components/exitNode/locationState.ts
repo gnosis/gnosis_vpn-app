@@ -27,7 +27,7 @@ export function createLocationState(state: Accessor<DestinationState>) {
   const destination = () => state().destination;
   const id = () => destination().id;
   const name = () => exitDisplayName(destination());
-  const exit = createMemo(() => getExitData(state(), appState.probe));
+  const exit = createMemo(() => getExitData(state(), appState.probes));
   const grade = createMemo(() => routeGrade(state(), rankContext(appState)));
   // No bars to show: say why the exit is unusable instead.
   const verdict = () => {

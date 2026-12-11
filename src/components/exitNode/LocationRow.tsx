@@ -1,9 +1,10 @@
-import { type JSX, Show } from "solid-js";
+import { type JSX, Match, Show, Switch } from "solid-js";
 import type { Destination } from "@src/services/vpnService.ts";
 import {
   exitDisplayName,
   exitSecondaryCountry,
   exitShortId,
+  type QuickProbeVerdict,
   type RouteGrade,
   routeGradeLabel,
 } from "@src/utils/destinations.ts";
@@ -73,6 +74,8 @@ export default function LocationRow(props: {
   // Cancel: an attempt to this exit is in flight
   actionLabel: "Connect" | "Switch" | "Cancel";
   disabled: boolean;
+  // Connect / Switch waits for a check that found nothing blocking; Cancel never does
+  verdict: QuickProbeVerdict;
   onAction: () => void;
   // the row's body picks the exit without connecting
   onSelect?: () => void;
@@ -97,17 +100,46 @@ export default function LocationRow(props: {
         <Show
           when={props.status}
           fallback={
-            <button
-              type="button"
-              class={cancels() ? CANCEL_BUTTON : ACTION_BUTTON}
-              aria-label={cancels()
-                ? `Cancel connecting to ${name()} #${shortId()}`
-                : `${props.actionLabel} to ${name()} #${shortId()}`}
-              disabled={props.disabled}
-              onClick={() => props.onAction()}
+            <Switch
+              fallback={
+                <button
+                  type="button"
+                  class={cancels() ? CANCEL_BUTTON : ACTION_BUTTON}
+                  aria-label={cancels()
+                    ? `Cancel connecting to ${name()} #${shortId()}`
+                    : `${props.actionLabel} to ${name()} #${shortId()}`}
+                  disabled={props.disabled}
+                  onClick={() => props.onAction()}
+                >
+                  {props.actionLabel}
+                </button>
+              }
             >
-              {props.actionLabel}
-            </button>
+              <Match when={!cancels() && props.verdict.kind === "checking"}>
+                <span
+                  class={`${ACTION_BUTTON} flex items-center opacity-50`}
+                  role="status"
+                  aria-label={`Checking ${name()} #${shortId()}`}
+                >
+                  <svg
+                    class="size-4 animate-spin motion-reduce:animate-none"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 3a9 9 0 1 0 9 9" />
+                  </svg>
+                </span>
+              </Match>
+              <Match when={!cancels() && props.verdict.kind === "blocked"}>
+                <span class="shrink-0 text-xs text-text-subtle">
+                  {props.verdict.kind === "blocked" ? props.verdict.reason : ""}
+                </span>
+              </Match>
+            </Switch>
           }
         >
           {(status) => (

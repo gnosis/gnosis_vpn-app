@@ -27,6 +27,9 @@
     }
   },
   "route_health": {
-    "type": "not_routable"
+    "type": "incompatible",
+    "offered": [
+      "v2"
+    ]
   }
 }

@@ -26,6 +26,8 @@ import {
   isSelectable,
   isVpnActive,
   pickerRows,
+  type QuickProbeVerdict,
+  quickProbeVerdict,
   rankContext,
   type RouteGrade,
   routeGrade,
@@ -46,7 +48,10 @@ import LocationRow, {
 interface ListView {
   // ids, so <For> keeps a row, and a focused button, when only its grade changes
   rows: string[];
-  exits: Record<string, { destination: Destination; grade: RouteGrade }>;
+  exits: Record<
+    string,
+    { destination: Destination; grade: RouteGrade; verdict: QuickProbeVerdict }
+  >;
   autoPick: Destination | null;
   autoOn: boolean;
   connected: boolean;
@@ -201,9 +206,11 @@ export default function ExitNodeList(props: {
     const autoPick = liveAutoPick();
     const exits: ListView["exits"] = {};
     for (const destination of rows) {
+      const state = appState.destinations[destination.id];
       exits[destination.id] = {
         destination,
-        grade: routeGrade(appState.destinations[destination.id], context),
+        grade: routeGrade(state, context),
+        verdict: quickProbeVerdict(state, context),
       };
     }
     return {
@@ -269,7 +276,10 @@ export default function ExitNodeList(props: {
       return;
     }
     // the view holds still under the pointer, so the exit may have gone or filled since it was drawn
-    if (!isUsable(id)) return;
+    const isClear =
+      quickProbeVerdict(appState.destinations[id], rankContext(appState))
+        .kind === "clear";
+    if (!isUsable(id) || !isClear) return;
     if (connectedNow()) {
       // the card keeps the tunnel's exit until the switch is confirmed
       props.onClose(null);
@@ -450,6 +460,7 @@ export default function ExitNodeList(props: {
                         : "Connect"}
                       disabled={appState.isLoading ||
                         !(cancels() || isUsable(id))}
+                      verdict={view().exits[id].verdict}
                       onAction={() =>
                         cancels() ? cancelAttempt(id) : connectTo(id)}
                       onSelect={view().connected ? undefined : () => select(id)}

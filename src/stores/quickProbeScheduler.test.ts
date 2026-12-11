@@ -48,7 +48,7 @@ function statusFor(
     ),
     destinations,
     connection: { type: "disconnected" },
-    probe: null,
+    probes: [],
     recent: [],
   };
 }

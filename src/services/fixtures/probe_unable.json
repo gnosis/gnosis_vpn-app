@@ -27,6 +27,6 @@
     }
   },
   "route_health": {
-    "type": "not_routable"
+    "type": "no_route"
   }
 }

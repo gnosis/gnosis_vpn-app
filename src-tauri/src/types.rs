@@ -172,7 +172,7 @@ mod tests {
                 pix: None,
             },
             disconnecting: vec![],
-            probe: None,
+            probes: Vec::new(),
             pix_chunk_bytes: None,
             pix_price_per_byte: ipc::Balance::zero(),
             recent: vec![],

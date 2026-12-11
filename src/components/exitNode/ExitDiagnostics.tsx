@@ -68,7 +68,7 @@ export default function ExitDiagnostics(props: {
 }) {
   const [appState] = useAppStore();
   const exit = createMemo(() =>
-    getExitData(props.destinationState, appState.probe)
+    getExitData(props.destinationState, appState.probes)
   );
   const routeHealth = () => props.destinationState.route_health ?? null;
 

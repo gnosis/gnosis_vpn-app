@@ -32,7 +32,7 @@
       },
       "route_health": {
         "state": {
-          "type": "routable"
+          "type": "ready"
         },
         "last_error": null,
         "walked_at": 0,
@@ -134,7 +134,7 @@
       },
       "route_health": {
         "state": {
-          "type": "not_routable"
+          "type": "no_route"
         },
         "last_error": "walk timed out",
         "walked_at": 0,
@@ -171,7 +171,7 @@
       },
       "route_health": {
         "state": {
-          "type": "not_routable"
+          "type": "no_route"
         },
         "last_error": null,
         "walked_at": null,
@@ -208,10 +208,7 @@
       },
       "route_health": {
         "state": {
-          "type": "unrecoverable",
-          "reason": {
-            "type": "not_allowed"
-          }
+          "type": "not_allowed"
         },
         "last_error": null,
         "walked_at": null,
@@ -248,13 +245,10 @@
       },
       "route_health": {
         "state": {
-          "type": "unrecoverable",
-          "reason": {
-            "type": "incompatible_api_version",
-            "offered": [
-              "v2"
-            ]
-          }
+          "type": "incompatible",
+          "offered": [
+            "v2"
+          ]
         },
         "last_error": null,
         "walked_at": 0,
@@ -295,15 +289,86 @@
       },
       "route_health": {
         "state": {
-          "type": "unrecoverable",
-          "reason": {
-            "type": "cannot_open_session",
-            "error": "surb buffer too small"
-          }
+          "type": "check_failed",
+          "error": "opening session failed"
         },
         "last_error": null,
         "walked_at": 0,
-        "percent_of_best": null,
+        "percent_of_best": 60,
+        "quick_probe": null
+      }
+    },
+    {
+      "destination": {
+        "id": "test-exit",
+        "meta": {
+          "name": null,
+          "description": null,
+          "other": {}
+        },
+        "geo": {
+          "country": "DE",
+          "source": {
+            "type": "announced_ip"
+          }
+        },
+        "address": "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa",
+        "hops": 1,
+        "gnosis_vpn_server": "172.30.0.1:8000",
+        "wireguard_server": "172.30.0.1:51820",
+        "source": {
+          "type": "configured"
+        },
+        "overrides": {
+          "configured_meta": {},
+          "configured_gnosis_vpn_server": null,
+          "configured_wireguard_server": null
+        }
+      },
+      "route_health": {
+        "state": {
+          "type": "full"
+        },
+        "last_error": null,
+        "walked_at": 0,
+        "percent_of_best": 90,
+        "quick_probe": null
+      }
+    },
+    {
+      "destination": {
+        "id": "test-exit",
+        "meta": {
+          "name": null,
+          "description": null,
+          "other": {}
+        },
+        "geo": {
+          "country": "DE",
+          "source": {
+            "type": "announced_ip"
+          }
+        },
+        "address": "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa",
+        "hops": 1,
+        "gnosis_vpn_server": "172.30.0.1:8000",
+        "wireguard_server": "172.30.0.1:51820",
+        "source": {
+          "type": "configured"
+        },
+        "overrides": {
+          "configured_meta": {},
+          "configured_gnosis_vpn_server": null,
+          "configured_wireguard_server": null
+        }
+      },
+      "route_health": {
+        "state": {
+          "type": "probing"
+        },
+        "last_error": null,
+        "walked_at": 0,
+        "percent_of_best": 80,
         "quick_probe": null
       }
     },
@@ -469,7 +534,7 @@
     "type": "disconnected"
   },
   "disconnecting": [],
-  "probe": null,
+  "probes": [],
   "pix_chunk_bytes": null,
   "pix_price_per_byte": "1000000000",
   "recent": [],

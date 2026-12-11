@@ -71,7 +71,7 @@ export function eligibleRouteHealth(): RouteHealthView {
 /** The walk found nothing plannable. */
 export function noPathRouteHealth(): RouteHealthView {
   return {
-    state: { type: "not_routable" },
+    state: { type: "no_route" },
     last_error: null,
     walked_at: 0,
     percent_of_best: null,
@@ -79,9 +79,10 @@ export function noPathRouteHealth(): RouteHealthView {
   };
 }
 
-export function unrecoverableRouteHealth(): RouteHealthView {
+/** The service refuses a connect: only a config change helps. */
+export function notAllowedRouteHealth(): RouteHealthView {
   return {
-    state: { type: "unrecoverable", reason: { type: "not_allowed" } },
+    state: { type: "not_allowed" },
     last_error: null,
     walked_at: null,
     percent_of_best: null,

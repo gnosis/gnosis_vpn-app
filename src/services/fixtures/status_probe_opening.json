@@ -13,20 +13,22 @@
     "type": "disconnected"
   },
   "disconnecting": [],
-  "probe": {
-    "destination": "test-exit",
-    "state": {
-      "type": "opening"
-    },
-    "session_since": null,
-    "versions": null,
-    "api_version": null,
-    "ping_rtt": null,
-    "load": null,
-    "checked_at": null,
-    "consecutive_failures": 2,
-    "last_error": "timeout"
-  },
+  "probes": [
+    {
+      "destination": "test-exit",
+      "state": {
+        "type": "opening"
+      },
+      "session_since": null,
+      "versions": null,
+      "api_version": null,
+      "ping_rtt": null,
+      "load": null,
+      "checked_at": null,
+      "consecutive_failures": 2,
+      "last_error": "timeout"
+    }
+  ],
   "pix_chunk_bytes": null,
   "pix_price_per_byte": "1000000000",
   "recent": [],

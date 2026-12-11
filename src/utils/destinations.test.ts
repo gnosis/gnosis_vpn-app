@@ -22,6 +22,7 @@ import {
   NO_CONTEXT,
   pickerRows,
   pickStartupTarget,
+  quickProbeVerdict,
   type RankContext,
   routeGrade,
   routeGradeLabel,
@@ -35,9 +36,9 @@ import {
   gradedRouteHealth,
   makeDestination,
   noPathRouteHealth,
+  notAllowedRouteHealth,
   probeViewFor,
   quickProbeCheck,
-  unrecoverableRouteHealth,
 } from "@src/testing/destinations.ts";
 
 /** Named as the backend names an exit it located in Germany. */
@@ -100,7 +101,7 @@ function makeRechecking(
 }
 
 function liveOn(liveId: string | null): RankContext {
-  return { probe: null, liveId };
+  return { probes: [], liveId };
 }
 
 function makeUnavailable(id: string): DestinationState {
@@ -125,7 +126,7 @@ describe("isReady — connectable right now", () => {
 
   it("rejects an unrecoverable destination even if it carries a percent of best", () => {
     const latched: RouteHealthView = {
-      ...unrecoverableRouteHealth(),
+      ...notAllowedRouteHealth(),
       percent_of_best: 100,
     };
     expect(isReady(withRouteHealth("a", latched), NO_CONTEXT)).toBe(false);
@@ -180,7 +181,7 @@ describe("isSelectable — what the user may pick", () => {
       .toBe(false);
     expect(
       isSelectable(
-        withRouteHealth("a", unrecoverableRouteHealth()),
+        withRouteHealth("a", notAllowedRouteHealth()),
         NO_CONTEXT,
       ),
     ).toBe(false);
@@ -264,11 +265,11 @@ describe("gradeRank — lower is better", () => {
 
 describe("getExitData — slots and latency measured on the exit", () => {
   it("is null while nothing measured the exit", () => {
-    expect(getExitData(makeEligible("a"), null)).toBe(null);
+    expect(getExitData(makeEligible("a"), [])).toBe(null);
   });
 
   it("reads a checked quick probe", () => {
-    const data = getExitData(makeMeasured("a", OPEN_SLOTS, 80), null);
+    const data = getExitData(makeMeasured("a", OPEN_SLOTS, 80), []);
 
     expect(data?.slots).toEqual(OPEN_SLOTS);
     expect(data?.rtt).toBe(80);
@@ -277,15 +278,21 @@ describe("getExitData — slots and latency measured on the exit", () => {
   it("prefers the live probe on this destination over its quick probe", () => {
     const probe = probeViewFor("a", FULL_SLOTS, 40);
 
-    expect(getExitData(makeMeasured("a", OPEN_SLOTS, 80), probe)?.rtt).toBe(40);
-    expect(getExitData(makeMeasured("b", OPEN_SLOTS, 80), probe)?.rtt).toBe(80);
+    expect(getExitData(makeMeasured("a", OPEN_SLOTS, 80), [probe])?.rtt).toBe(
+      40,
+    );
+    expect(getExitData(makeMeasured("b", OPEN_SLOTS, 80), [probe])?.rtt).toBe(
+      80,
+    );
   });
 
   it("ignores a probe that has not measured anything yet", () => {
     const probe = { ...probeViewFor("a", FULL_SLOTS), load: null };
 
-    expect(getExitData(makeMeasured("a", OPEN_SLOTS, 80), probe)?.rtt).toBe(80);
-    expect(getExitData(makeEligible("a"), probe)).toBe(null);
+    expect(getExitData(makeMeasured("a", OPEN_SLOTS, 80), [probe])?.rtt).toBe(
+      80,
+    );
+    expect(getExitData(makeEligible("a"), [probe])).toBe(null);
   });
 
   it("ignores a reopening probe, whose samples outlived their session", () => {
@@ -294,12 +301,14 @@ describe("getExitData — slots and latency measured on the exit", () => {
       state: "reopening" as const,
     };
 
-    expect(getExitData(makeMeasured("a", OPEN_SLOTS, 80), probe)?.rtt).toBe(80);
-    expect(getExitData(makeEligible("a"), probe)).toBe(null);
+    expect(getExitData(makeMeasured("a", OPEN_SLOTS, 80), [probe])?.rtt).toBe(
+      80,
+    );
+    expect(getExitData(makeEligible("a"), [probe])).toBe(null);
   });
 
   it("keeps what a running check is refreshing, timestamp and all", () => {
-    const data = getExitData(makeRechecking("a", FULL_SLOTS, 80), null);
+    const data = getExitData(makeRechecking("a", FULL_SLOTS, 80), []);
 
     expect(data?.slots).toEqual(FULL_SLOTS);
     expect(data?.rtt).toBe(80);
@@ -307,7 +316,7 @@ describe("getExitData — slots and latency measured on the exit", () => {
   });
 
   it("is null while a first check runs, with nothing to carry forward", () => {
-    expect(getExitData(makeRechecking("a", OPEN_SLOTS, 80, false), null))
+    expect(getExitData(makeRechecking("a", OPEN_SLOTS, 80, false), []))
       .toBe(null);
   });
 });
@@ -876,5 +885,78 @@ describe("exitSecondaryCountry", () => {
       names: { display_name: "Netherlands", country: "Netherlands" },
     });
     expect(exitSecondaryCountry(d)).toBeNull();
+  });
+});
+
+describe("quickProbeVerdict — what a list row offers", () => {
+  it("is checking until the first quick probe answers", () => {
+    expect(quickProbeVerdict(makeEligible("a"), NO_CONTEXT).kind).toBe(
+      "checking",
+    );
+    expect(
+      quickProbeVerdict(makeRechecking("a", OPEN_SLOTS, 80, false), NO_CONTEXT)
+        .kind,
+    ).toBe("checking");
+  });
+
+  it("keeps the earlier result's verdict while a re-check runs", () => {
+    expect(
+      quickProbeVerdict(makeRechecking("a", OPEN_SLOTS, 80), NO_CONTEXT).kind,
+    ).toBe("clear");
+  });
+
+  it("is clear once a quick probe found a free slot and our API version", () => {
+    expect(
+      quickProbeVerdict(makeMeasured("a", OPEN_SLOTS, 80), NO_CONTEXT).kind,
+    ).toBe("clear");
+  });
+
+  it("blocks a full exit, unless it is the one we are on", () => {
+    const full = makeMeasured("a", FULL_SLOTS, 80);
+    expect(quickProbeVerdict(full, NO_CONTEXT)).toEqual({
+      kind: "blocked",
+      reason: "Full",
+    });
+    expect(quickProbeVerdict(full, liveOn("a")).kind).toBe("clear");
+  });
+
+  it("blocks an exit without our API version", () => {
+    const state = makeMeasured("a", OPEN_SLOTS, 80);
+    const quick = state.route_health!.quick_probe!;
+    const incompatible = withRouteHealth("a", {
+      ...state.route_health!,
+      quick_probe: quick.type === "checked"
+        ? { ...quick, api_version: null }
+        : quick,
+    });
+    expect(quickProbeVerdict(incompatible, NO_CONTEXT)).toEqual({
+      kind: "blocked",
+      reason: "Incompatible server version",
+    });
+  });
+
+  it("blocks a failed quick probe, unless a ready probe runs on the exit", () => {
+    const failed = withRouteHealth("a", {
+      ...eligibleRouteHealth(),
+      quick_probe: { type: "failed", checked_at: 0, error: "timeout" },
+    });
+    expect(quickProbeVerdict(failed, NO_CONTEXT)).toEqual({
+      kind: "blocked",
+      reason: "Check failed",
+    });
+    const probed = { probes: [probeViewFor("a", OPEN_SLOTS)], liveId: null };
+    expect(quickProbeVerdict(failed, probed).kind).toBe("clear");
+  });
+
+  it("blocks a phase the service refuses or cannot route", () => {
+    expect(
+      quickProbeVerdict(
+        withRouteHealth("a", notAllowedRouteHealth()),
+        NO_CONTEXT,
+      ),
+    ).toEqual({ kind: "blocked", reason: "Connection not allowed" });
+    expect(
+      quickProbeVerdict(withRouteHealth("a", noPathRouteHealth()), NO_CONTEXT),
+    ).toEqual({ kind: "blocked", reason: "No route" });
   });
 });

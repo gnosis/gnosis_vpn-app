@@ -33,37 +33,39 @@
       }
     }
   ],
-  "probe": {
-    "destination": "test-exit",
-    "state": {
-      "type": "ready"
-    },
-    "session_since": 0,
-    "versions": {
-      "api": [
-        "v1"
-      ],
-      "server": "0.7.1"
-    },
-    "api_version": "v1",
-    "ping_rtt": 42,
-    "load": {
-      "slots": {
-        "total": 16,
-        "available": 10,
-        "connected": 1
+  "probes": [
+    {
+      "destination": "test-exit",
+      "state": {
+        "type": "ready"
       },
-      "load_avg": {
-        "one": 0.1,
-        "five": 0.2,
-        "fifteen": 0.3,
-        "nproc": 4
-      }
-    },
-    "checked_at": 0,
-    "consecutive_failures": 0,
-    "last_error": null
-  },
+      "session_since": 0,
+      "versions": {
+        "api": [
+          "v1"
+        ],
+        "server": "0.7.1"
+      },
+      "api_version": "v1",
+      "ping_rtt": 42,
+      "load": {
+        "slots": {
+          "total": 16,
+          "available": 10,
+          "connected": 1
+        },
+        "load_avg": {
+          "one": 0.1,
+          "five": 0.2,
+          "fifteen": 0.3,
+          "nproc": 4
+        }
+      },
+      "checked_at": 0,
+      "consecutive_failures": 0,
+      "last_error": null
+    }
+  ],
   "pix_chunk_bytes": 951644160,
   "pix_price_per_byte": "1000000000",
   "recent": [

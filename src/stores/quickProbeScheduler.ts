@@ -1,8 +1,13 @@
 import type { ModeAppState } from "./destinationMode.ts";
-import { rankContext, sortByGrade } from "@src/utils/destinations.ts";
+import {
+  hasRoute,
+  isConnectRefused,
+  rankContext,
+  sortByGrade,
+} from "@src/utils/destinations.ts";
 
 /** A result younger than this is not redone; what makes the loop cycle instead of spin. */
-export const QUICK_PROBE_FRESH_MS = 10_000;
+export const QUICK_PROBE_FRESH_MS = 30_000;
 /** Past the daemon's own 30 s budget: a lost result is abandoned by the clock. */
 export const QUICK_PROBE_TIMEOUT_MS = 35_000;
 
@@ -53,7 +58,9 @@ function isDone(
 /** The daemon refuses unroutable exits and running checks; a fresh result is not worth redoing. */
 function isCandidate(status: ModeAppState, id: string, now: number): boolean {
   const health = status.destinations[id]?.route_health;
-  if (health?.state.type !== "routable") return false;
+  if (!health) return false;
+  const canCheck = hasRoute(health.state) && !isConnectRefused(health.state);
+  if (!canCheck) return false;
   const probe = health.quick_probe;
   if (probe === null) return true;
   if (probe.type === "checking") return false;
