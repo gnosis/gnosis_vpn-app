@@ -88,6 +88,8 @@ export default function LocationRow(props: {
   const country = () => exitSecondaryCountry(destination());
   const grade = () => props.grade;
   const cancels = () => props.actionLabel === "Cancel";
+  const blockedReason = () =>
+    props.verdict.kind === "blocked" ? props.verdict.reason : null;
 
   return (
     <ListRow
@@ -100,16 +102,13 @@ export default function LocationRow(props: {
         <Show
           when={props.status}
           fallback={
-            <Switch
+            <Show
+              when={!cancels()}
               fallback={
                 <button
                   type="button"
-                  class={cancels()
-                    ? CANCEL_BUTTON
-                    : `${ACTION_BUTTON} motion-safe:animate-fade-in`}
-                  aria-label={cancels()
-                    ? `Cancel connecting to ${name()} #${shortId()}`
-                    : `${props.actionLabel} to ${name()} #${shortId()}`}
+                  class={CANCEL_BUTTON}
+                  aria-label={`Cancel connecting to ${name()} #${shortId()}`}
                   disabled={props.disabled}
                   onClick={() => props.onAction()}
                 >
@@ -117,38 +116,51 @@ export default function LocationRow(props: {
                 </button>
               }
             >
-              <Match when={!cancels() && props.verdict.kind === "blocked"}>
-                <span class="shrink-0 text-xs text-text-subtle">
-                  {props.verdict.kind === "blocked" ? props.verdict.reason : ""}
-                </span>
-              </Match>
-              <Match
-                when={!cancels() && props.verdict.kind === "unmeasured" &&
-                  props.onSelect}
-              >
-                {(onSelect) => (
+              <Switch
+                fallback={
                   <button
                     type="button"
-                    class={ACTION_BUTTON}
-                    aria-label={`Check ${name()} #${shortId()}`}
+                    class={`${ACTION_BUTTON} motion-safe:animate-fade-in`}
+                    aria-label={`${props.actionLabel} to ${name()} #${shortId()}`}
                     disabled={props.disabled}
-                    onClick={() => onSelect()()}
+                    onClick={() => props.onAction()}
                   >
-                    Check
+                    {props.actionLabel}
                   </button>
-                )}
-              </Match>
-              <Match
-                when={!cancels() && props.verdict.kind !== "clear"}
+                }
               >
-                <span
-                  class={`${ACTION_BUTTON} flex items-center opacity-50`}
-                  aria-disabled="true"
+                <Match when={blockedReason()}>
+                  {(reason) => (
+                    <span class="shrink-0 text-xs text-text-subtle">
+                      {reason()}
+                    </span>
+                  )}
+                </Match>
+                <Match
+                  when={props.verdict.kind === "unmeasured" && props.onSelect}
                 >
-                  {props.actionLabel}
-                </span>
-              </Match>
-            </Switch>
+                  {(onSelect) => (
+                    <button
+                      type="button"
+                      class={ACTION_BUTTON}
+                      aria-label={`Check ${name()} #${shortId()}`}
+                      disabled={props.disabled}
+                      onClick={() => onSelect()()}
+                    >
+                      Check
+                    </button>
+                  )}
+                </Match>
+                <Match when={props.verdict.kind !== "clear"}>
+                  <span
+                    class={`${ACTION_BUTTON} flex items-center opacity-50`}
+                    aria-disabled="true"
+                  >
+                    {props.actionLabel}
+                  </span>
+                </Match>
+              </Switch>
+            </Show>
           }
         >
           {(status) => (
