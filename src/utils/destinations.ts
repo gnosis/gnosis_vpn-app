@@ -169,6 +169,17 @@ export type QuickProbeVerdict =
   | { kind: "blocked"; reason: string }
   | { kind: "clear" };
 
+/** Why `isSelectable` refuses this exit, or null when it may be picked. */
+export function connectBlocker(
+  state: DestinationState | undefined,
+  context: RankContext,
+): string | null {
+  if (isSelectable(state, context)) return null;
+  const health = state?.route_health;
+  if (!health) return "Checking…";
+  return phaseBlocker(health.state, health.walked_at);
+}
+
 /** A re-check keeps the verdict of the result it refreshes, so a row's button does not flicker. */
 export function quickProbeVerdict(
   state: DestinationState | undefined,
@@ -176,12 +187,8 @@ export function quickProbeVerdict(
 ): QuickProbeVerdict {
   const health = state?.route_health;
   if (!state || !health) return { kind: "checking" };
-  if (!isSelectable(state, context)) {
-    return {
-      kind: "blocked",
-      reason: phaseBlocker(health.state, health.walked_at),
-    };
-  }
+  const blocker = connectBlocker(state, context);
+  if (blocker !== null) return { kind: "blocked", reason: blocker };
   // a ready probe outranks a failed one-shot check, as it does for exit data
   const probeIsLive =
     probeFor(context.probes, state.destination.id)?.state === "ready";

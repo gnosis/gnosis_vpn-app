@@ -1,9 +1,11 @@
 import { createMemo } from "solid-js";
 import Button from "./common/Button.tsx";
+import Tooltip from "./common/Tooltip.tsx";
 import { useAppStore } from "../stores/appStore.ts";
 import { effectiveActive } from "../stores/destinationMode.ts";
 import { requestConnect } from "../stores/exitCost.ts";
 import {
+  connectBlocker,
   isSelectable,
   isVpnActive,
   rankContext,
@@ -44,6 +46,16 @@ export default function ConnectButton() {
     !isActive() && appState.otherVpns.length > 0
   );
 
+  // Disabled while loading needs no reason: that clears by itself in a moment.
+  const disabledReason = createMemo((): string | null => {
+    if (isActive()) return null;
+    if (isBlockedByOtherVpn()) {
+      return `Turn off the other VPN (${appState.otherVpns.join(", ")}) first`;
+    }
+    if (displayedId() === null) return "No location is ready yet";
+    return connectBlocker(targetDestinationState(), rankContext(appState));
+  });
+
   const handleClick = async () => {
     try {
       if (isActive()) {
@@ -61,14 +73,20 @@ export default function ConnectButton() {
   };
 
   return (
-    <Button
-      size="xl"
-      variant={isBlockedByOtherVpn() ? "secondary" : look().variant}
-      onClick={() => void handleClick()}
-      disabled={appState.isLoading || isBlockedByOtherVpn() ||
-        !(isActive() || isTargetSelectable())}
+    <Tooltip
+      content={disabledReason()}
+      disabled={disabledReason() === null}
+      triggerClass="w-full"
     >
-      {look().label}
-    </Button>
+      <Button
+        size="xl"
+        variant={isBlockedByOtherVpn() ? "secondary" : look().variant}
+        onClick={() => void handleClick()}
+        disabled={appState.isLoading || isBlockedByOtherVpn() ||
+          !(isActive() || isTargetSelectable())}
+      >
+        {look().label}
+      </Button>
+    </Tooltip>
   );
 }

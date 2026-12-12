@@ -6,6 +6,7 @@ import type {
   Slots,
 } from "@src/services/vpnService.ts";
 import {
+  connectBlocker,
   destinationLabel,
   destinationSearchText,
   exitSecondaryCountry,
@@ -885,6 +886,25 @@ describe("exitSecondaryCountry", () => {
       names: { display_name: "Netherlands", country: "Netherlands" },
     });
     expect(exitSecondaryCountry(d)).toBeNull();
+  });
+});
+
+describe("connectBlocker — why the main Connect is greyed out", () => {
+  it("names nothing for a pickable exit", () => {
+    expect(connectBlocker(makeMeasured("a", OPEN_SLOTS, 80), NO_CONTEXT))
+      .toBeNull();
+  });
+
+  it("names the phase that keeps the exit from being picked", () => {
+    expect(connectBlocker(makeMeasured("a", FULL_SLOTS, 80), NO_CONTEXT))
+      .toBe("Full");
+    expect(
+      connectBlocker(withRouteHealth("a", notAllowedRouteHealth()), NO_CONTEXT),
+    ).toBe("Connection not allowed");
+  });
+
+  it("is still checking without route health", () => {
+    expect(connectBlocker(undefined, NO_CONTEXT)).toBe("Checking…");
   });
 });
 
