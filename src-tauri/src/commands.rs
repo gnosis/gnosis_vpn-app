@@ -713,16 +713,49 @@ fn reflect_state_in_tray(
         let _ = guard.set_text(conn_state.tray_text());
     };
 
-    let quit_label = match conn_state {
+    let live = matches!(
+        conn_state,
         ConnectionState::Connected { .. }
-        | ConnectionState::Connecting(_)
-        | ConnectionState::Reconnecting(_) => "Disconnect and Quit",
-        _ => "Quit",
-    };
+            | ConnectionState::Connecting(_)
+            | ConnectionState::Reconnecting(_)
+    );
+    let quit_label = tray::quit_label(live);
     let quit_item = app.state::<tray::TrayQuitItem>();
     if let Ok(guard) = quit_item.0.lock() {
         let _ = guard.set_text(quit_label);
     };
+    #[cfg(target_os = "macos")]
+    if let Some(app_menu_quit) = app.try_state::<tray::AppMenuQuitItem>() {
+        if let Ok(guard) = app_menu_quit.0.lock() {
+            let _ = guard.set_text(quit_label);
+        }
+    }
+}
+
+/// Every in-app quit (Ctrl+Q, the Settings row) takes the same path as tray Quit.
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    tracing::info!(target: "window", "quit requested from the window");
+    app.exit(0);
+}
+
+/// Ctrl+W: hides like the close button.
+#[tauri::command]
+pub fn hide_window(app: AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        tracing::warn!(target: "window", "main window missing, cannot hide it");
+        return;
+    };
+    tracing::info!(target: "window", "main window hide requested, hiding to tray");
+    crate::hide_main_window(&app, &window);
+}
+
+/// False only on Linux without a StatusNotifierItem host, where the window must offer Quit.
+#[tauri::command]
+pub async fn has_tray_host() -> bool {
+    tokio::task::spawn_blocking(crate::platform::tray_host_present)
+        .await
+        .unwrap_or(true)
 }
 
 fn main_window_visible(app: &AppHandle) -> bool {

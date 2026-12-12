@@ -4,6 +4,7 @@ fn main() {
         if std::env::args().nth(1).as_deref() == Some(gnosis_vpn_app_lib::render::PROBE_ARG) {
             std::process::exit(gnosis_vpn_app_lib::render::run_probe());
         }
+        gnosis_vpn_app_lib::stash_activation_token();
         // Native Wayland breaks the WM frame's input region after a hide()->show()
         if std::env::var_os("GDK_BACKEND").is_none() {
             std::env::set_var("GDK_BACKEND", "x11");

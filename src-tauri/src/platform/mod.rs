@@ -21,6 +21,14 @@ pub use macos::MacOSPlatform as Platform;
 #[cfg(target_os = "macos")]
 use macos::os_distribution;
 
+/// Whether a tray item is visible at all; macOS always has a menu bar.
+#[cfg(target_os = "linux")]
+pub use linux::tray_host_present;
+#[cfg(target_os = "macos")]
+pub fn tray_host_present() -> bool {
+    true
+}
+
 /// OS name for the frontend ("macos", "linux", …) — it has no runtime
 /// platform signal of its own and needs one to branch update-install UX.
 #[tauri::command]
