@@ -187,7 +187,7 @@ function searchOutcome(
   const isFresh = now - quick.checked_at < QUICK_PROBE_FRESH_MS;
   if (!isFresh) return timedOut ? "not_faster" : "waiting";
   if (quick.type === "failed") return "not_faster";
-  const isClear = quickProbeVerdict(state, context).kind === "clear";
+  const isClear = quickProbeVerdict(state, context, now).kind === "clear";
   const isFaster = quick.status_rtt < cardPingRtt;
   return isClear && isFaster ? "faster" : "not_faster";
 }

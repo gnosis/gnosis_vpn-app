@@ -22,7 +22,6 @@ import { connectButtonLook } from "@src/utils/status.ts";
 import {
   exitDisplayName,
   exitShortId,
-  forgetStaleQuickProbe,
   isReady,
   isReadyForDisplay,
   isSelectable,
@@ -79,7 +78,7 @@ export default function ExitNodeList(props: {
   ): QuickProbeVerdict =>
     isBlockedByOtherVpn()
       ? { kind: "blocked", reason: OTHER_VPN_REASON }
-      : quickProbeVerdict(forgetStaleQuickProbe(state, Date.now()), context);
+      : quickProbeVerdict(state, context, Date.now());
 
   const [query, setQuery] = createSignal("");
   // exit rows that fit below the list's top without scrolling; null until laid out

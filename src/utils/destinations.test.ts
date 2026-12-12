@@ -899,12 +899,13 @@ describe("exitSecondaryCountry", () => {
 
 describe("quickProbeVerdict — why an exit cannot be picked", () => {
   it("names the phase that keeps the exit from being picked", () => {
-    expect(quickProbeVerdict(makeMeasured("a", FULL_SLOTS, 80), NO_CONTEXT))
+    expect(quickProbeVerdict(makeMeasured("a", FULL_SLOTS, 80), NO_CONTEXT, 0))
       .toEqual({ kind: "blocked", reason: "Full" });
     expect(
       quickProbeVerdict(
         withRouteHealth("a", notAllowedRouteHealth()),
         NO_CONTEXT,
+        0,
       ),
     ).toEqual({ kind: "blocked", reason: "Connection not allowed" });
   });
@@ -923,12 +924,16 @@ const OPENING_PROBE: ProbeView = {
 
 describe("quickProbeVerdict — what a list row offers", () => {
   it("is unmeasured until a result lands, a running first quick probe included", () => {
-    expect(quickProbeVerdict(makeEligible("a"), NO_CONTEXT).kind).toBe(
+    expect(quickProbeVerdict(makeEligible("a"), NO_CONTEXT, 0).kind).toBe(
       "unmeasured",
     );
-    expect(quickProbeVerdict(undefined, NO_CONTEXT).kind).toBe("unmeasured");
+    expect(quickProbeVerdict(undefined, NO_CONTEXT, 0).kind).toBe("unmeasured");
     expect(
-      quickProbeVerdict(makeRechecking("a", OPEN_SLOTS, 80, false), NO_CONTEXT)
+      quickProbeVerdict(
+        makeRechecking("a", OPEN_SLOTS, 80, false),
+        NO_CONTEXT,
+        0,
+      )
         .kind,
     ).toBe("unmeasured");
   });
@@ -938,28 +943,31 @@ describe("quickProbeVerdict — what a list row offers", () => {
       probes: [OPENING_PROBE],
       liveId: null,
     };
-    expect(quickProbeVerdict(makeEligible("a"), opening).kind).toBe("probing");
+    expect(quickProbeVerdict(makeEligible("a"), opening, 0).kind).toBe(
+      "probing",
+    );
   });
 
   it("keeps the earlier result's verdict while a re-check runs", () => {
     expect(
-      quickProbeVerdict(makeRechecking("a", OPEN_SLOTS, 80), NO_CONTEXT).kind,
+      quickProbeVerdict(makeRechecking("a", OPEN_SLOTS, 80), NO_CONTEXT, 0)
+        .kind,
     ).toBe("clear");
   });
 
   it("is clear once a quick probe found a free slot and our API version", () => {
     expect(
-      quickProbeVerdict(makeMeasured("a", OPEN_SLOTS, 80), NO_CONTEXT).kind,
+      quickProbeVerdict(makeMeasured("a", OPEN_SLOTS, 80), NO_CONTEXT, 0).kind,
     ).toBe("clear");
   });
 
   it("blocks a full exit, unless it is the one we are on", () => {
     const full = makeMeasured("a", FULL_SLOTS, 80);
-    expect(quickProbeVerdict(full, NO_CONTEXT)).toEqual({
+    expect(quickProbeVerdict(full, NO_CONTEXT, 0)).toEqual({
       kind: "blocked",
       reason: "Full",
     });
-    expect(quickProbeVerdict(full, liveOn("a")).kind).toBe("clear");
+    expect(quickProbeVerdict(full, liveOn("a"), 0).kind).toBe("clear");
   });
 
   it("blocks an exit without our API version", () => {
@@ -971,7 +979,7 @@ describe("quickProbeVerdict — what a list row offers", () => {
         ? { ...quick, api_version: null }
         : quick,
     });
-    expect(quickProbeVerdict(incompatible, NO_CONTEXT)).toEqual({
+    expect(quickProbeVerdict(incompatible, NO_CONTEXT, 0)).toEqual({
       kind: "blocked",
       reason: "Incompatible server version",
     });
@@ -982,12 +990,12 @@ describe("quickProbeVerdict — what a list row offers", () => {
       ...eligibleRouteHealth(),
       quick_probe: { type: "failed", checked_at: 0, error: "timeout" },
     });
-    expect(quickProbeVerdict(failed, NO_CONTEXT)).toEqual({
+    expect(quickProbeVerdict(failed, NO_CONTEXT, 0)).toEqual({
       kind: "blocked",
       reason: "Not responding",
     });
     const probed = { probes: [probeViewFor("a", OPEN_SLOTS)], liveId: null };
-    expect(quickProbeVerdict(failed, probed).kind).toBe("clear");
+    expect(quickProbeVerdict(failed, probed, 0).kind).toBe("clear");
     const reopening = {
       probes: [{
         ...probeViewFor("a", OPEN_SLOTS),
@@ -995,7 +1003,7 @@ describe("quickProbeVerdict — what a list row offers", () => {
       }],
       liveId: null,
     };
-    expect(quickProbeVerdict(failed, reopening).kind).toBe("clear");
+    expect(quickProbeVerdict(failed, reopening, 0).kind).toBe("clear");
     const silent = {
       probes: [{
         ...probeViewFor("a", OPEN_SLOTS),
@@ -1004,12 +1012,12 @@ describe("quickProbeVerdict — what a list row offers", () => {
       }],
       liveId: null,
     };
-    expect(quickProbeVerdict(failed, silent).kind).toBe("blocked");
+    expect(quickProbeVerdict(failed, silent, 0).kind).toBe("blocked");
     const laterFailure = withRouteHealth("a", {
       ...eligibleRouteHealth(),
       quick_probe: { type: "failed", checked_at: 5, error: "timeout" },
     });
-    expect(quickProbeVerdict(laterFailure, probed).kind).toBe("blocked");
+    expect(quickProbeVerdict(laterFailure, probed, 0).kind).toBe("blocked");
   });
 
   it("blocks an exit whose probe fails, over an earlier successful check", () => {
@@ -1018,7 +1026,7 @@ describe("quickProbeVerdict — what a list row offers", () => {
       state: { type: "check_failed", error: "timeout" },
       quick_probe: checkedQuickProbe(OPEN_SLOTS, 100),
     });
-    expect(quickProbeVerdict(failing, NO_CONTEXT)).toEqual({
+    expect(quickProbeVerdict(failing, NO_CONTEXT, 0)).toEqual({
       kind: "blocked",
       reason: "Not responding",
     });
@@ -1029,10 +1037,15 @@ describe("quickProbeVerdict — what a list row offers", () => {
       quickProbeVerdict(
         withRouteHealth("a", notAllowedRouteHealth()),
         NO_CONTEXT,
+        0,
       ),
     ).toEqual({ kind: "blocked", reason: "Connection not allowed" });
     expect(
-      quickProbeVerdict(withRouteHealth("a", noPathRouteHealth()), NO_CONTEXT),
+      quickProbeVerdict(
+        withRouteHealth("a", noPathRouteHealth()),
+        NO_CONTEXT,
+        0,
+      ),
     ).toEqual({ kind: "blocked", reason: "No route" });
   });
 });
@@ -1045,25 +1058,25 @@ describe("cardConnectBlocker — the card's Connect", () => {
   };
 
   it("waits until a probe or a quick probe has measured the exit", () => {
-    expect(cardConnectBlocker(makeEligible("a"), NO_CONTEXT)).toBe(
+    expect(cardConnectBlocker(makeEligible("a"), NO_CONTEXT, 0)).toBe(
       "Not checked yet",
     );
-    expect(cardConnectBlocker(makeEligible("a"), opening)).toBe(
+    expect(cardConnectBlocker(makeEligible("a"), opening, 0)).toBe(
       "Connecting to the exit",
     );
-    expect(cardConnectBlocker(makeEligible("a"), ready)).toBe(null);
-    expect(cardConnectBlocker(makeMeasured("a"), opening)).toBe(null);
+    expect(cardConnectBlocker(makeEligible("a"), ready, 0)).toBe(null);
+    expect(cardConnectBlocker(makeMeasured("a"), opening, 0)).toBe(null);
   });
 
   it("names the route step before any probe", () => {
-    expect(cardConnectBlocker(undefined, NO_CONTEXT)).toBe(
+    expect(cardConnectBlocker(undefined, NO_CONTEXT, 0)).toBe(
       "Waiting for route information",
     );
     const unwalked = withRouteHealth("a", {
       ...noPathRouteHealth(),
       walked_at: null,
     });
-    expect(cardConnectBlocker(unwalked, NO_CONTEXT)).toBe(
+    expect(cardConnectBlocker(unwalked, NO_CONTEXT, 0)).toBe(
       "Looking for a route to this location",
     );
   });
@@ -1077,34 +1090,39 @@ describe("cardConnectBlocker — the card's Connect", () => {
     const ready = probeViewFor("a", OPEN_SLOTS);
     const eligible = makeEligible("a");
 
-    expect(cardConnectBlocker(eligible, reopening)).toBe(
+    expect(cardConnectBlocker(eligible, reopening, 0)).toBe(
       "Reconnecting to the exit",
     );
-    expect(cardConnectBlocker(eligible, probing({}))).toBe(
+    expect(cardConnectBlocker(eligible, probing({}), 0)).toBe(
       "Waiting for the exit's version",
     );
     expect(
-      cardConnectBlocker(eligible, probing({ versions: ready.versions })),
+      cardConnectBlocker(eligible, probing({ versions: ready.versions }), 0),
     ).toBe("Measuring latency");
     expect(
       cardConnectBlocker(
         eligible,
         probing({ versions: ready.versions, ping_rtt: 40, checked_at: 1 }),
+        0,
       ),
     ).toBe("Waiting for the exit's free slots");
   });
 
   it("keeps Connect while a re-check runs over an earlier result", () => {
-    expect(cardConnectBlocker(makeRechecking("a"), opening)).toBe(null);
+    expect(cardConnectBlocker(makeRechecking("a"), opening, 0)).toBe(null);
     expect(
-      cardConnectBlocker(makeRechecking("a", OPEN_SLOTS, 100, false), opening),
+      cardConnectBlocker(
+        makeRechecking("a", OPEN_SLOTS, 100, false),
+        opening,
+        0,
+      ),
     )
       .toBe("Connecting to the exit");
   });
 
   it("names what blocks the exit before the probe matters", () => {
     expect(
-      cardConnectBlocker(withRouteHealth("a", noPathRouteHealth()), ready),
+      cardConnectBlocker(withRouteHealth("a", noPathRouteHealth()), ready, 0),
     ).toBe("No route");
   });
 });
@@ -1129,11 +1147,14 @@ describe("forgetStaleQuickProbe — the list's five-minute horizon", () => {
     expect(kept?.type === "checking" ? kept.last : "missing").toBe(null);
   });
 
-  it("turns an old success back into Check", () => {
-    const stale = forgetStaleQuickProbe(
-      makeMeasured("a"),
-      QUICK_PROBE_MAX_AGE_MS,
+  it("turns an old success back into Check, on the list and the card alike", () => {
+    const measured = makeMeasured("a");
+    const now = QUICK_PROBE_MAX_AGE_MS;
+    expect(quickProbeVerdict(measured, NO_CONTEXT, now).kind).toBe(
+      "unmeasured",
     );
-    expect(quickProbeVerdict(stale, NO_CONTEXT).kind).toBe("unmeasured");
+    expect(cardConnectBlocker(measured, NO_CONTEXT, now)).toBe(
+      "Not checked yet",
+    );
   });
 });

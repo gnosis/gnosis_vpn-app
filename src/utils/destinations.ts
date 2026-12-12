@@ -245,9 +245,11 @@ export function forgetStaleQuickProbe(
 
 /** A re-check keeps the verdict of the result it refreshes, so a row's button does not flicker. */
 export function quickProbeVerdict(
-  state: DestinationState | undefined,
+  current: DestinationState | undefined,
   context: RankContext,
+  now: number,
 ): QuickProbeVerdict {
+  const state = forgetStaleQuickProbe(current, now);
   const health = state?.route_health;
   if (!state || !health) return { kind: "unmeasured" };
   const blocker = connectBlocker(state, health, context);
@@ -280,13 +282,14 @@ export function quickProbeVerdict(
 export function cardConnectBlocker(
   state: DestinationState | undefined,
   context: RankContext,
+  now: number,
 ): string | null {
   const health = state?.route_health;
   if (!state || !health) return "Waiting for route information";
   const neverWalked = health.state.type === "no_route" &&
     health.walked_at === null;
   if (neverWalked) return "Looking for a route to this location";
-  const verdict = quickProbeVerdict(state, context);
+  const verdict = quickProbeVerdict(state, context, now);
   if (verdict.kind === "blocked") return verdict.reason;
   if (verdict.kind === "clear") return null;
   return pendingProbeStep(probeFor(context.probes, state.destination.id));

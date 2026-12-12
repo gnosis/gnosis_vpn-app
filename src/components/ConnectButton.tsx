@@ -37,7 +37,11 @@ export default function ConnectButton() {
 
   // An ungraded route the user picked deliberately still connects once a check measured it.
   const targetBlocker = createMemo(() =>
-    cardConnectBlocker(targetDestinationState(), rankContext(appState))
+    cardConnectBlocker(
+      targetDestinationState(),
+      rankContext(appState),
+      Date.now(),
+    )
   );
 
   // The service refuses a first connect while another VPN is up, so the button must not invite one.
