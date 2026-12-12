@@ -436,7 +436,7 @@ The loop is a pure scheduler over `statusUpdate`:
 
 ```
 candidates(now) = sortByGrade(destinations)
-                    .filter(id => id !== activeId)
+                    .filter(id => id !== activeId && no probe on id)
                     .filter(id => hasRoute(id) && !refused(id))
                     .filter(id => quick_probe is not Checking)
                     .filter(id => quick_probe is null
@@ -447,16 +447,19 @@ inFlight done   = its quick_probe is Checked or Failed with checked_at >= issued
                   || the daemon answered anything but Checking
 
 on each statusUpdate while listOpen:
-  if inFlight and not done  -> wait
-  else                      -> inFlight = candidates(now)[0] ?? null; issue it
+  if inFlight, not done and not probed -> wait
+  else                                 -> inFlight = candidates(now)[0] ?? null; issue it
 ```
 
 The freshness guard is what makes the loop cycle rather than spin: once every
 candidate has a result younger than `QUICK_PROBE_LIST_REPROBE_MS`, `candidates`
 is empty until the oldest result ages out, and the next poll picks it up. The
-active destination is skipped because the probe already reports on it, and the
-daemon would refuse anyway. Deadlines are truth here too: a lost result is
-abandoned by the clock, never by a timer.
+active destination and any exit with a probe are skipped because the probe
+already reports on them, and the daemon would refuse anyway. Picking the exit in
+flight stops the wait at once: the daemon hands that check's session to the new
+probe, and the loop moves on instead of stalling up to `QUICK_PROBE_TIMEOUT_MS`.
+Deadlines are truth here too: a lost result is abandoned by the clock, never by
+a timer.
 
 ### The list's verdict
 

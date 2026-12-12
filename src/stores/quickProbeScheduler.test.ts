@@ -17,6 +17,7 @@ import {
   gradedRouteHealth,
   makeDestination,
   noPathRouteHealth,
+  probeViewFor,
 } from "@src/testing/destinations.ts";
 
 const SLOTS = { total: 8, available: 6, connected: 2 };
@@ -110,6 +111,27 @@ describe("nextQuickProbe — which exit to check next", () => {
 
     expect(next.issue).toBe(null);
     expect(next.schedule).toEqual(inFlight);
+  });
+
+  it("stops waiting once the exit in flight is picked or probed", () => {
+    const inFlight = { inFlight: { id: "a", issuedAt: 100 } };
+    const status = statusFor({
+      a: dest("a", 40, checkingQuickProbe(null, 100)),
+      b: dest("b", 10),
+    });
+    const probed = { ...status, probes: [probeViewFor("a", SLOTS)] };
+
+    expect(nextQuickProbe(inFlight, status, "a", 200).issue).toBe("b");
+    expect(nextQuickProbe(inFlight, probed, null, 200).issue).toBe("b");
+  });
+
+  it("never issues a check on an exit a probe already reports on", () => {
+    const status = {
+      ...statusFor({ a: dest("a", 100), b: dest("b", 40) }),
+      probes: [probeViewFor("a", SLOTS)],
+    };
+
+    expect(nextQuickProbe(IDLE_SCHEDULE, status, null, 0).issue).toBe("b");
   });
 
   it("moves on once the result lands, but not on a result older than the request", () => {

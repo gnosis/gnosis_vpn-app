@@ -26,12 +26,16 @@ export function nextQuickProbe(
   activeId: string | null,
   now: number,
 ): { schedule: QuickProbeSchedule; issue: string | null } {
-  if (schedule.inFlight && !isDone(schedule.inFlight, status, now)) {
-    return { schedule, issue: null };
-  }
+  // A probe reports on its exit and adopts a running check's session: skip it, never wait on it.
+  const isProbed = (id: string) =>
+    id === activeId || status.probes.some((p) => p.destination === id);
+  const isWaiting = schedule.inFlight !== null &&
+    !isProbed(schedule.inFlight.id) &&
+    !isDone(schedule.inFlight, status, now);
+  if (isWaiting) return { schedule, issue: null };
   const next = sortByGrade(status.destinations, rankContext(status))
     .map((d) => d.id)
-    .find((id) => id !== activeId && isCandidate(status, id, now));
+    .find((id) => !isProbed(id) && isCandidate(status, id, now));
   if (next === undefined) return { schedule: IDLE_SCHEDULE, issue: null };
   return { schedule: { inFlight: { id: next, issuedAt: now } }, issue: next };
 }
