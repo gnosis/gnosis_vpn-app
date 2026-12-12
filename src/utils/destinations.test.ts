@@ -6,6 +6,7 @@ import type {
   Slots,
 } from "@src/services/vpnService.ts";
 import {
+  cardConnectBlocker,
   connectBlocker,
   destinationLabel,
   destinationSearchText,
@@ -989,5 +990,25 @@ describe("quickProbeVerdict — what a list row offers", () => {
     expect(
       quickProbeVerdict(withRouteHealth("a", noPathRouteHealth()), NO_CONTEXT),
     ).toEqual({ kind: "blocked", reason: "No route" });
+  });
+});
+
+describe("cardConnectBlocker — the card's Connect", () => {
+  const ready = { probes: [probeViewFor("a", OPEN_SLOTS)], liveId: null };
+  const opening = {
+    probes: [{ ...probeViewFor("a", OPEN_SLOTS), state: "opening" as const }],
+    liveId: null,
+  };
+
+  it("waits for the exit's probe to be ready, even with a quick probe result", () => {
+    expect(cardConnectBlocker(makeMeasured("a"), NO_CONTEXT)).toBe("Checking…");
+    expect(cardConnectBlocker(makeMeasured("a"), opening)).toBe("Checking…");
+    expect(cardConnectBlocker(makeEligible("a"), ready)).toBe(null);
+  });
+
+  it("names what blocks the exit before the probe matters", () => {
+    expect(
+      cardConnectBlocker(withRouteHealth("a", noPathRouteHealth()), ready),
+    ).toBe("No route");
   });
 });

@@ -478,8 +478,10 @@ shows a busy animation in the button's place, `queued` the label "Check queued",
 `blocked` its reason and no button. The list's quick probes walk the rows in
 their displayed `sortByGrade` order, so the busy row moves down the list. A
 re-check carries the last result, so a row keeps the button its last result
-allowed. The main Connect button is disabled and neutral while `other_vpns` is
-non-empty, since the service refuses that first connect.
+allowed. The main Connect button waits for the card exit's probe to be `ready`
+and its verdict `clear`, since the daemon connects only over a ready probe; it
+is disabled and neutral while `other_vpns` is non-empty, since the service
+refuses that first connect.
 
 ## Deliberate non-rules
 

@@ -5,8 +5,7 @@ import { useAppStore } from "../stores/appStore.ts";
 import { effectiveActive } from "../stores/destinationMode.ts";
 import { requestConnect } from "../stores/exitCost.ts";
 import {
-  connectBlocker,
-  isSelectable,
+  cardConnectBlocker,
   isVpnActive,
   rankContext,
 } from "../utils/destinations.ts";
@@ -36,9 +35,9 @@ export default function ConnectButton() {
     return id ? appState.destinations[id] : undefined;
   });
 
-  // Selectable, not ready: an ungraded route the user picked deliberately must still connect.
-  const isTargetSelectable = createMemo(() =>
-    isSelectable(targetDestinationState(), rankContext(appState))
+  // An ungraded route the user picked deliberately still connects once its probe is ready.
+  const targetBlocker = createMemo(() =>
+    cardConnectBlocker(targetDestinationState(), rankContext(appState))
   );
 
   // The service refuses a first connect while another VPN is up, so the button must not invite one.
@@ -53,7 +52,7 @@ export default function ConnectButton() {
       return `Turn off the other VPN (${appState.otherVpns.join(", ")}) first`;
     }
     if (displayedId() === null) return "No location is ready yet";
-    return connectBlocker(targetDestinationState(), rankContext(appState));
+    return targetBlocker();
   });
 
   const handleClick = async () => {
@@ -83,7 +82,7 @@ export default function ConnectButton() {
         variant={isBlockedByOtherVpn() ? "secondary" : look().variant}
         onClick={() => void handleClick()}
         disabled={appState.isLoading || isBlockedByOtherVpn() ||
-          !(isActive() || isTargetSelectable())}
+          !(isActive() || targetBlocker() === null)}
       >
         {look().label}
       </Button>
