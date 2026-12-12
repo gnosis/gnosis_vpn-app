@@ -11,6 +11,7 @@ import {
   destinationLabel,
   destinationSearchText,
   exitSecondaryCountry,
+  forgetStaleQuickProbe,
   freeSlots,
   getExitData,
   gradeRank,
@@ -24,6 +25,7 @@ import {
   NO_CONTEXT,
   pickerRows,
   pickStartupTarget,
+  QUICK_PROBE_MAX_AGE_MS,
   quickProbeVerdict,
   type RankContext,
   routeGrade,
@@ -1029,5 +1031,34 @@ describe("cardConnectBlocker — the card's Connect", () => {
     expect(
       cardConnectBlocker(withRouteHealth("a", noPathRouteHealth()), ready),
     ).toBe("No route");
+  });
+});
+
+describe("forgetStaleQuickProbe — the list's five-minute horizon", () => {
+  const at = (state: DestinationState | undefined) =>
+    state?.route_health?.quick_probe ?? null;
+
+  it("drops a result past the horizon and keeps a younger one", () => {
+    // makeMeasured checks at 0
+    const measured = makeMeasured("a");
+    expect(at(forgetStaleQuickProbe(measured, QUICK_PROBE_MAX_AGE_MS - 1)))
+      .not.toBe(null);
+    expect(at(forgetStaleQuickProbe(measured, QUICK_PROBE_MAX_AGE_MS)))
+      .toBe(null);
+  });
+
+  it("keeps a running check but forgets its stale last result", () => {
+    const rechecking = makeRechecking("a");
+    const kept = at(forgetStaleQuickProbe(rechecking, QUICK_PROBE_MAX_AGE_MS));
+    expect(kept?.type).toBe("checking");
+    expect(kept?.type === "checking" ? kept.last : "missing").toBe(null);
+  });
+
+  it("turns an old success back into Probe now", () => {
+    const stale = forgetStaleQuickProbe(
+      makeMeasured("a"),
+      QUICK_PROBE_MAX_AGE_MS,
+    );
+    expect(quickProbeVerdict(stale, NO_CONTEXT).kind).toBe("unmeasured");
   });
 });

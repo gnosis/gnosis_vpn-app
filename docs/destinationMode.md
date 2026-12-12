@@ -464,7 +464,8 @@ a timer.
 ### The list's verdict
 
 A row offers Connect or Switch only once a check found nothing that blocks a
-connect:
+connect. The list first drops quick-probe results older than
+`QUICK_PROBE_MAX_AGE_MS` (5 min), so such an exit reads as never measured:
 
 ```
 verdict(d) = status.other_vpns non-empty            -> blocked("Other VPN active")

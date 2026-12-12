@@ -184,6 +184,30 @@ export function connectBlocker(
   return phaseBlocker(health.state, health.walked_at);
 }
 
+/** The list treats an older quick-probe result as never taken. */
+export const QUICK_PROBE_MAX_AGE_MS = 5 * 60_000;
+
+/** Drops quick-probe results past QUICK_PROBE_MAX_AGE_MS; a running check stays, without a stale `last`. */
+export function forgetStaleQuickProbe(
+  state: DestinationState | undefined,
+  now: number,
+): DestinationState | undefined {
+  const health = state?.route_health;
+  const quick = health?.quick_probe ?? null;
+  if (!state || !health || quick === null) return state;
+  const isFresh = (checkedAt: number) =>
+    now - checkedAt < QUICK_PROBE_MAX_AGE_MS;
+  let kept: QuickProbeState | null;
+  if (quick.type === "checking") {
+    const lastIsFresh = quick.last !== null &&
+      isFresh(quick.last.checked_at);
+    kept = { ...quick, last: lastIsFresh ? quick.last : null };
+  } else {
+    kept = isFresh(quick.checked_at) ? quick : null;
+  }
+  return { ...state, route_health: { ...health, quick_probe: kept } };
+}
+
 /** A re-check keeps the verdict of the result it refreshes, so a row's button does not flicker. */
 export function quickProbeVerdict(
   state: DestinationState | undefined,
