@@ -478,7 +478,7 @@ verdict(d) = status.other_vpns non-empty            -> blocked("Other VPN active
              else                                    -> clear
 ```
 
-`unmeasured` shows "Probe now", which selects the exit so its probe judges it; a
+`unmeasured` shows "Check", which selects the exit so its probe judges it; a
 quick probe still running on it changes nothing visible. `probing` shows the
 Connect or Switch button disabled, `blocked` its reason and no button, and
 `clear` fades the enabled button in. While connected nothing is selectable, so

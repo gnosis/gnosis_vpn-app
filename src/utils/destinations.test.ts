@@ -1093,7 +1093,7 @@ describe("forgetStaleQuickProbe — the list's five-minute horizon", () => {
     expect(kept?.type === "checking" ? kept.last : "missing").toBe(null);
   });
 
-  it("turns an old success back into Probe now", () => {
+  it("turns an old success back into Check", () => {
     const stale = forgetStaleQuickProbe(
       makeMeasured("a"),
       QUICK_PROBE_MAX_AGE_MS,

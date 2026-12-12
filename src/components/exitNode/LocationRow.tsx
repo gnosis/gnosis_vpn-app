@@ -130,11 +130,11 @@ export default function LocationRow(props: {
                   <button
                     type="button"
                     class={ACTION_BUTTON}
-                    aria-label={`Probe ${name()} #${shortId()} now`}
+                    aria-label={`Check ${name()} #${shortId()}`}
                     disabled={props.disabled}
                     onClick={() => onSelect()()}
                   >
-                    Probe now
+                    Check
                   </button>
                 )}
               </Match>
