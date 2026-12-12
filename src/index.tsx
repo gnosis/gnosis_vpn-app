@@ -8,6 +8,7 @@ import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { logError, logWarn } from "@src/utils/appLog.ts";
 import { useSettingsStore } from "@src/stores/settingsStore.ts";
 import { resolveTheme, type Theme, toTheme } from "@src/utils/theme.ts";
+import { installLinuxWindowShortcuts } from "@src/utils/windowShortcuts.ts";
 
 // Last-resort trail for errors nothing else caught (e.g. the async init IIFEs).
 globalThis.addEventListener("error", (e) => {
@@ -106,6 +107,19 @@ function applyTheme(theme: Theme) {
       onCleanup(() => {
         disposed = true;
         cleanup?.();
+      });
+    });
+
+    onMount(() => {
+      let disposed = false;
+      let removeShortcuts: (() => void) | undefined;
+      installLinuxWindowShortcuts().then((remove) => {
+        if (disposed) remove();
+        else removeShortcuts = remove;
+      });
+      onCleanup(() => {
+        disposed = true;
+        removeShortcuts?.();
       });
     });
 
