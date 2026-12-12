@@ -1052,10 +1052,53 @@ describe("cardConnectBlocker — the card's Connect", () => {
   };
 
   it("waits until a probe or a quick probe has measured the exit", () => {
-    expect(cardConnectBlocker(makeEligible("a"), NO_CONTEXT)).toBe("Checking…");
-    expect(cardConnectBlocker(makeEligible("a"), opening)).toBe("Checking…");
+    expect(cardConnectBlocker(makeEligible("a"), NO_CONTEXT)).toBe(
+      "Not checked yet",
+    );
+    expect(cardConnectBlocker(makeEligible("a"), opening)).toBe(
+      "Connecting to the exit",
+    );
     expect(cardConnectBlocker(makeEligible("a"), ready)).toBe(null);
     expect(cardConnectBlocker(makeMeasured("a"), opening)).toBe(null);
+  });
+
+  it("names the route step before any probe", () => {
+    expect(cardConnectBlocker(undefined, NO_CONTEXT)).toBe(
+      "Waiting for route information",
+    );
+    const unwalked = withRouteHealth("a", {
+      ...noPathRouteHealth(),
+      walked_at: null,
+    });
+    expect(cardConnectBlocker(unwalked, NO_CONTEXT)).toBe(
+      "Looking for a route to this location",
+    );
+  });
+
+  it("names the first check the probe still owes", () => {
+    const probing = (fields: Partial<ProbeView>) => ({
+      probes: [{ ...OPENING_PROBE, state: "checking" as const, ...fields }],
+      liveId: null,
+    });
+    const reopening = probing({ state: "reopening" });
+    const ready = probeViewFor("a", OPEN_SLOTS);
+    const eligible = makeEligible("a");
+
+    expect(cardConnectBlocker(eligible, reopening)).toBe(
+      "Reconnecting to the exit",
+    );
+    expect(cardConnectBlocker(eligible, probing({}))).toBe(
+      "Waiting for the exit's version",
+    );
+    expect(
+      cardConnectBlocker(eligible, probing({ versions: ready.versions })),
+    ).toBe("Measuring latency");
+    expect(
+      cardConnectBlocker(
+        eligible,
+        probing({ versions: ready.versions, ping_rtt: 40, checked_at: 1 }),
+      ),
+    ).toBe("Waiting for the exit's free slots");
   });
 
   it("keeps Connect while a re-check runs over an earlier result", () => {
@@ -1063,7 +1106,7 @@ describe("cardConnectBlocker — the card's Connect", () => {
     expect(
       cardConnectBlocker(makeRechecking("a", OPEN_SLOTS, 100, false), opening),
     )
-      .toBe("Checking…");
+      .toBe("Connecting to the exit");
   });
 
   it("names what blocks the exit before the probe matters", () => {

@@ -489,8 +489,10 @@ opens the list to choose a different one. A re-check carries the last result, so
 a row keeps the button its last result allowed. The main Connect button waits
 for the card exit's verdict to be `clear`, the same rule as a row: probe samples
 or an earlier successful quick probe are enough, and a running re-check does not
-take it away. It is disabled and neutral while `other_vpns` is non-empty, since
-the service refuses that first connect.
+take it away. Its tooltip names the step still pending: route information, the
+route, no check yet, the probe connecting or reconnecting, or the version,
+latency or free-slots answer it still waits for. It is disabled and neutral
+while `other_vpns` is non-empty, since the service refuses that first connect.
 
 ## Deliberate non-rules
 

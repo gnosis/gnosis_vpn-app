@@ -246,15 +246,31 @@ export function quickProbeVerdict(
   return { kind: "clear" };
 }
 
-/** Why the card's Connect waits; the row's rule, so an earlier result keeps it through a re-check. */
+/** Why the card's Connect waits, naming the pending step; an earlier result keeps it through a re-check. */
 export function cardConnectBlocker(
   state: DestinationState | undefined,
   context: RankContext,
 ): string | null {
+  const health = state?.route_health;
+  if (!state || !health) return "Waiting for route information";
+  const neverWalked = health.state.type === "no_route" &&
+    health.walked_at === null;
+  if (neverWalked) return "Looking for a route to this location";
   const verdict = quickProbeVerdict(state, context);
   if (verdict.kind === "blocked") return verdict.reason;
   if (verdict.kind === "clear") return null;
-  return "Checking…";
+  return pendingProbeStep(probeFor(context.probes, state.destination.id));
+}
+
+/** The first check the probe still owes, in the order it runs them. */
+function pendingProbeStep(probe: ProbeView | null): string {
+  if (probe === null) return "Not checked yet";
+  if (probe.state === "opening") return "Connecting to the exit";
+  if (probe.state === "reopening") return "Reconnecting to the exit";
+  if (probe.versions === null) return "Waiting for the exit's version";
+  if (probe.ping_rtt === null) return "Measuring latency";
+  if (probe.load === null) return "Waiting for the exit's free slots";
+  return "Not checked yet";
 }
 
 function phaseBlocker(
