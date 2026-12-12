@@ -39,6 +39,11 @@ export default function ConnectButton() {
     isSelectable(targetDestinationState(), rankContext(appState))
   );
 
+  // The service refuses a first connect while another VPN is up, so the button must not invite one.
+  const isBlockedByOtherVpn = createMemo(() =>
+    !isActive() && appState.otherVpns.length > 0
+  );
+
   const handleClick = async () => {
     try {
       if (isActive()) {
@@ -58,9 +63,10 @@ export default function ConnectButton() {
   return (
     <Button
       size="xl"
-      variant={look().variant}
+      variant={isBlockedByOtherVpn() ? "secondary" : look().variant}
       onClick={() => void handleClick()}
-      disabled={appState.isLoading || !(isActive() || isTargetSelectable())}
+      disabled={appState.isLoading || isBlockedByOtherVpn() ||
+        !(isActive() || isTargetSelectable())}
     >
       {look().label}
     </Button>

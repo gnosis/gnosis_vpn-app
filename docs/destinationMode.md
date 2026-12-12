@@ -463,7 +463,8 @@ A row offers Connect or Switch only once a check found nothing that blocks a
 connect:
 
 ```
-verdict(d) = !isSelectable(d)                        -> blocked(phase reason)
+verdict(d) = status.other_vpns non-empty            -> blocked("Other VPN active")
+             !isSelectable(d)                        -> blocked(phase reason)
              quick_probe Failed && no ready probe(d) -> blocked("Check failed")
              exitData(d) === null                    -> checking
              exitData(d).apiVersion === null         -> blocked("Incompatible server version")
@@ -472,7 +473,8 @@ verdict(d) = !isSelectable(d)                        -> blocked(phase reason)
 
 `checking` shows a busy animation in the button's place, `blocked` its reason
 and no button. A re-check carries the last result, so a row keeps the button its
-last result allowed.
+last result allowed. The main Connect button is disabled and neutral while
+`other_vpns` is non-empty, since the service refuses that first connect.
 
 ## Deliberate non-rules
 

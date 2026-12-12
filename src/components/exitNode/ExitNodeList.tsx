@@ -12,6 +12,7 @@ import {
 import {
   connectionDestination,
   type Destination,
+  type DestinationState,
 } from "@src/services/vpnService.ts";
 import { useAppStore } from "@src/stores/appStore.ts";
 import { autoCandidate } from "@src/stores/destinationMode.ts";
@@ -28,6 +29,7 @@ import {
   pickerRows,
   type QuickProbeVerdict,
   quickProbeVerdict,
+  type RankContext,
   rankContext,
   type RouteGrade,
   routeGrade,
@@ -65,6 +67,15 @@ export default function ExitNodeList(props: {
 }) {
   const [appState, appActions] = useAppStore();
   const [settings, settingsActions] = useSettingsStore();
+
+  // The service refuses a first connect while another VPN is up; it lists none once connected.
+  const rowVerdict = (
+    state: DestinationState | undefined,
+    context: RankContext,
+  ): QuickProbeVerdict =>
+    appState.otherVpns.length > 0
+      ? { kind: "blocked", reason: "Other VPN active" }
+      : quickProbeVerdict(state, context);
 
   const [query, setQuery] = createSignal("");
   // exit rows that fit below the list's top without scrolling; null until laid out
@@ -210,7 +221,7 @@ export default function ExitNodeList(props: {
       exits[destination.id] = {
         destination,
         grade: routeGrade(state, context),
-        verdict: quickProbeVerdict(state, context),
+        verdict: rowVerdict(state, context),
       };
     }
     return {
@@ -277,8 +288,8 @@ export default function ExitNodeList(props: {
     }
     // the view holds still under the pointer, so the exit may have gone or filled since it was drawn
     const isClear =
-      quickProbeVerdict(appState.destinations[id], rankContext(appState))
-        .kind === "clear";
+      rowVerdict(appState.destinations[id], rankContext(appState)).kind ===
+        "clear";
     if (!isUsable(id) || !isClear) return;
     if (connectedNow()) {
       // the card keeps the tunnel's exit until the switch is confirmed
