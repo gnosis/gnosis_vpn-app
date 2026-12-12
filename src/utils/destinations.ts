@@ -163,6 +163,9 @@ export function isSelectable(
   return !isFullToUs && hasFreeSlot(state, context);
 }
 
+/** An exit whose probe or quick probe got no answer. */
+export const NOT_RESPONDING = "Not responding";
+
 /** What a list row may offer: a button only once a check found nothing that blocks a connect. */
 export type QuickProbeVerdict =
   | { kind: "probing" }
@@ -193,9 +196,13 @@ export function quickProbeVerdict(
   // a ready probe outranks a failed one-shot check, as it does for exit data
   const probeIsLive =
     probeFor(context.probes, state.destination.id)?.state === "ready";
+  // the probe's own failure is current, so it outranks any earlier success
+  if (health.state.type === "check_failed") {
+    return { kind: "blocked", reason: NOT_RESPONDING };
+  }
   const quickFailed = health.quick_probe?.type === "failed";
   if (quickFailed && !probeIsLive) {
-    return { kind: "blocked", reason: "Check failed" };
+    return { kind: "blocked", reason: NOT_RESPONDING };
   }
   const exit = getExitData(state, context.probes);
   if (exit === null) {

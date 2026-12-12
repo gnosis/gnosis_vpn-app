@@ -972,10 +972,22 @@ describe("quickProbeVerdict — what a list row offers", () => {
     });
     expect(quickProbeVerdict(failed, NO_CONTEXT)).toEqual({
       kind: "blocked",
-      reason: "Check failed",
+      reason: "Not responding",
     });
     const probed = { probes: [probeViewFor("a", OPEN_SLOTS)], liveId: null };
     expect(quickProbeVerdict(failed, probed).kind).toBe("clear");
+  });
+
+  it("blocks an exit whose probe fails, over an earlier successful check", () => {
+    const failing = withRouteHealth("a", {
+      ...eligibleRouteHealth(),
+      state: { type: "check_failed", error: "timeout" },
+      quick_probe: checkedQuickProbe(OPEN_SLOTS, 100),
+    });
+    expect(quickProbeVerdict(failing, NO_CONTEXT)).toEqual({
+      kind: "blocked",
+      reason: "Not responding",
+    });
   });
 
   it("blocks a phase the service refuses or cannot route", () => {

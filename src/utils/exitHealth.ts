@@ -3,7 +3,7 @@ import type {
   RouteHealthState,
   RouteHealthView,
 } from "@src/services/vpnService.ts";
-import type { ExitData } from "@src/utils/destinations.ts";
+import { type ExitData, NOT_RESPONDING } from "@src/utils/destinations.ts";
 
 /** Single status label for the exit's route health, with exit data tightening a connectable one. */
 export function formatExitHealthStatus(
@@ -31,7 +31,7 @@ export function formatRouteHealthPhase(
     case "probing":
       return "Checking…";
     case "check_failed":
-      return "Check failed";
+      return NOT_RESPONDING;
     case "routable":
     case "ready":
       if (exit !== null && exit.slots.available <= 0) return "Full";

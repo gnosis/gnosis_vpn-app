@@ -469,7 +469,8 @@ connect:
 ```
 verdict(d) = status.other_vpns non-empty            -> blocked("Other VPN active")
              !isSelectable(d)                        -> blocked(phase reason)
-             quick_probe Failed && no ready probe(d) -> blocked("Check failed")
+             phase is CheckFailed                    -> blocked("Not responding")
+             quick_probe Failed && no ready probe(d) -> blocked("Not responding")
              exitData(d) === null && probe on d      -> probing
              exitData(d) === null                    -> unmeasured
              exitData(d).apiVersion === null         -> blocked("Incompatible server version")
@@ -481,8 +482,10 @@ quick probe still running on it changes nothing visible. `probing` shows the
 Connect or Switch button disabled, `blocked` its reason and no button, and
 `clear` fades the enabled button in. While connected nothing is selectable, so
 `unmeasured` shows the disabled button too. The list's quick probes walk the
-rows in their displayed `sortByGrade` order. A re-check carries the last result,
-so a row keeps the button its last result allowed. The main Connect button waits
+rows in their displayed `sortByGrade` order. While the card's exit is not live
+and its probe reports `CheckFailed`, a banner names it as not responding and
+opens the list to choose a different one. A re-check carries the last result, so
+a row keeps the button its last result allowed. The main Connect button waits
 for the card exit's verdict to be `clear`, the same rule as a row: a ready probe
 or an earlier successful quick probe is enough, and a running re-check does not
 take it away. It is disabled and neutral while `other_vpns` is non-empty, since
