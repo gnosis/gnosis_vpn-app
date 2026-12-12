@@ -98,12 +98,18 @@ isSelectable(d)      = hasRoute(d) && !refused(d) && hasFreeSlot(d)
 isReady(d)           = isSelectable(d) && percentOfBest(d) !== null
 isReadyForDisplay(d) = d.id === liveId || isReady(d)
 
-grade(d)             = !isSelectable(d)    ? none
-                       : percentOfBest(d) === null ? unmeasured
-                       : bars(percentOfBest(d))      // >= 90: 4, >= 60: 3, >= 25: 2, else 1
-gradeRank(d)         = graded: 4 - bars, unmeasured: 4, none: 5   // lower is better
+pathRank(d)          = !isSelectable(d)          ? 5
+                       : percentOfBest(d) === null ? 4
+                       : 4 - bars(percentOfBest(d))   // >= 90: 4, >= 60: 3, >= 25: 2, else 1
 
-sortHead             = sortByGrade(destinations)[0]   // may be unready
+grade(d)             = verdict(d) is blocked                         ? blocked
+                       : verdict(d) is clear && percentOfBest(d) !== null
+                         ? confirmed(bars = min(bars(percentOfBest(d)),
+                                                bars(100 * fastestRtt / exitData(d).rtt)))
+                       : unconfirmed(bars = percentOfBest(d) === null ? null : bars(percentOfBest(d)))
+fastestRtt           = min exitData(d).rtt over confirmed d   // verdict clear, percent known
+
+sortHead             = sortByPath(destinations)[0]   // may be unready
 effectiveCandidate   = isUnspentAndReady(preferred) ? preferred : sortHead
 
 effectiveActive(now) = pending && now >= pending.countdownEndsAt && !isStale(pending, now)
@@ -136,7 +142,9 @@ link every exit shares scales all exits alike and moves no percent
 **The app owns the bar cuts.** `>= 90` → 4 bars, `>= 60` → 3, `>= 25` → 2, else
 
 1. They sit just above the planner's latency factors (0.7, 0.3, 0.15): one more
-   slow hop on an exit's path drops it one bar.
+   slow hop on an exit's path drops it one bar. Latency is cut the same way, as
+   the fastest confirmed exit's round trip over this exit's, so the fastest
+   always has four and twice as slow has two.
 
 `route_health.walked_at` is null until the first walk, which is what tells
 "Checking…" apart from "No route".
@@ -151,20 +159,50 @@ session has been checked. Slots come from the daemon's count of clients on the
 exit, so our own session is discounted the same way as before: holding the last
 slot does not make our own exit full.
 
-**`sortByGrade` is the one order.** The Quality tab, the cold-start sort head,
-the startup pick and the quick-probe order all use it:
+**`grade` has three tiers, from the list's verdict.** `verdict` here is the
+exit's own (see [the list's verdict](#the-lists-verdict)), without the other-VPN
+gate: that one is about the host, so it blocks the row's button but grades no
+exit down.
+
+| tier | grade         | verdict                                | bars                                         |
+| ---- | ------------- | -------------------------------------- | -------------------------------------------- |
+| 1    | `confirmed`   | `clear`, path graded                   | filled, the weaker of path and latency       |
+| 2    | `unconfirmed` | `probing`, `unmeasured`, or not graded | outlined at the path count, four if ungraded |
+| 3    | `blocked`     | `blocked`                              | none; the row or card says why               |
+
+A `clear` exit the daemon has not graded yet stays unconfirmed: its path is
+unknown, so it cannot rank against confirmed ones.
+
+**`sortByGrade` is the Quality tab's order.** It sorts by what the bars show,
+then by what they round away:
 
 ```
-gradeRank asc, then A–Z by the name the list shows, then by full label
+tier asc, then bars desc, then percentOfBest desc (null last),
+then exitData.rtt asc (confirmed only), then A–Z by the name the list shows,
+then by full label
 ```
+
+Bars come before path and latency so the order never contradicts them; within
+one bar count, path outranks latency.
+
+**`sortByPath` is the order of everything that picks.** The cold-start sort
+head, the startup pick and the quick-probe queue use `pathRank asc`, then the
+same A–Z. Tiering the queue would put re-checks of confirmed exits ahead of
+exits nothing has checked yet; auto and startup gate on their own checks.
 
 **`grade` is shown as bars only.** Every exit, in the list and on the card,
-carries four signal bars: filled by grade, colored green, green, orange, red. No
-word sits next to them, since a word like "Excellent" would claim an absolute
-quality the percent does not measure; the tooltip says e.g. "Route 3 of 4, 72%
-of the best exit right now". A selectable exit without a percent shows four
-hollow bars and "Not measured yet". Anything else shows no bars, and the card
-says why instead (No route, Full, Checking…, the unrecoverable reason).
+draws its grade: confirmed bars filled and colored green, green, orange, red; an
+unconfirmed exit's outlined in neutral; none for a blocked one, whose row or
+card names the reason instead (No route, Full, Not responding, …). No word sits
+next to them, since a word like "Excellent" would claim an absolute quality the
+percents do not measure; the tooltip says e.g. "Route 3 of 4: path 72% of the
+best, 1.8× the fastest exit's latency", or "Path 72% of the best, not checked
+yet". An unconfirmed exit without a percent shows "Not measured yet".
+
+**The open list re-sorts on a grade change.** Its rows hold their order until
+the frozen order is no longer sorted by tier and bars, then take the new order;
+percent and latency changes within one bar count move nothing. The pointer over
+the list holds every row change, and moving rows glide to their new place.
 
 **`effectiveActive` is the only reader.** Display and connect target are the
 same function, so the visible card and what Connect targets cannot disagree. The
@@ -435,7 +473,7 @@ finishes on its own and its result is kept.
 The loop is a pure scheduler over `statusUpdate`:
 
 ```
-candidates(now) = sortByGrade(destinations)
+candidates(now) = sortByPath(destinations)
                     .filter(id => id !== activeId && no probe on id)
                     .filter(id => hasRoute(id) && !refused(id))
                     .filter(id => quick_probe is not Checking)
@@ -484,17 +522,17 @@ quick probe still running on it changes nothing visible. `probing` shows the
 Connect or Switch button disabled, `blocked` its reason and no button, and
 `clear` fades the enabled button in. While connected nothing is selectable, so
 `unmeasured` shows the disabled button too. The list's quick probes walk the
-rows in their displayed `sortByGrade` order. While the card's exit is not live
-and its verdict reads "Not responding", a banner names it as not responding and
-opens the list to choose a different one. A re-check carries the last result, so
-a row keeps the button its last result allowed. The main Connect button waits
-for the card exit's verdict to be `clear`, the same rule as a row: probe samples
-or an earlier successful quick probe are enough, and a running re-check does not
-take it away. Its tooltip names the step still pending: route information, the
-route, no check yet, the probe connecting or reconnecting, or the version,
-latency or free-slots answer it still waits for. It is disabled and neutral
-while `other_vpns` is non-empty and nothing is live, since the service refuses
-that first connect; a live tunnel still switches.
+exits in `sortByPath` order. While the card's exit is not live and its verdict
+reads "Not responding", a banner names it as not responding and opens the list
+to choose a different one. A re-check carries the last result, so a row keeps
+the button its last result allowed. The main Connect button waits for the card
+exit's verdict to be `clear`, the same rule as a row: probe samples or an
+earlier successful quick probe are enough, and a running re-check does not take
+it away. Its tooltip names the step still pending: route information, the route,
+no check yet, the probe connecting or reconnecting, or the version, latency or
+free-slots answer it still waits for. It is disabled and neutral while
+`other_vpns` is non-empty and nothing is live, since the service refuses that
+first connect; a live tunnel still switches.
 
 ## Deliberate non-rules
 
