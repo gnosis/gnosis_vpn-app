@@ -166,6 +166,7 @@ export function isSelectable(
 /** What a list row may offer: a button only once a check found nothing that blocks a connect. */
 export type QuickProbeVerdict =
   | { kind: "checking" }
+  | { kind: "queued" }
   | { kind: "blocked"; reason: string }
   | { kind: "clear" };
 
@@ -186,7 +187,7 @@ export function quickProbeVerdict(
   context: RankContext,
 ): QuickProbeVerdict {
   const health = state?.route_health;
-  if (!state || !health) return { kind: "checking" };
+  if (!state || !health) return { kind: "queued" };
   const blocker = connectBlocker(state, context);
   if (blocker !== null) return { kind: "blocked", reason: blocker };
   // a ready probe outranks a failed one-shot check, as it does for exit data
@@ -197,7 +198,13 @@ export function quickProbeVerdict(
     return { kind: "blocked", reason: "Check failed" };
   }
   const exit = getExitData(state, context.probes);
-  if (exit === null) return { kind: "checking" };
+  if (exit === null) {
+    const isQuickProbing = health.quick_probe?.type === "checking";
+    const isProbed = probeFor(context.probes, state.destination.id) !== null;
+    return isQuickProbing || isProbed
+      ? { kind: "checking" }
+      : { kind: "queued" };
+  }
   if (exit.apiVersion === null) {
     return { kind: "blocked", reason: "Incompatible server version" };
   }

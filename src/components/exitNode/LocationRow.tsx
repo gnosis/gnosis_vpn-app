@@ -134,6 +134,11 @@ export default function LocationRow(props: {
                   </svg>
                 </span>
               </Match>
+              <Match when={!cancels() && props.verdict.kind === "queued"}>
+                <span class="shrink-0 text-xs text-text-subtle">
+                  Check queued
+                </span>
+              </Match>
               <Match when={!cancels() && props.verdict.kind === "blocked"}>
                 <span class="shrink-0 text-xs text-text-subtle">
                   {props.verdict.kind === "blocked" ? props.verdict.reason : ""}

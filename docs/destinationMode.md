@@ -467,15 +467,19 @@ connect:
 verdict(d) = status.other_vpns non-empty            -> blocked("Other VPN active")
              !isSelectable(d)                        -> blocked(phase reason)
              quick_probe Failed && no ready probe(d) -> blocked("Check failed")
-             exitData(d) === null                    -> checking
+             exitData(d) === null && checking(d)     -> checking
+             exitData(d) === null                    -> queued
              exitData(d).apiVersion === null         -> blocked("Incompatible server version")
              else                                    -> clear
 ```
 
-`checking` shows a busy animation in the button's place, `blocked` its reason
-and no button. A re-check carries the last result, so a row keeps the button its
-last result allowed. The main Connect button is disabled and neutral while
-`other_vpns` is non-empty, since the service refuses that first connect.
+`checking(d)` means a quick probe or a probe runs on `d` right now. `checking`
+shows a busy animation in the button's place, `queued` the label "Check queued",
+`blocked` its reason and no button. The list's quick probes walk the rows in
+their displayed `sortByGrade` order, so the busy row moves down the list. A
+re-check carries the last result, so a row keeps the button its last result
+allowed. The main Connect button is disabled and neutral while `other_vpns` is
+non-empty, since the service refuses that first connect.
 
 ## Deliberate non-rules
 

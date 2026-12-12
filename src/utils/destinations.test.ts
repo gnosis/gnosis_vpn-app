@@ -909,8 +909,19 @@ describe("connectBlocker — why the main Connect is greyed out", () => {
 });
 
 describe("quickProbeVerdict — what a list row offers", () => {
-  it("is checking until the first quick probe answers", () => {
+  it("is queued until a check runs on the exit", () => {
     expect(quickProbeVerdict(makeEligible("a"), NO_CONTEXT).kind).toBe(
+      "queued",
+    );
+    expect(quickProbeVerdict(undefined, NO_CONTEXT).kind).toBe("queued");
+  });
+
+  it("is checking while the first quick probe or a probe runs on the exit", () => {
+    const opening = {
+      probes: [{ ...probeViewFor("a", OPEN_SLOTS), state: "opening" as const }],
+      liveId: null,
+    };
+    expect(quickProbeVerdict(makeEligible("a"), opening).kind).toBe(
       "checking",
     );
     expect(
