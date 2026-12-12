@@ -215,7 +215,6 @@ export function quickProbeVerdict(
   if (!state || !health) return { kind: "unmeasured" };
   const blocker = connectBlocker(state, context);
   if (blocker !== null) return { kind: "blocked", reason: blocker };
-  // a ready probe outranks a failed one-shot check, as it does for exit data
   // the probe's own failure is current, so it outranks any earlier success
   if (health.state.type === "check_failed") {
     return { kind: "blocked", reason: NOT_RESPONDING };
