@@ -61,6 +61,8 @@ interface ListView {
   attempt: string | null;
 }
 
+const OTHER_VPN_REASON = "Other VPN active";
+
 export default function ExitNodeList(props: {
   // the destination chosen, or null when the list was dismissed
   onClose: (picked: string | null) => void;
@@ -69,12 +71,13 @@ export default function ExitNodeList(props: {
   const [settings, settingsActions] = useSettingsStore();
 
   // The service refuses a first connect while another VPN is up; it lists none once connected.
+  const isBlockedByOtherVpn = () => appState.otherVpns.length > 0;
   const rowVerdict = (
     state: DestinationState | undefined,
     context: RankContext,
   ): QuickProbeVerdict =>
-    appState.otherVpns.length > 0
-      ? { kind: "blocked", reason: "Other VPN active" }
+    isBlockedByOtherVpn()
+      ? { kind: "blocked", reason: OTHER_VPN_REASON }
       : quickProbeVerdict(state, context);
 
   const [query, setQuery] = createSignal("");
@@ -321,7 +324,7 @@ export default function ExitNodeList(props: {
   // connects to the pick on screen; the tunnel is auto's, so it hands back to auto once it ends
   const connectAuto = () => {
     const target = autoTarget();
-    if (target === null) return;
+    if (target === null || isBlockedByOtherVpn()) return;
     // already on auto's pick: the tunnel only becomes auto's
     if (liveOrLeaving(target)) {
       appActions.autoResumed();
@@ -418,17 +421,27 @@ export default function ExitNodeList(props: {
 
 
                       <Show when={!(view().autoOn && view().connected)}>
-                        <button
-                          type="button"
-                          class={ACTION_BUTTON}
-                          aria-label={`${
-                            view().connected ? "Switch" : "Connect"
-                          } to automatic location`}
-                          disabled={appState.isLoading || autoTarget() === null}
-                          onClick={connectAuto}
+                        <Show
+                          when={!isBlockedByOtherVpn()}
+                          fallback={
+                            <span class="shrink-0 text-xs text-text-subtle">
+                              {OTHER_VPN_REASON}
+                            </span>
+                          }
                         >
-                          {view().connected ? "Switch" : "Connect"}
-                        </button>
+                          <button
+                            type="button"
+                            class={ACTION_BUTTON}
+                            aria-label={`${
+                              view().connected ? "Switch" : "Connect"
+                            } to automatic location`}
+                            disabled={appState.isLoading ||
+                              autoTarget() === null}
+                            onClick={connectAuto}
+                          >
+                            {view().connected ? "Switch" : "Connect"}
+                          </button>
+                        </Show>
                       </Show>
 
                   }
