@@ -910,25 +910,23 @@ describe("connectBlocker — why the main Connect is greyed out", () => {
 });
 
 describe("quickProbeVerdict — what a list row offers", () => {
-  it("is queued until a check runs on the exit", () => {
+  it("is unmeasured until a result lands, a running first quick probe included", () => {
     expect(quickProbeVerdict(makeEligible("a"), NO_CONTEXT).kind).toBe(
-      "queued",
+      "unmeasured",
     );
-    expect(quickProbeVerdict(undefined, NO_CONTEXT).kind).toBe("queued");
+    expect(quickProbeVerdict(undefined, NO_CONTEXT).kind).toBe("unmeasured");
+    expect(
+      quickProbeVerdict(makeRechecking("a", OPEN_SLOTS, 80, false), NO_CONTEXT)
+        .kind,
+    ).toBe("unmeasured");
   });
 
-  it("is checking while the first quick probe or a probe runs on the exit", () => {
+  it("is probing while the probe measures an exit nothing measured yet", () => {
     const opening = {
       probes: [{ ...probeViewFor("a", OPEN_SLOTS), state: "opening" as const }],
       liveId: null,
     };
-    expect(quickProbeVerdict(makeEligible("a"), opening).kind).toBe(
-      "checking",
-    );
-    expect(
-      quickProbeVerdict(makeRechecking("a", OPEN_SLOTS, 80, false), NO_CONTEXT)
-        .kind,
-    ).toBe("checking");
+    expect(quickProbeVerdict(makeEligible("a"), opening).kind).toBe("probing");
   });
 
   it("keeps the earlier result's verdict while a re-check runs", () => {

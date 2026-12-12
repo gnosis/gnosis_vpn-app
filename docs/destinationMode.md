@@ -470,22 +470,23 @@ connect:
 verdict(d) = status.other_vpns non-empty            -> blocked("Other VPN active")
              !isSelectable(d)                        -> blocked(phase reason)
              quick_probe Failed && no ready probe(d) -> blocked("Check failed")
-             exitData(d) === null && checking(d)     -> checking
-             exitData(d) === null                    -> queued
+             exitData(d) === null && probe on d      -> probing
+             exitData(d) === null                    -> unmeasured
              exitData(d).apiVersion === null         -> blocked("Incompatible server version")
              else                                    -> clear
 ```
 
-`checking(d)` means a quick probe or a probe runs on `d` right now. `checking`
-shows a busy animation in the button's place, `queued` the label "Check queued",
-`blocked` its reason and no button. The list's quick probes walk the rows in
-their displayed `sortByGrade` order, so the busy row moves down the list. A
-re-check carries the last result, so a row keeps the button its last result
-allowed. The main Connect button waits for the card exit's verdict to be
-`clear`, the same rule as a row: a ready probe or an earlier successful quick
-probe is enough, and a running re-check does not take it away. It is disabled
-and neutral while `other_vpns` is non-empty, since the service refuses that
-first connect.
+`unmeasured` shows "Probe now", which selects the exit so its probe judges it; a
+quick probe still running on it changes nothing visible. `probing` shows the
+Connect or Switch button disabled, `blocked` its reason and no button, and
+`clear` fades the enabled button in. While connected nothing is selectable, so
+`unmeasured` shows the disabled button too. The list's quick probes walk the
+rows in their displayed `sortByGrade` order. A re-check carries the last result,
+so a row keeps the button its last result allowed. The main Connect button waits
+for the card exit's verdict to be `clear`, the same rule as a row: a ready probe
+or an earlier successful quick probe is enough, and a running re-check does not
+take it away. It is disabled and neutral while `other_vpns` is non-empty, since
+the service refuses that first connect.
 
 ## Deliberate non-rules
 

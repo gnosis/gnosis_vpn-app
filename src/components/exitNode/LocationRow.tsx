@@ -104,7 +104,9 @@ export default function LocationRow(props: {
               fallback={
                 <button
                   type="button"
-                  class={cancels() ? CANCEL_BUTTON : ACTION_BUTTON}
+                  class={cancels()
+                    ? CANCEL_BUTTON
+                    : `${ACTION_BUTTON} motion-safe:animate-fade-in`}
                   aria-label={cancels()
                     ? `Cancel connecting to ${name()} #${shortId()}`
                     : `${props.actionLabel} to ${name()} #${shortId()}`}
@@ -115,33 +117,35 @@ export default function LocationRow(props: {
                 </button>
               }
             >
-              <Match when={!cancels() && props.verdict.kind === "checking"}>
-                <span
-                  class={`${ACTION_BUTTON} flex items-center opacity-50`}
-                  role="status"
-                  aria-label={`Checking ${name()} #${shortId()}`}
-                >
-                  <svg
-                    class="size-4 animate-spin motion-reduce:animate-none"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 3a9 9 0 1 0 9 9" />
-                  </svg>
-                </span>
-              </Match>
-              <Match when={!cancels() && props.verdict.kind === "queued"}>
-                <span class="shrink-0 text-xs text-text-subtle">
-                  Check queued
-                </span>
-              </Match>
               <Match when={!cancels() && props.verdict.kind === "blocked"}>
                 <span class="shrink-0 text-xs text-text-subtle">
                   {props.verdict.kind === "blocked" ? props.verdict.reason : ""}
+                </span>
+              </Match>
+              <Match
+                when={!cancels() && props.verdict.kind === "unmeasured" &&
+                  props.onSelect}
+              >
+                {(onSelect) => (
+                  <button
+                    type="button"
+                    class={ACTION_BUTTON}
+                    aria-label={`Probe ${name()} #${shortId()} now`}
+                    disabled={props.disabled}
+                    onClick={() => onSelect()()}
+                  >
+                    Probe now
+                  </button>
+                )}
+              </Match>
+              <Match
+                when={!cancels() && props.verdict.kind !== "clear"}
+              >
+                <span
+                  class={`${ACTION_BUTTON} flex items-center opacity-50`}
+                  aria-disabled="true"
+                >
+                  {props.actionLabel}
                 </span>
               </Match>
             </Switch>
