@@ -1,9 +1,10 @@
-import { type JSX, Show } from "solid-js";
+import { type JSX, Match, Show, Switch } from "solid-js";
 import type { Destination } from "@src/services/vpnService.ts";
 import {
   exitDisplayName,
   exitSecondaryCountry,
   exitShortId,
+  type QuickProbeVerdict,
   type RouteGrade,
   routeGradeLabel,
 } from "@src/utils/destinations.ts";
@@ -73,6 +74,8 @@ export default function LocationRow(props: {
   // Cancel: an attempt to this exit is in flight
   actionLabel: "Connect" | "Switch" | "Cancel";
   disabled: boolean;
+  // Connect / Switch waits for a check that found nothing blocking; Cancel never does
+  verdict: QuickProbeVerdict;
   onAction: () => void;
   // the row's body picks the exit without connecting
   onSelect?: () => void;
@@ -85,6 +88,8 @@ export default function LocationRow(props: {
   const country = () => exitSecondaryCountry(destination());
   const grade = () => props.grade;
   const cancels = () => props.actionLabel === "Cancel";
+  const blockedReason = () =>
+    props.verdict.kind === "blocked" ? props.verdict.reason : null;
 
   return (
     <ListRow
@@ -97,17 +102,65 @@ export default function LocationRow(props: {
         <Show
           when={props.status}
           fallback={
-            <button
-              type="button"
-              class={cancels() ? CANCEL_BUTTON : ACTION_BUTTON}
-              aria-label={cancels()
-                ? `Cancel connecting to ${name()} #${shortId()}`
-                : `${props.actionLabel} to ${name()} #${shortId()}`}
-              disabled={props.disabled}
-              onClick={() => props.onAction()}
+            <Show
+              when={!cancels()}
+              fallback={
+                <button
+                  type="button"
+                  class={CANCEL_BUTTON}
+                  aria-label={`Cancel connecting to ${name()} #${shortId()}`}
+                  disabled={props.disabled}
+                  onClick={() => props.onAction()}
+                >
+                  {props.actionLabel}
+                </button>
+              }
             >
-              {props.actionLabel}
-            </button>
+              <Switch
+                fallback={
+                  <button
+                    type="button"
+                    class={`${ACTION_BUTTON} motion-safe:animate-fade-in`}
+                    aria-label={`${props.actionLabel} to ${name()} #${shortId()}`}
+                    disabled={props.disabled}
+                    onClick={() => props.onAction()}
+                  >
+                    {props.actionLabel}
+                  </button>
+                }
+              >
+                <Match when={blockedReason()}>
+                  {(reason) => (
+                    <span class="shrink-0 text-xs text-text-subtle">
+                      {reason()}
+                    </span>
+                  )}
+                </Match>
+                <Match
+                  when={props.verdict.kind === "unmeasured" && props.onSelect}
+                >
+                  {(onSelect) => (
+                    <button
+                      type="button"
+                      class={ACTION_BUTTON}
+                      aria-label={`Check ${name()} #${shortId()}`}
+                      disabled={props.disabled}
+                      onClick={() => onSelect()()}
+                    >
+                      Check
+                    </button>
+                  )}
+                </Match>
+                <Match when={props.verdict.kind !== "clear"}>
+                  <span
+                    class={`${ACTION_BUTTON} flex items-center opacity-50`}
+                    aria-disabled="true"
+                  >
+                    {props.actionLabel}
+                  </span>
+                </Match>
+              </Switch>
+            </Show>
           }
         >
           {(status) => (

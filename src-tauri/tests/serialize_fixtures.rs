@@ -10,8 +10,7 @@ use gnosis_vpn_ipc::{
     ExitTrafficFunds, ExitVersions, FundingLevel, FundingStatus, Geo, GeoSource, Health, Hops,
     LoadAvg, Meta, Overrides, ProbeResponse, ProbeState, ProbeView, QuickProbeCheck,
     QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView, RunMode, Slots,
-    StartupIssue, StartupIssueKind, Status, UnprobeResponse, UnrecoverableReason, WarmupStage,
-    WxHopr, XDai,
+    StartupIssue, StartupIssueKind, Status, UnprobeResponse, WarmupStage, WxHopr, XDai,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -146,7 +145,7 @@ fn status_base(run_mode: RunMode) -> Status {
         target: None,
         connection: Connection::Disconnected,
         disconnecting: vec![],
-        probe: None,
+        probes: vec![],
         pix_chunk_bytes: None,
         pix_price_per_byte: PIX_PRICE_PER_BYTE,
         recent: vec![],
@@ -471,7 +470,7 @@ fn generate_fixtures() {
                 since: SystemTime::UNIX_EPOCH,
                 phase: ipc::DisconnectPhase::UnregisterWg,
             }],
-            probe: Some(ready_probe()),
+            probes: vec![ready_probe()],
             recent: vec!["test-exit".into(), "pinned-exit".into()],
             ..status_with_connection(Connection::Connected {
                 destination: "test-exit".into(),
@@ -547,7 +546,7 @@ fn generate_fixtures() {
         &fixtures_dir,
         "status_probe_opening.json",
         Status {
-            probe: Some(ProbeView {
+            probes: vec![ProbeView {
                 destination: "test-exit".into(),
                 state: ProbeState::Opening,
                 session_since: None,
@@ -558,14 +557,14 @@ fn generate_fixtures() {
                 checked_at: None,
                 consecutive_failures: 2,
                 last_error: Some("timeout".to_string()),
-            }),
+            }],
             ..status_base(running())
         },
     );
 
     // One DestinationStatus per RouteHealthState/QuickProbeState variant, with and without a path, in one fixture.
     let mut walk_timed_out = route_health_view(
-        RouteHealthState::NotRoutable,
+        RouteHealthState::NoRoute,
         Some(SystemTime::UNIX_EPOCH),
         None,
         None,
@@ -573,7 +572,7 @@ fn generate_fixtures() {
     walk_timed_out.last_error = Some("walk timed out".to_string());
     let route_health_variants = vec![
         dest_state(Some(route_health_view(
-            RouteHealthState::Routable,
+            RouteHealthState::Ready,
             Some(SystemTime::UNIX_EPOCH),
             Some(100),
             Some(checked_probe()),
@@ -590,24 +589,20 @@ fn generate_fixtures() {
         dest_state(Some(walk_timed_out)),
         // Not walked yet.
         dest_state(Some(route_health_view(
-            RouteHealthState::NotRoutable,
+            RouteHealthState::NoRoute,
             None,
             None,
             None,
         ))),
         dest_state(Some(route_health_view(
-            RouteHealthState::Unrecoverable {
-                reason: UnrecoverableReason::NotAllowed,
-            },
+            RouteHealthState::NotAllowed,
             None,
             None,
             None,
         ))),
         dest_state(Some(route_health_view(
-            RouteHealthState::Unrecoverable {
-                reason: UnrecoverableReason::IncompatibleApiVersion {
-                    offered: vec![ApiVersion::new(2)],
-                },
+            RouteHealthState::Incompatible {
+                offered: vec![ApiVersion::new(2)],
             },
             Some(SystemTime::UNIX_EPOCH),
             None,
@@ -617,13 +612,23 @@ fn generate_fixtures() {
             }),
         ))),
         dest_state(Some(route_health_view(
-            RouteHealthState::Unrecoverable {
-                reason: UnrecoverableReason::CannotOpenSession {
-                    error: "surb buffer too small".to_string(),
-                },
+            RouteHealthState::CheckFailed {
+                error: "opening session failed".to_string(),
             },
             Some(SystemTime::UNIX_EPOCH),
+            Some(60),
             None,
+        ))),
+        dest_state(Some(route_health_view(
+            RouteHealthState::Full,
+            Some(SystemTime::UNIX_EPOCH),
+            Some(90),
+            None,
+        ))),
+        dest_state(Some(route_health_view(
+            RouteHealthState::Probing,
+            Some(SystemTime::UNIX_EPOCH),
+            Some(80),
             None,
         ))),
         dest_state(None),
@@ -703,7 +708,9 @@ fn generate_fixtures() {
         "connect_unable.json",
         &ipc::ConnectResponse::UnableToConnect {
             destination: Box::new(destination()),
-            route_health: RouteHealthState::NotRoutable,
+            route_health: RouteHealthState::Incompatible {
+                offered: vec![ApiVersion::new(2)],
+            },
         },
     );
 
@@ -744,17 +751,10 @@ fn generate_fixtures() {
     );
     write(
         &fixtures_dir,
-        "probe_in_use.json",
-        &ProbeResponse::InUse {
-            destination: Box::new(destination()),
-        },
-    );
-    write(
-        &fixtures_dir,
         "probe_unable.json",
         &ProbeResponse::UnableToProbe {
             destination: Box::new(destination()),
-            route_health: RouteHealthState::NotRoutable,
+            route_health: RouteHealthState::NoRoute,
         },
     );
     write(
@@ -807,9 +807,7 @@ fn generate_fixtures() {
         "quick_probe_unable.json",
         &QuickProbeResponse::UnableToProbe {
             destination: Box::new(destination()),
-            route_health: RouteHealthState::Unrecoverable {
-                reason: UnrecoverableReason::NotAllowed,
-            },
+            route_health: RouteHealthState::NotAllowed,
         },
     );
     write(

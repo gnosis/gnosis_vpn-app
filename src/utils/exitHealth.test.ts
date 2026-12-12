@@ -12,7 +12,7 @@ import {
   eligibleRouteHealth,
   gradedRouteHealth,
   noPathRouteHealth,
-  unrecoverableRouteHealth,
+  notAllowedRouteHealth,
 } from "@src/testing/destinations.ts";
 
 function measured(
@@ -148,33 +148,21 @@ describe("formatExitHealthStatus — one label per route state", () => {
 
   it("names the missing route and the unrecoverable reason", () => {
     expect(formatExitHealthStatus(noPathRouteHealth(), null)).toBe("No route");
-    expect(formatExitHealthStatus(unrecoverableRouteHealth(), null)).toBe(
+    expect(formatExitHealthStatus(notAllowedRouteHealth(), null)).toBe(
       "Connection not allowed",
     );
-    const cannotOpen = {
-      ...unrecoverableRouteHealth(),
-      state: {
-        type: "unrecoverable" as const,
-        reason: {
-          type: "cannot_open_session" as const,
-          error: "surb buffer too small",
-        },
-      },
+    const incompatible = {
+      ...notAllowedRouteHealth(),
+      state: { type: "incompatible" as const, offered: ["v9"] },
     };
-    expect(formatExitHealthStatus(cannotOpen, null)).toBe(
-      "Cannot open session",
+    expect(formatExitHealthStatus(incompatible, null)).toBe(
+      "Incompatible server version",
     );
   });
 
   it("is still checking before the first walk", () => {
     expect(
       formatExitHealthStatus({ ...noPathRouteHealth(), walked_at: null }, null),
-    ).toBe("Checking…");
-    expect(
-      formatExitHealthStatus(
-        { ...eligibleRouteHealth(), walked_at: null },
-        null,
-      ),
     ).toBe("Checking…");
   });
 

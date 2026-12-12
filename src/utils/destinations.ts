@@ -9,6 +9,8 @@ import {
   type ProbeView,
   type QuickProbeCheck,
   type QuickProbeState,
+  type RouteHealthState,
+  type RouteHealthView,
   type SetModeResponse,
   type Slots,
 } from "@src/services/vpnService.ts";
@@ -50,20 +52,35 @@ function compareByName(a: Destination, b: Destination): number {
 
 /** What readiness and ranking need beyond the destination itself. */
 export interface RankContext {
-  probe: ProbeView | null;
+  probes: ProbeView[];
   liveId: string | null;
 }
 
-export const NO_CONTEXT: RankContext = { probe: null, liveId: null };
+export const NO_CONTEXT: RankContext = { probes: [], liveId: null };
 
 export function rankContext(status: {
-  probe: ProbeView | null;
+  probes: ProbeView[];
   connection: Connection;
 }): RankContext {
   return {
-    probe: status.probe,
+    probes: status.probes,
     liveId: connectionDestination(status.connection),
   };
+}
+
+/** The connection's or the user's probe on `id`, whichever runs there. */
+export function probeFor(probes: ProbeView[], id: string): ProbeView | null {
+  return probes.find((p) => p.destination === id) ?? null;
+}
+
+/** The service refuses a connect only here: a config change or an exit upgrade helps, waiting does not. */
+export function isConnectRefused(state: RouteHealthState): boolean {
+  return state.type === "not_allowed" || state.type === "incompatible";
+}
+
+/** Every phase past `no_route` sits on a walked path. */
+export function hasRoute(state: RouteHealthState): boolean {
+  return state.type !== "not_allowed" && state.type !== "no_route";
 }
 
 /** What was measured on the exit itself, by the live probe or a quick probe. */
@@ -83,28 +100,33 @@ function lastQuickCheck(quick: QuickProbeState | null): QuickProbeCheck | null {
   return quick.type === "checking" ? quick.last : null;
 }
 
-/** The probe refreshes continuously, so it wins over a quick probe's snapshot where it applies. */
+/** The newer of the probe's samples, in any state, and the last quick probe's. */
 export function getExitData(
   state: DestinationState,
-  probe: ProbeView | null,
+  probes: ProbeView[],
 ): ExitData | null {
-  // A reopening probe still carries the closed session's samples - they are no longer current.
-  const probeIsLive = probe?.destination === state.destination.id &&
-    probe.state === "ready";
-  if (
-    probeIsLive && probe.load && probe.ping_rtt !== null &&
-    probe.checked_at !== null && probe.versions
-  ) {
-    return {
-      slots: probe.load.slots,
-      loadAvg: probe.load.load_avg,
-      rtt: probe.ping_rtt,
-      checkedAt: probe.checked_at,
-      versions: probe.versions,
-      apiVersion: probe.api_version,
-    };
-  }
-  const check = lastQuickCheck(state.route_health?.quick_probe ?? null);
+  const fromProbe = probeExitData(probeFor(probes, state.destination.id));
+  const fromQuick = quickExitData(state.route_health?.quick_probe ?? null);
+  if (fromProbe === null) return fromQuick;
+  if (fromQuick === null) return fromProbe;
+  return fromQuick.checkedAt > fromProbe.checkedAt ? fromQuick : fromProbe;
+}
+
+function probeExitData(probe: ProbeView | null): ExitData | null {
+  if (!probe?.load || !probe.versions) return null;
+  if (probe.ping_rtt === null || probe.checked_at === null) return null;
+  return {
+    slots: probe.load.slots,
+    loadAvg: probe.load.load_avg,
+    rtt: probe.ping_rtt,
+    checkedAt: probe.checked_at,
+    versions: probe.versions,
+    apiVersion: probe.api_version,
+  };
+}
+
+function quickExitData(quick: QuickProbeState | null): ExitData | null {
+  const check = lastQuickCheck(quick);
   if (check === null) return null;
   return {
     slots: check.load.slots,
@@ -121,7 +143,7 @@ export function freeSlots(
   state: DestinationState,
   context: RankContext,
 ): number | null {
-  const exit = getExitData(state, context.probe);
+  const exit = getExitData(state, context.probes);
   if (exit === null) return null;
   const occupiedByUs = state.destination.id === context.liveId ? 1 : 0;
   return exit.slots.available + occupiedByUs;
@@ -133,13 +155,155 @@ function hasFreeSlot(state: DestinationState, context: RankContext): boolean {
   return free === null || free > 0;
 }
 
-/** What the user may pick: the daemon connects to any Routable destination, but a full exit can only fail. */
+/** What the user may pick: the daemon waits out every routed phase it does not refuse, but a full exit can only fail. */
 export function isSelectable(
   state: DestinationState | undefined,
   context: RankContext,
 ): boolean {
-  if (state?.route_health?.state.type !== "routable") return false;
-  return hasFreeSlot(state, context);
+  const phase = state?.route_health?.state;
+  if (!state || !phase) return false;
+  if (!hasRoute(phase) || isConnectRefused(phase)) return false;
+  // the probe counts our own slot, so the exit we are on never reads full to us
+  const isFullToUs = phase.type === "full" &&
+    state.destination.id !== context.liveId;
+  return !isFullToUs && hasFreeSlot(state, context);
+}
+
+/** An exit whose probe or quick probe got no answer. */
+export const NOT_RESPONDING = "Not responding";
+
+/** What a list row may offer: a button only once a check found nothing that blocks a connect. */
+export type QuickProbeVerdict =
+  | { kind: "probing" }
+  | { kind: "unmeasured" }
+  | { kind: "blocked"; reason: string }
+  | { kind: "clear" };
+
+/** Why `isSelectable` refuses this exit, or null when it may be picked. */
+function connectBlocker(
+  state: DestinationState,
+  health: RouteHealthView,
+  context: RankContext,
+): string | null {
+  if (isSelectable(state, context)) return null;
+  const phase = health.state;
+  // past the service's own gates, isSelectable refuses only a missing slot
+  const isAccepted = hasRoute(phase) && !isConnectRefused(phase);
+  if (isAccepted) return "Full";
+  return formatRouteHealthPhase(phase, health.walked_at, null);
+}
+
+/** `walked_at` null means no graph walk yet, which tells "Checking…" apart from "No route". */
+export function formatRouteHealthPhase(
+  state: RouteHealthState,
+  walked_at: number | null,
+  exit: ExitData | null,
+): string {
+  switch (state.type) {
+    case "not_allowed":
+      return "Connection not allowed";
+    case "incompatible":
+      return "Incompatible server version";
+    case "no_route":
+      return walked_at === null ? "Checking…" : "No route";
+    case "full":
+      return "Full";
+    case "probing":
+      return "Checking…";
+    case "check_failed":
+      return NOT_RESPONDING;
+    case "routable":
+    case "ready":
+      if (exit !== null && exit.slots.available <= 0) return "Full";
+      return "Ready to connect";
+  }
+}
+
+/** The list treats an older quick-probe result as never taken. */
+export const QUICK_PROBE_MAX_AGE_MS = 5 * 60_000;
+
+/** Drops quick-probe results past QUICK_PROBE_MAX_AGE_MS; a running check stays, without a stale `last`. */
+export function forgetStaleQuickProbe(
+  state: DestinationState | undefined,
+  now: number,
+): DestinationState | undefined {
+  const health = state?.route_health;
+  const quick = health?.quick_probe ?? null;
+  if (!state || !health || quick === null) return state;
+  const isFresh = (checkedAt: number) =>
+    now - checkedAt < QUICK_PROBE_MAX_AGE_MS;
+  let kept: QuickProbeState | null;
+  if (quick.type === "checking") {
+    const lastIsFresh = quick.last !== null &&
+      isFresh(quick.last.checked_at);
+    kept = { ...quick, last: lastIsFresh ? quick.last : null };
+  } else {
+    kept = isFresh(quick.checked_at) ? quick : null;
+  }
+  return { ...state, route_health: { ...health, quick_probe: kept } };
+}
+
+/** A re-check keeps the verdict of the result it refreshes, so a row's button does not flicker. */
+export function quickProbeVerdict(
+  current: DestinationState | undefined,
+  context: RankContext,
+  now: number,
+): QuickProbeVerdict {
+  const state = forgetStaleQuickProbe(current, now);
+  const health = state?.route_health;
+  if (!state || !health) return { kind: "unmeasured" };
+  const blocker = connectBlocker(state, health, context);
+  if (blocker !== null) return { kind: "blocked", reason: blocker };
+  // the probe's own failure is current, so it outranks any earlier success
+  if (health.state.type === "check_failed") {
+    return { kind: "blocked", reason: NOT_RESPONDING };
+  }
+  // a failed quick probe counts unless the probe answered after it
+  const quick = health.quick_probe;
+  const probeAnsweredAt =
+    probeFor(context.probes, state.destination.id)?.checked_at ?? null;
+  const quickFailedLast = quick?.type === "failed" &&
+    (probeAnsweredAt === null || quick.checked_at > probeAnsweredAt);
+  if (quickFailedLast) {
+    return { kind: "blocked", reason: NOT_RESPONDING };
+  }
+  const exit = getExitData(state, context.probes);
+  if (exit === null) {
+    const isProbed = probeFor(context.probes, state.destination.id) !== null;
+    return isProbed ? { kind: "probing" } : { kind: "unmeasured" };
+  }
+  if (exit.apiVersion === null) {
+    return { kind: "blocked", reason: "Incompatible server version" };
+  }
+  return { kind: "clear" };
+}
+
+/** Why the card's Connect waits, naming the pending step; an earlier result keeps it through a re-check. */
+export function cardConnectBlocker(
+  state: DestinationState | undefined,
+  context: RankContext,
+  now: number,
+): string | null {
+  const health = state?.route_health;
+  if (!state || !health) return "Waiting for route information";
+  const neverWalked = health.state.type === "no_route" &&
+    health.walked_at === null;
+  if (neverWalked) return "Looking for a route to this location";
+  const verdict = quickProbeVerdict(state, context, now);
+  if (verdict.kind === "blocked") return verdict.reason;
+  if (verdict.kind === "clear") return null;
+  return pendingProbeStep(probeFor(context.probes, state.destination.id));
+}
+
+/** The first check the probe still owes, in the order it runs them. */
+function pendingProbeStep(probe: ProbeView | null): string {
+  if (probe === null) return "Not checked yet";
+  if (probe.state === "opening") return "Connecting to the exit";
+  if (probe.state === "reopening") return "Reconnecting to the exit";
+  if (probe.versions === null) return "Waiting for the exit's version";
+  if (probe.ping_rtt === null) return "Measuring latency";
+  if (probe.load === null) return "Waiting for the exit's free slots";
+  return "Not checked yet";
 }
 
 /** Connectable right now: selectable, and the daemon has graded its path. */
@@ -160,55 +324,159 @@ export function isReadyForDisplay(
   return state.destination.id === context.liveId || isReady(state, context);
 }
 
+type Bars = 1 | 2 | 3 | 4;
+
+/** Tier first: confirmed by a check, unconfirmed, or blocked; `rttFactor` is the round trip over the fastest confirmed exit's. */
 export type RouteGrade =
-  | { kind: "graded"; bars: 1 | 2 | 3 | 4; percentOfBest: number }
-  | { kind: "unmeasured" }
-  | { kind: "none" };
+  | {
+    kind: "confirmed";
+    bars: Bars;
+    percentOfBest: number;
+    rttFactor: number;
+  }
+  | { kind: "unconfirmed"; bars: Bars | null; percentOfBest: number | null }
+  | { kind: "blocked" };
 
 /** Cuts just above the path planner's latency factors (0.7, 0.3, 0.15): one more slow hop drops one bar. */
-function barsFor(percentOfBest: number): 1 | 2 | 3 | 4 {
+function barsFor(percentOfBest: number): Bars {
   if (percentOfBest >= 90) return 4;
   if (percentOfBest >= 60) return 3;
   if (percentOfBest >= 25) return 2;
   return 1;
 }
 
-/** Bars relative to the best exit, so the top exit always has four. */
-export function routeGrade(
-  state: DestinationState | undefined,
+/** Every exit's grade: the list's verdict sets the tier, path and latency the bars. */
+export function routeGrades(
+  destinations: Record<string, DestinationState>,
   context: RankContext,
-): RouteGrade {
-  if (!state || !isSelectable(state, context)) return { kind: "none" };
-  const percentOfBest = state.route_health?.percent_of_best ?? null;
-  if (percentOfBest === null) return { kind: "unmeasured" };
-  return { kind: "graded", bars: barsFor(percentOfBest), percentOfBest };
+  now: number,
+): Record<string, RouteGrade> {
+  const grades: Record<string, RouteGrade> = {};
+  const confirmedRtts: Record<string, number> = {};
+  for (const [id, state] of Object.entries(destinations)) {
+    const percentOfBest = state.route_health?.percent_of_best ?? null;
+    const verdict = quickProbeVerdict(state, context, now);
+    const isBlocked = verdict.kind === "blocked" ||
+      !isSelectable(state, context);
+    if (isBlocked) {
+      grades[id] = { kind: "blocked" };
+      continue;
+    }
+    // a clear verdict guarantees exit data, after the same staleness cut
+    const exit = getExitData(
+      forgetStaleQuickProbe(state, now)!,
+      context.probes,
+    );
+    const isConfirmed = verdict.kind === "clear" && percentOfBest !== null &&
+      exit !== null;
+    if (isConfirmed) {
+      confirmedRtts[id] = Math.max(exit.rtt, 1);
+      continue;
+    }
+    grades[id] = {
+      kind: "unconfirmed",
+      bars: percentOfBest === null ? null : barsFor(percentOfBest),
+      percentOfBest,
+    };
+  }
+  const fastestRtt = Math.min(...Object.values(confirmedRtts));
+  for (const [id, rtt] of Object.entries(confirmedRtts)) {
+    const percentOfBest = destinations[id].route_health!.percent_of_best!;
+    const pathBars = barsFor(percentOfBest);
+    const latencyBars = barsFor(100 * fastestRtt / rtt);
+    grades[id] = {
+      kind: "confirmed",
+      bars: Math.min(pathBars, latencyBars) as Bars,
+      percentOfBest,
+      rttFactor: rtt / fastestRtt,
+    };
+  }
+  return grades;
 }
 
-/** Lower is better: most bars first, then unmeasured, ungraded last. */
-export function gradeRank(
+const TIER: Record<RouteGrade["kind"], number> = {
+  confirmed: 0,
+  unconfirmed: 1,
+  blocked: 2,
+};
+
+/** What the bars show: tier, then bar count, ungraded below one bar. */
+function compareBars(a: RouteGrade, b: RouteGrade): number {
+  const aBars = a.kind === "blocked" ? 0 : a.bars ?? 0;
+  const bBars = b.kind === "blocked" ? 0 : b.bars ?? 0;
+  return TIER[a.kind] - TIER[b.kind] || bBars - aBars;
+}
+
+interface GradedExit {
+  destination: Destination;
+  grade: RouteGrade;
+  percentOfBest: number | null;
+}
+
+/** What the bars round away: path, blocked exits included, then latency where it was measured. */
+function compareWithinBars(a: GradedExit, b: GradedExit): number {
+  const byPercent = (b.percentOfBest ?? -1) - (a.percentOfBest ?? -1);
+  if (byPercent !== 0) return byPercent;
+  const aGrade = a.grade;
+  const bGrade = b.grade;
+  if (aGrade.kind !== "confirmed" || bGrade.kind !== "confirmed") return 0;
+  return aGrade.rttFactor - bGrade.rttFactor;
+}
+
+/** The Quality tab: by what the bars show, then by what they round away, then A–Z. */
+export function sortByGrade(
+  destinations: Record<string, DestinationState>,
+  context: RankContext,
+  now: number,
+): Destination[] {
+  const grades = routeGrades(destinations, context, now);
+  return Object.values(destinations)
+    .map((state): GradedExit => ({
+      destination: state.destination,
+      grade: grades[state.destination.id],
+      percentOfBest: state.route_health?.percent_of_best ?? null,
+    }))
+    .sort((a, b) =>
+      compareBars(a.grade, b.grade) ||
+      compareWithinBars(a, b) ||
+      compareByName(a.destination, b.destination)
+    )
+    .map(({ destination }) => destination);
+}
+
+/** Whether the rows still follow tier and bars; finer changes keep the open list still. */
+export function isSortedByGrade(
+  ids: string[],
+  grades: Record<string, RouteGrade>,
+): boolean {
+  for (let i = 1; i < ids.length; i++) {
+    const above = grades[ids[i - 1]];
+    const below = grades[ids[i]];
+    if (above && below && compareBars(above, below) > 0) return false;
+  }
+  return true;
+}
+
+/** Path only, lower is better: most bars first, then ungraded, unselectable last. */
+export function pathRank(
   state: DestinationState | undefined,
   context: RankContext,
 ): number {
-  const grade = routeGrade(state, context);
-  switch (grade.kind) {
-    case "graded":
-      return 4 - grade.bars;
-    case "unmeasured":
-      return 4;
-    case "none":
-      return 5;
-  }
+  if (!state || !isSelectable(state, context)) return 5;
+  const percentOfBest = state.route_health?.percent_of_best ?? null;
+  if (percentOfBest === null) return 4;
+  return 4 - barsFor(percentOfBest);
 }
 
-/** The one order for the Quality tab, auto, startup and quick probes: by grade, A–Z within a grade. */
-export function sortByGrade(
+/** The order of everything that picks: auto, startup and the quick-probe queue, by path, A–Z within a rank. */
+export function sortByPath(
   destinations: Record<string, DestinationState>,
   context: RankContext,
 ): Destination[] {
   return Object.values(destinations)
     .map((state) => ({
       destination: state.destination,
-      rank: gradeRank(state, context),
+      rank: pathRank(state, context),
     }))
     .sort((a, b) =>
       a.rank - b.rank || compareByName(a.destination, b.destination)
@@ -218,7 +486,8 @@ export function sortByGrade(
 
 /** Text for an exit that shows no grade bars; bars alone speak for a graded one. */
 export function routeGradeLabel(grade: RouteGrade): string {
-  return grade.kind === "unmeasured" ? "Not measured yet" : "";
+  const isUngraded = grade.kind === "unconfirmed" && grade.bars === null;
+  return isUngraded ? "Not measured yet" : "";
 }
 
 /** The exit list's name for an exit: a configured exit's id, else its country, else its title. */
@@ -303,7 +572,7 @@ export function modeSwitchReconnectTarget(
   return pickStartupTarget(destinations, null, null, context);
 }
 
-/** Connect-on-startup pick: where the last session left off, else the preferred location, else the best — each only while ready. */
+/** Connect-on-startup pick: where the last session left off, else the preferred location, else the best — each only while ready; the service probes it before connecting. */
 export function pickStartupTarget(
   destinations: Record<string, DestinationState>,
   preferred: string | null,
@@ -316,7 +585,7 @@ export function pickStartupTarget(
   if (preferred !== null && isReady(destinations[preferred], context)) {
     return preferred;
   }
-  const best = sortByGrade(destinations, context)
+  const best = sortByPath(destinations, context)
     .find((d) => isReady(destinations[d.id], context));
   return best?.id ?? null;
 }

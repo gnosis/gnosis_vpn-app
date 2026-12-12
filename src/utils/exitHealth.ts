@@ -1,55 +1,15 @@
 import type { Destination, RouteHealthView } from "@src/services/vpnService.ts";
-import type { ExitData } from "@src/utils/destinations.ts";
+import {
+  type ExitData,
+  formatRouteHealthPhase,
+} from "@src/utils/destinations.ts";
 
-/** The daemon's verdict on this destination, with exit data tightening a routable one. */
-type RouteVerdict =
-  | "checking"
-  | "ready"
-  | "full"
-  | "no-route"
-  | "unrecoverable";
-
-function routeVerdict(
-  rhv: RouteHealthView,
-  exit: ExitData | null,
-): RouteVerdict {
-  const { state, walked_at } = rhv;
-  if (state.type === "unrecoverable") return "unrecoverable";
-  if (walked_at === null) return "checking";
-  if (state.type === "not_routable") return "no-route";
-  if (exit !== null && exit.slots.available <= 0) return "full";
-  return "ready";
-}
-
-/** Single status label for the route health state. */
+/** Single status label for the exit's route health, with exit data tightening a connectable one. */
 export function formatExitHealthStatus(
   rhv: RouteHealthView,
   exit: ExitData | null,
 ): string {
-  switch (routeVerdict(rhv, exit)) {
-    case "ready":
-      return "Ready to connect";
-    case "full":
-      return "Full";
-    case "no-route":
-      return "No route";
-    case "checking":
-      return "Checking…";
-    case "unrecoverable":
-      return formatUnrecoverable(rhv);
-  }
-}
-
-function formatUnrecoverable(rhv: RouteHealthView): string {
-  if (rhv.state.type !== "unrecoverable") return "Unreachable";
-  switch (rhv.state.reason.type) {
-    case "not_allowed":
-      return "Connection not allowed";
-    case "incompatible_api_version":
-      return "Incompatible server version";
-    case "cannot_open_session":
-      return "Cannot open session";
-  }
+  return formatRouteHealthPhase(rhv.state, rhv.walked_at, exit);
 }
 
 /** One-way latency in whole ms, as displayed; the tunnel's own sample wins once it exists. */
@@ -124,15 +84,6 @@ export function formatLoadAvg(exit: ExitData | null): string | null {
   const { one, five, fifteen, nproc } = exit.loadAvg;
   const fmt = (n: number) => n.toFixed(2);
   return `${fmt(one)} / ${fmt(five)} / ${fmt(fifteen)} (${nproc} cores)`;
-}
-
-/** When the exit was last measured, in epoch seconds; else when the route was last walked. */
-export function getLastCheckedEpoch(
-  rhv: RouteHealthView,
-  exit: ExitData | null,
-): number | null {
-  if (exit) return Math.floor(exit.checkedAt / 1000);
-  return rhv.walked_at === null ? null : Math.floor(rhv.walked_at / 1000);
 }
 
 /** Format a seconds-ago diff as a human-readable relative time, e.g. "17 s ago". */

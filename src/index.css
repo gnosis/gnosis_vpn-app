@@ -438,6 +438,15 @@ textarea {
     }
   }
 
+  /* A list row's Connect or Switch appearing once its exit is measured */
+  --animate-fade-in: fade-in 0.4s ease-out;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
   /* The exit's share sliding from the balance to the exit (Stage 2.1 quota view); --dx set per layout */
   --animate-exit-cost: exit-cost-slide 2.2s ease-in-out infinite;
 

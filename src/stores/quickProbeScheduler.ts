@@ -1,8 +1,13 @@
 import type { ModeAppState } from "./destinationMode.ts";
-import { rankContext, sortByGrade } from "@src/utils/destinations.ts";
+import {
+  hasRoute,
+  isConnectRefused,
+  rankContext,
+  sortByPath,
+} from "@src/utils/destinations.ts";
 
-/** A result younger than this is not redone; what makes the loop cycle instead of spin. */
-export const QUICK_PROBE_FRESH_MS = 10_000;
+/** While the list is open, a result younger than this is not redone; what makes the loop cycle instead of spin. */
+export const QUICK_PROBE_LIST_REPROBE_MS = 60_000;
 /** Past the daemon's own 30 s budget: a lost result is abandoned by the clock. */
 export const QUICK_PROBE_TIMEOUT_MS = 35_000;
 
@@ -19,12 +24,16 @@ export function nextQuickProbe(
   activeId: string | null,
   now: number,
 ): { schedule: QuickProbeSchedule; issue: string | null } {
-  if (schedule.inFlight && !isDone(schedule.inFlight, status, now)) {
-    return { schedule, issue: null };
-  }
-  const next = sortByGrade(status.destinations, rankContext(status))
+  // A probe reports on its exit and adopts a running check's session: skip it, never wait on it.
+  const isProbed = (id: string) =>
+    id === activeId || status.probes.some((p) => p.destination === id);
+  const isWaiting = schedule.inFlight !== null &&
+    !isProbed(schedule.inFlight.id) &&
+    !isDone(schedule.inFlight, status, now);
+  if (isWaiting) return { schedule, issue: null };
+  const next = sortByPath(status.destinations, rankContext(status))
     .map((d) => d.id)
-    .find((id) => id !== activeId && isCandidate(status, id, now));
+    .find((id) => !isProbed(id) && isCandidate(status, id, now));
   if (next === undefined) return { schedule: IDLE_SCHEDULE, issue: null };
   return { schedule: { inFlight: { id: next, issuedAt: now } }, issue: next };
 }
@@ -53,9 +62,11 @@ function isDone(
 /** The daemon refuses unroutable exits and running checks; a fresh result is not worth redoing. */
 function isCandidate(status: ModeAppState, id: string, now: number): boolean {
   const health = status.destinations[id]?.route_health;
-  if (health?.state.type !== "routable") return false;
+  if (!health) return false;
+  const canCheck = hasRoute(health.state) && !isConnectRefused(health.state);
+  if (!canCheck) return false;
   const probe = health.quick_probe;
   if (probe === null) return true;
   if (probe.type === "checking") return false;
-  return now - probe.checked_at >= QUICK_PROBE_FRESH_MS;
+  return now - probe.checked_at >= QUICK_PROBE_LIST_REPROBE_MS;
 }

@@ -12,29 +12,40 @@ const BAND_COLOR: Record<1 | 2 | 3 | 4, string> = {
   1: "text-status-bad",
 };
 
+function latencyText(rttFactor: number): string {
+  if (rttFactor < 1.05) return "the fastest latency";
+  return `${rttFactor.toFixed(1)}× the fastest latency`;
+}
+
 function label(grade: RouteGrade): string {
   switch (grade.kind) {
-    case "graded":
-      return `Route ${grade.bars} of ${BAR_COUNT}, ${grade.percentOfBest}% of the best exit right now`;
-    case "unmeasured":
-      return "Route not graded yet";
-    case "none":
+    case "confirmed":
+      return `Route ${grade.bars} of ${BAR_COUNT}: path ${grade.percentOfBest}% of the best, ${
+        latencyText(grade.rttFactor)
+      }`;
+    case "unconfirmed":
+      return grade.percentOfBest === null
+        ? "Route not graded yet"
+        : `Path ${grade.percentOfBest}% of the best, not checked yet`;
+    case "blocked":
       return "";
   }
 }
 
-/** Four rising bars; hollow while the exit is ungraded, so the count is honest without color. */
+/** Four rising bars: filled once a check confirmed the exit, outlined at its path count until then. */
 export default function SignalBars(props: {
   grade: RouteGrade;
   // no tooltip: inside a clickable area its anchor would swallow the click
   bare?: boolean;
 }) {
-  const filled = () => props.grade.kind === "graded" ? props.grade.bars : 0;
+  const filled = () => props.grade.kind === "confirmed" ? props.grade.bars : 0;
   const filledColor = () =>
-    props.grade.kind === "graded"
+    props.grade.kind === "confirmed"
       ? BAND_COLOR[props.grade.bars]
       : BAND_COLOR[1];
-  const hollow = () => props.grade.kind === "unmeasured";
+  // an ungraded path outlines all four, so the bars still say "unknown", not "weak"
+  const outlined = () =>
+    props.grade.kind === "unconfirmed" ? props.grade.bars ?? BAR_COUNT : 0;
   const bars = () => (
     <svg
       width="22"
@@ -48,6 +59,7 @@ export default function SignalBars(props: {
         {(i) => {
           const height = 3 * (i + 1);
           const isFilled = () => i < filled();
+          const isOutlined = () => i < outlined();
           return (
             <rect
               x={i * 6}
@@ -57,11 +69,11 @@ export default function SignalBars(props: {
               rx="1"
               class={isFilled()
                 ? filledColor()
-                : hollow()
+                : isOutlined()
                 ? "text-status-idle"
                 : "text-bar-off"}
-              fill={hollow() ? "none" : "currentColor"}
-              stroke={hollow() ? "currentColor" : "none"}
+              fill={isOutlined() ? "none" : "currentColor"}
+              stroke={isOutlined() ? "currentColor" : "none"}
               stroke-width="1"
             />
           );
@@ -71,7 +83,7 @@ export default function SignalBars(props: {
   );
 
   return (
-    <Show when={props.grade.kind !== "none"}>
+    <Show when={props.grade.kind !== "blocked"}>
       <Show
         when={!props.bare}
         fallback={bars()}

@@ -1,15 +1,16 @@
 import { createMemo } from "solid-js";
 import Button from "./common/Button.tsx";
+import Tooltip from "./common/Tooltip.tsx";
 import { useAppStore } from "../stores/appStore.ts";
 import { effectiveActive } from "../stores/destinationMode.ts";
 import { requestConnect } from "../stores/exitCost.ts";
 import {
-  isSelectable,
+  cardConnectBlocker,
   isVpnActive,
   rankContext,
 } from "../utils/destinations.ts";
 import { logError } from "../utils/appLog.ts";
-import { connectButtonLook } from "../utils/status.ts";
+import { connectButtonLook, isBlockedByOtherVpn } from "../utils/status.ts";
 
 export default function ConnectButton() {
   const [appState, appActions] = useAppStore();
@@ -34,10 +35,24 @@ export default function ConnectButton() {
     return id ? appState.destinations[id] : undefined;
   });
 
-  // Selectable, not ready: an ungraded route the user picked deliberately must still connect.
-  const isTargetSelectable = createMemo(() =>
-    isSelectable(targetDestinationState(), rankContext(appState))
+  // An ungraded route the user picked deliberately still connects once a check measured it.
+  const targetBlocker = createMemo(() =>
+    cardConnectBlocker(
+      targetDestinationState(),
+      rankContext(appState),
+      Date.now(),
+    )
   );
+
+  // Disabled while loading needs no reason: that clears by itself in a moment.
+  const disabledReason = createMemo((): string | null => {
+    if (isActive()) return null;
+    if (isBlockedByOtherVpn(appState)) {
+      return `Turn off the other VPN (${appState.otherVpns.join(", ")}) first`;
+    }
+    if (displayedId() === null) return "No location is ready yet";
+    return targetBlocker();
+  });
 
   const handleClick = async () => {
     try {
@@ -56,13 +71,20 @@ export default function ConnectButton() {
   };
 
   return (
-    <Button
-      size="xl"
-      variant={look().variant}
-      onClick={() => void handleClick()}
-      disabled={appState.isLoading || !(isActive() || isTargetSelectable())}
+    <Tooltip
+      content={disabledReason()}
+      disabled={disabledReason() === null}
+      triggerClass="w-full"
     >
-      {look().label}
-    </Button>
+      <Button
+        size="xl"
+        variant={isBlockedByOtherVpn(appState) ? "secondary" : look().variant}
+        onClick={() => void handleClick()}
+        disabled={appState.isLoading || isBlockedByOtherVpn(appState) ||
+          !(isActive() || targetBlocker() === null)}
+      >
+        {look().label}
+      </Button>
+    </Tooltip>
   );
 }

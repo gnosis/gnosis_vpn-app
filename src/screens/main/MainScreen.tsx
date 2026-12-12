@@ -14,8 +14,11 @@ import {
   exitCostFor,
 } from "../../stores/exitCost.ts";
 import {
+  cardConnectBlocker,
+  exitDisplayName,
   isSelectable,
   isVpnActive,
+  NOT_RESPONDING,
   rankContext,
 } from "../../utils/destinations.ts";
 import { useSettingsStore } from "../../stores/settingsStore.ts";
@@ -91,6 +94,20 @@ export function MainScreen() {
     if (!live && !anyConnectable()) return undefined;
     return appState.destinations[id];
   });
+
+  // A live tunnel has its own recovery; only an exit we would connect to needs another pick.
+  const notRespondingExit = () => {
+    const shown = shownDestination();
+    if (!shown) return null;
+    const isLive = isVpnActive(appState.vpnStatus, appState.targetDestination);
+    const blocker = cardConnectBlocker(
+      shown,
+      rankContext(appState),
+      Date.now(),
+    );
+    const isFailing = blocker === NOT_RESPONDING;
+    return !isLive && isFailing ? exitDisplayName(shown.destination) : null;
+  };
 
   // A cost waits on what it was asked over: a connect on the card's exit, a switch on a live tunnel.
   createEffect(() => {
@@ -186,6 +203,19 @@ export function MainScreen() {
           >
             {balanceWarningNow()?.text}
           </Banner>
+        </Show>
+        {/* No dismiss: it clears once the probe answers or another exit is picked. */}
+        <Show when={!inUseByOtherUser() && notRespondingExit()}>
+          {(name) => (
+            <Banner
+              icon={<WarningIcon filled />}
+              variant="warning"
+              announce
+              onClick={() => appActions.destinationListOpened()}
+            >
+              {name()} is not responding. Choose a different location.
+            </Banner>
+          )}
         </Show>
         {/* No dismiss: it clears once the daemon stops listing the other VPN. */}
         <Show when={appState.otherVpns.length > 0}>

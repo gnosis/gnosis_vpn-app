@@ -15,6 +15,7 @@ import {
   connectButtonLook,
   deriveVPNStatus,
   formatStall,
+  isBlockedByOtherVpn,
   isConnected,
   isConnecting,
   isDisconnected,
@@ -32,7 +33,7 @@ const BASE: StatusResponse = {
   target: null,
   connection: { type: "disconnected" },
   disconnecting: [],
-  probe: null,
+  probes: [],
   pix_chunk_bytes: null,
   pix_price_per_byte: 0n,
   recent: [],
@@ -95,7 +96,7 @@ const BASE_APP_STATE: AppState = {
   destinations: {},
   connection: { type: "disconnected" },
   disconnecting: [],
-  probe: null,
+  probes: [],
   isLoading: false,
   runMode: null,
   vpnStatus: "ServiceUnavailable",
@@ -122,6 +123,8 @@ const BASE_APP_STATE: AppState = {
     confirming: false,
     preferredLocation: null,
     resumeLastSession: true,
+    search: null,
+    nextSearchAt: null,
   },
 };
 
@@ -316,19 +319,16 @@ describe("deriveVPNStatus", () => {
 describe("waitingForRouteMessage", () => {
   it("says it is waiting while route health is still recoverable", () => {
     const state = appStateWithRouteHealth(
-      routeHealth({ type: "not_routable" }),
+      routeHealth({ type: "no_route" }),
     );
     expect(waitingForRouteMessage(state, "dest-1")).toBe(
       "Waiting for route to Brazil",
     );
   });
 
-  it("names the reason once the route is unrecoverable", () => {
+  it("names the reason once the service refuses the exit", () => {
     const state = appStateWithRouteHealth(
-      routeHealth({
-        type: "unrecoverable",
-        reason: { type: "incompatible_api_version", offered: ["v9"] },
-      }),
+      routeHealth({ type: "incompatible", offered: ["v9"] }),
     );
     expect(waitingForRouteMessage(state, "dest-1")).toBe(
       "Route to Brazil: Incompatible server version",
@@ -468,5 +468,32 @@ describe("startupIssueHint", () => {
     const hint = startupIssueHint(issue("other"), shown);
     expect(hint?.text).toContain("server not healthy");
     expect(hint?.action).toBe("send-logs");
+  });
+});
+
+describe("isBlockedByOtherVpn", () => {
+  const otherVpns = ["wg0"];
+
+  it("blocks a first connect while another VPN is up", () => {
+    const state = {
+      otherVpns,
+      vpnStatus: "Disconnected",
+      targetDestination: null,
+    };
+    expect(isBlockedByOtherVpn(state)).toBe(true);
+  });
+
+  it("never blocks a live tunnel", () => {
+    const state = { otherVpns, vpnStatus: "Connected", targetDestination: "a" };
+    expect(isBlockedByOtherVpn(state)).toBe(false);
+  });
+
+  it("does not block without another VPN", () => {
+    const state = {
+      otherVpns: [],
+      vpnStatus: "Disconnected",
+      targetDestination: null,
+    };
+    expect(isBlockedByOtherVpn(state)).toBe(false);
   });
 });

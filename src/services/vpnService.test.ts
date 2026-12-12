@@ -53,7 +53,6 @@ import disconnectDisconnecting from "./fixtures/disconnect_disconnecting.json";
 import probeProbing from "./fixtures/probe_probing.json";
 import probeReplaced from "./fixtures/probe_replaced.json";
 import probeAlreadyProbing from "./fixtures/probe_already_probing.json";
-import probeInUse from "./fixtures/probe_in_use.json";
 import probeUnable from "./fixtures/probe_unable.json";
 import probeNotReady from "./fixtures/probe_not_ready.json";
 import probeNotFound from "./fixtures/probe_destination_not_found.json";
@@ -167,9 +166,9 @@ describe("StatusResponseSchema", () => {
     expect(connection.tunnel_ping_rtt).toBe(12);
     expect(connection.stall).toBeNull();
     expect(parsed.data?.disconnecting[0]?.phase).toBe("unregister_wg");
-    expect(parsed.data?.probe?.state).toBe("ready");
-    expect(parsed.data?.probe?.versions?.api).toEqual(["v1"]);
-    expect(parsed.data?.probe?.load?.slots.available).toBe(10);
+    expect(parsed.data?.probes[0]?.state).toBe("ready");
+    expect(parsed.data?.probes[0]?.versions?.api).toEqual(["v1"]);
+    expect(parsed.data?.probes[0]?.load?.slots.available).toBe(10);
   });
 
   it("parses the recent exits", () => {
@@ -265,8 +264,8 @@ describe("StatusResponseSchema", () => {
   it("parses a probe session with no results yet", () => {
     const parsed = StatusResponseSchema.safeParse(statusProbeOpening);
     expect(parsed.success).toBe(true);
-    expect(parsed.data?.probe?.state).toBe("opening");
-    expect(parsed.data?.probe?.versions).toBe(null);
+    expect(parsed.data?.probes[0]?.state).toBe("opening");
+    expect(parsed.data?.probes[0]?.versions).toBe(null);
   });
 
   it("parses all RouteHealthState and QuickProbeState variants, with and without a path", () => {
@@ -280,31 +279,41 @@ describe("StatusResponseSchema", () => {
       null,
       null,
       null,
-      null,
+      60,
+      90,
+      80,
       null,
       null,
       40,
       10,
     ]);
+    expect(health.map((h) => h?.state.type ?? null)).toEqual([
+      "ready",
+      "routable",
+      "no_route",
+      "no_route",
+      "not_allowed",
+      "incompatible",
+      "check_failed",
+      "full",
+      "probing",
+      null,
+      null,
+      "routable",
+      "routable",
+    ]);
     expect(health[0]?.walked_at).toBe(0);
     expect(health[3]?.walked_at, "never walked").toBe(null);
     expect(health[0]?.quick_probe?.type).toBe("checked");
-    expect(health[2]?.state.type).toBe("not_routable");
     expect(health[2]?.last_error).toBe("walk timed out");
     expect(health[5]?.quick_probe?.type).toBe("failed");
-    const incompatible = health[5]?.state;
-    expect(incompatible).toEqual({
-      type: "unrecoverable",
-      reason: { type: "incompatible_api_version", offered: ["v2"] },
+    expect(health[5]?.state).toEqual({ type: "incompatible", offered: ["v2"] });
+    expect(health[6]?.state).toEqual({
+      type: "check_failed",
+      error: "opening session failed",
     });
-    const latched = health[6]?.state;
-    const reason = latched?.type === "unrecoverable" ? latched.reason : null;
-    expect(reason).toEqual({
-      type: "cannot_open_session",
-      error: "surb buffer too small",
-    });
-    expect(health[7]).toBe(null);
-    const rechecking = health[9]?.quick_probe;
+    expect(health[9]).toBe(null);
+    const rechecking = health[11]?.quick_probe;
     expect(rechecking?.type).toBe("checking");
     const carried = rechecking?.type === "checking" ? rechecking.last : null;
     expect(carried?.status_rtt).toBe(42);
@@ -399,7 +408,6 @@ describe("ProbeResponseSchema", () => {
     ["Probing", probeProbing],
     ["Replaced", probeReplaced],
     ["AlreadyProbing", probeAlreadyProbing],
-    ["InUse", probeInUse],
     ["UnableToProbe", probeUnable],
     ["NotReady", probeNotReady],
     ["DestinationNotFound", probeNotFound],

@@ -56,6 +56,7 @@ import {
 } from "@src/utils/appLog.ts";
 import {
   destinationLabel,
+  formatRouteHealthPhase,
   getPreferredAvailabilityChangeMessage,
   isVpnActive,
   modeRequestOutcome,
@@ -97,8 +98,8 @@ export interface AppState {
   destinations: Record<string, DestinationState>;
   connection: Connection;
   disconnecting: Disconnecting[];
-  // The daemon's one probe session, which follows the active destination.
-  probe: ProbeView | null;
+  // The connection's probe first, then the user probe, which follows the active destination.
+  probes: ProbeView[];
   isLoading: boolean;
   error?: string;
   runMode: RunMode | null;
@@ -169,7 +170,7 @@ function initialState(): AppState {
     currentScreen: AppScreen.Initialization,
     destinations: {},
     disconnecting: [],
-    probe: null,
+    probes: [],
     error: undefined,
     isLoading: false,
     runMode: null,
@@ -198,6 +199,8 @@ function initialState(): AppState {
       confirming: false,
       preferredLocation: null,
       resumeLastSession: true,
+      search: null,
+      nextSearchAt: null,
     },
   };
 }
@@ -369,6 +372,13 @@ export function createAppStore(): AppStoreTuple {
     setState("error", message);
   };
 
+  // A known state, not an error: a set `error` would flash on the initialization screen during its minimum display time.
+  const showServiceNotRunning = () => {
+    if (state.currentScreen === AppScreen.ServiceNotRunning) return;
+    logInfo("Gnosis VPN service is not running");
+    dropDaemonState(AppScreen.ServiceNotRunning);
+  };
+
   // Somebody else's worker is a known state, not an error; nothing of theirs stays on screen.
   const showInUseByOtherUser = () => {
     if (state.vpnStatus === "InUseByOtherUser") return;
@@ -460,7 +470,7 @@ export function createAppStore(): AppStoreTuple {
     setState("otherVpns", reconcile(response.other_vpns));
     setState("connection", reconcile(response.connection));
     setState("disconnecting", reconcile(response.disconnecting));
-    setState("probe", reconcile(response.probe));
+    setState("probes", reconcile(response.probes));
     setState("vpnStatus", deriveVPNStatus(response));
     setState("availableDestinations", availableDestinations);
 
@@ -468,7 +478,7 @@ export function createAppStore(): AppStoreTuple {
       availableDestinations,
       destinations,
       connection: response.connection,
-      probe: response.probe,
+      probes: response.probes,
       recent: response.recent,
     };
     destinationMode?.applyStatusUpdate(pendingModeAppState);
@@ -476,6 +486,7 @@ export function createAppStore(): AppStoreTuple {
     maybeReconnectAfterModeSwitch(response.mode, pendingModeAppState);
     reconcileProbe(pendingModeAppState);
     runQuickProbes(pendingModeAppState);
+    runAutoSearch();
   };
 
   // Retry cadence when the daemon could not open the probe yet, e.g. its edge client is still starting.
@@ -509,7 +520,8 @@ export function createAppStore(): AppStoreTuple {
   /** A status whose probe is elsewhere means the daemon lost or refused ours: ask again. */
   const reconcileProbe = (status: ModeAppState) => {
     const id = probeTarget();
-    if (id === null || status.probe?.destination === id) return;
+    const probed = status.probes.some((p) => p.destination === id);
+    if (id === null || probed) return;
     ensureProbe(id, Date.now());
   };
 
@@ -534,6 +546,26 @@ export function createAppStore(): AppStoreTuple {
         quickProbes = quickProbeAnswered(quickProbes, id, false);
         logWarn(`Quick probe ${id} failed: ${error}`);
       });
+  };
+
+  let autoSearchIssued: { id: string; startedAt: number } | null = null;
+
+  /** Auto's search asks for one quick probe per round; the model reads the result from status. */
+  const runAutoSearch = () => {
+    const search = destinationMode?.model.search ?? null;
+    if (search === null) return;
+    const alreadyIssued = autoSearchIssued?.id === search.candidateId &&
+      autoSearchIssued.startedAt === search.startedAt;
+    if (alreadyIssued) return;
+    autoSearchIssued = { id: search.candidateId, startedAt: search.startedAt };
+    const id = search.candidateId;
+    VPNService.quickProbe(id)
+      .then((response) =>
+        logInfo(`Auto search quick probe ${id}: ${response.type}`)
+      )
+      .catch((error) =>
+        logWarn(`Auto search quick probe ${id} failed: ${error}`)
+      );
   };
 
   // The mode a switch that ended a session went to; cleared by the reconnect or any connect or disconnect.
@@ -714,10 +746,7 @@ export function createAppStore(): AppStoreTuple {
       const listenCb = (event: unknown) => {
         // Installed but not started: its own screen, not the critical one.
         if (isServiceNotRunning(event as StatusEvent)) {
-          resetToScreen(
-            AppScreen.ServiceNotRunning,
-            "Gnosis VPN service is not running",
-          );
+          showServiceNotRunning();
           return;
         }
         if (isInUseByOtherUser(event as StatusEvent)) {
@@ -849,6 +878,16 @@ export function createAppStore(): AppStoreTuple {
         if (response.type === "other_vpn_active") {
           const interfaces = response.interfaces.join(", ");
           log(`Connect refused, another VPN is active on ${interfaces}`);
+        }
+        if (response.type === "unable_to_connect") {
+          const reason = formatRouteHealthPhase(
+            response.route_health,
+            null,
+            null,
+          );
+          const name = selected ? destinationLabel(selected) : targetId;
+          logWarn(`Connect refused for ${name}: ${reason}`);
+          setState("error", `Cannot connect to ${name}: ${reason}`);
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

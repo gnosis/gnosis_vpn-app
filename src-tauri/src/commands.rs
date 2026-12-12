@@ -160,7 +160,7 @@ pub async fn set_mode(
     Ok(resp)
 }
 
-/// Points the daemon's one probe session at `id`; results arrive through the status poll.
+/// Points the daemon's user probe session at `id`; results arrive through the status poll.
 #[tauri::command]
 pub async fn probe(id: String) -> Result<ipc::ProbeResponse, String> {
     tracing::info!(target: "status", destination = %id, "probe requested");
@@ -1112,7 +1112,7 @@ mod tests {
                 pix: None,
             },
             disconnecting: vec![],
-            probe: None,
+            probes: Vec::new(),
             pix_chunk_bytes: None,
             pix_price_per_byte: ipc::Balance::zero(),
             recent: vec![],

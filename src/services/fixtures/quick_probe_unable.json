@@ -27,9 +27,6 @@
     }
   },
   "route_health": {
-    "type": "unrecoverable",
-    "reason": {
-      "type": "not_allowed"
-    }
+    "type": "not_allowed"
   }
 }

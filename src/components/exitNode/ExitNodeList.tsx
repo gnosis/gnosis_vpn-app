@@ -12,23 +12,28 @@ import {
 import {
   connectionDestination,
   type Destination,
+  type DestinationState,
 } from "@src/services/vpnService.ts";
 import { useAppStore } from "@src/stores/appStore.ts";
 import { autoCandidate } from "@src/stores/destinationMode.ts";
 import { requestConnect } from "@src/stores/exitCost.ts";
 import { useSettingsStore } from "@src/stores/settingsStore.ts";
-import { connectButtonLook } from "@src/utils/status.ts";
+import { connectButtonLook, isBlockedByOtherVpn } from "@src/utils/status.ts";
 import {
   exitDisplayName,
   exitShortId,
   isReady,
   isReadyForDisplay,
   isSelectable,
+  isSortedByGrade,
   isVpnActive,
   pickerRows,
+  type QuickProbeVerdict,
+  quickProbeVerdict,
+  type RankContext,
   rankContext,
   type RouteGrade,
-  routeGrade,
+  routeGrades,
   sortAlphaDestinations,
   sortByGrade,
 } from "@src/utils/destinations.ts";
@@ -46,7 +51,7 @@ import LocationRow, {
 interface ListView {
   // ids, so <For> keeps a row, and a focused button, when only its grade changes
   rows: string[];
-  exits: Record<string, { destination: Destination; grade: RouteGrade }>;
+  exits: Record<string, Destination>;
   autoPick: Destination | null;
   autoOn: boolean;
   connected: boolean;
@@ -54,12 +59,22 @@ interface ListView {
   attempt: string | null;
 }
 
+const OTHER_VPN_REASON = "Other VPN active";
+
 export default function ExitNodeList(props: {
   // the destination chosen, or null when the list was dismissed
   onClose: (picked: string | null) => void;
 }) {
   const [appState, appActions] = useAppStore();
   const [settings, settingsActions] = useSettingsStore();
+
+  const rowVerdict = (
+    state: DestinationState | undefined,
+    context: RankContext,
+  ): QuickProbeVerdict =>
+    isBlockedByOtherVpn(appState)
+      ? { kind: "blocked", reason: OTHER_VPN_REASON }
+      : quickProbeVerdict(state, context, Date.now());
 
   const [query, setQuery] = createSignal("");
   // exit rows that fit below the list's top without scrolling; null until laid out
@@ -105,7 +120,8 @@ export default function ExitNodeList(props: {
 
   const sortedDestinations = createMemo(() => {
     const context = rankContext(appState);
-    const byQuality = () => sortByGrade(appState.destinations, context);
+    const byQuality = () =>
+      sortByGrade(appState.destinations, context, Date.now());
     switch (settings.exitNodeSortOrder) {
       case "alpha":
         return sortAlphaDestinations(
@@ -124,9 +140,11 @@ export default function ExitNodeList(props: {
     }
   });
 
-  // frozenList updates only on membership changes, Recent's reorders or explicit sort-order toggles;
-  // health-only updates are intentionally ignored to avoid reordering nodes while
-  // the user is interacting with the list.
+  const grades = createMemo(() =>
+    routeGrades(appState.destinations, rankContext(appState), Date.now())
+  );
+
+  // Re-sorts only on membership, Recent's reorders, Quality's bars or a tab switch, so rows don't churn.
   const [frozenList, setFrozenList] = createSignal(sortedDestinations());
 
   createEffect(
@@ -146,7 +164,12 @@ export default function ExitNodeList(props: {
     // the history's order is connections, not health, so it moves only when one is made
     const historyReordered = settings.exitNodeSortOrder === "recent" &&
       !query().trim() && next.some((d, i) => d.id !== prev[i]?.id);
-    if (membershipChanged || historyReordered) setFrozenList([...next]);
+    // Quality follows the bars, but percent or latency within one bar count moves nothing
+    const barsOutOfOrder = settings.exitNodeSortOrder === "best" &&
+      !query().trim() && !isSortedByGrade(prev.map((d) => d.id), grades());
+    if (membershipChanged || historyReordered || barsOutOfOrder) {
+      setFrozenList([...next]);
+    }
   });
 
   const isUsable = (id: string) =>
@@ -197,15 +220,9 @@ export default function ExitNodeList(props: {
       isUsable,
       limit: rowLimit(current !== undefined),
     });
-    const context = rankContext(appState);
     const autoPick = liveAutoPick();
     const exits: ListView["exits"] = {};
-    for (const destination of rows) {
-      exits[destination.id] = {
-        destination,
-        grade: routeGrade(appState.destinations[destination.id], context),
-      };
-    }
+    for (const destination of rows) exits[destination.id] = destination;
     return {
       rows: rows.map((destination) => destination.id),
       exits,
@@ -227,21 +244,55 @@ export default function ExitNodeList(props: {
     };
   });
 
-  // Status updates wait while the pointer is over the list, so rows never move under it.
+  // Rows the status moves glide from where they were (FLIP); the user's own changes jump.
+  const rowEls = new Map<string, HTMLElement>();
+  let rowTopsBefore: Map<string, number> | null = null;
+  const recordRowTops = () => {
+    const reducedMotion = globalThis.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    rowTopsBefore = reducedMotion ? null : new Map(
+      [...rowEls].map(([id, el]) => [id, el.getBoundingClientRect().top]),
+    );
+  };
+  const glideRows = () => {
+    const before = rowTopsBefore;
+    rowTopsBefore = null;
+    if (!before) return;
+    for (const [id, el] of rowEls) {
+      const top = before.get(id);
+      if (top === undefined) continue;
+      const delta = top - el.getBoundingClientRect().top;
+      if (Math.abs(delta) < 1) continue;
+      el.animate(
+        [{ transform: `translateY(${delta}px)` }, { transform: "none" }],
+        { duration: 300, easing: "cubic-bezier(0.2,0.8,0.2,1)" },
+      );
+    }
+  };
+
+  // Row changes wait while the pointer is over the list, so rows never move under it.
   const [hovering, setHovering] = createSignal(false);
   const [view, setView] = createSignal(untrack(liveView));
   createEffect(() => {
     const next = liveView();
-    if (!hovering()) setView(next);
+    if (hovering()) return;
+    recordRowTops();
+    setView(next);
   });
   // the user's own changes, and the layout's, show at once, pointer or not
   createEffect(
     on(
       [query, fitRows, () => settings.exitNodeSortOrder],
-      () => setView(liveView()),
+      () => {
+        rowTopsBefore = null;
+        setView(liveView());
+      },
       { defer: true },
     ),
   );
+  // effects run after the DOM update, so the rows already stand in their new place
+  createEffect(on(view, glideRows, { defer: true }));
   // the list's first rows may arrive after the scroll area was measured
   createEffect(on(view, measureFit, { defer: true }));
 
@@ -269,7 +320,10 @@ export default function ExitNodeList(props: {
       return;
     }
     // the view holds still under the pointer, so the exit may have gone or filled since it was drawn
-    if (!isUsable(id)) return;
+    const isClear =
+      rowVerdict(appState.destinations[id], rankContext(appState)).kind ===
+        "clear";
+    if (!isUsable(id) || !isClear) return;
     if (connectedNow()) {
       // the card keeps the tunnel's exit until the switch is confirmed
       props.onClose(null);
@@ -300,7 +354,7 @@ export default function ExitNodeList(props: {
   // connects to the pick on screen; the tunnel is auto's, so it hands back to auto once it ends
   const connectAuto = () => {
     const target = autoTarget();
-    if (target === null) return;
+    if (target === null || isBlockedByOtherVpn(appState)) return;
     // already on auto's pick: the tunnel only becomes auto's
     if (liveOrLeaving(target)) {
       appActions.autoResumed();
@@ -397,17 +451,27 @@ export default function ExitNodeList(props: {
 
 
                       <Show when={!(view().autoOn && view().connected)}>
-                        <button
-                          type="button"
-                          class={ACTION_BUTTON}
-                          aria-label={`${
-                            view().connected ? "Switch" : "Connect"
-                          } to automatic location`}
-                          disabled={appState.isLoading || autoTarget() === null}
-                          onClick={connectAuto}
+                        <Show
+                          when={!isBlockedByOtherVpn(appState)}
+                          fallback={
+                            <span class="shrink-0 text-xs text-text-subtle">
+                              {OTHER_VPN_REASON}
+                            </span>
+                          }
                         >
-                          {view().connected ? "Switch" : "Connect"}
-                        </button>
+                          <button
+                            type="button"
+                            class={ACTION_BUTTON}
+                            aria-label={`${
+                              view().connected ? "Switch" : "Connect"
+                            } to automatic location`}
+                            disabled={appState.isLoading ||
+                              autoTarget() === null}
+                            onClick={connectAuto}
+                          >
+                            {view().connected ? "Switch" : "Connect"}
+                          </button>
+                        </Show>
                       </Show>
 
                   }
@@ -438,25 +502,40 @@ export default function ExitNodeList(props: {
 
               <For each={view().rows}>
                 {(id) => {
+                  onCleanup(() => rowEls.delete(id));
                   const cancels = () => view().attempt === id;
+                  // the rows hold still under the pointer, their bars and button do not
+                  const health = createMemo(() => {
+                    const state = appState.destinations[id];
+                    const grade: RouteGrade = grades()[id] ??
+                      { kind: "blocked" };
+                    return {
+                      grade,
+                      verdict: rowVerdict(state, rankContext(appState)),
+                    };
+                  });
                   return (
-                    <LocationRow
-                      destination={view().exits[id].destination}
-                      grade={view().exits[id].grade}
-                      actionLabel={cancels()
-                        ? "Cancel"
-                        : view().connected
-                        ? "Switch"
-                        : "Connect"}
-                      disabled={appState.isLoading ||
-                        !(cancels() || isUsable(id))}
-                      onAction={() =>
-                        cancels() ? cancelAttempt(id) : connectTo(id)}
-                      onSelect={view().connected ? undefined : () => select(id)}
-                      status={!cancels() && view().current?.id === id
-                        ? view().current?.status
-                        : undefined}
-                    />
+                    <div ref={(el) => rowEls.set(id, el)}>
+                      <LocationRow
+                        destination={view().exits[id]}
+                        grade={health().grade}
+                        actionLabel={cancels()
+                          ? "Cancel"
+                          : view().connected
+                          ? "Switch"
+                          : "Connect"}
+                        disabled={appState.isLoading ||
+                          !(cancels() || isUsable(id))}
+                        verdict={health().verdict}
+                        onAction={() =>
+                          cancels() ? cancelAttempt(id) : connectTo(id)}
+                        onSelect={view().connected ? undefined : () =>
+                          select(id)}
+                        status={!cancels() && view().current?.id === id
+                          ? view().current?.status
+                          : undefined}
+                      />
+                    </div>
                   );
                 }}
               </For>

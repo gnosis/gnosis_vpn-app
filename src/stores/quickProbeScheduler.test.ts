@@ -7,7 +7,7 @@ import type { ModeAppState } from "./destinationMode.ts";
 import {
   IDLE_SCHEDULE,
   nextQuickProbe,
-  QUICK_PROBE_FRESH_MS,
+  QUICK_PROBE_LIST_REPROBE_MS,
   QUICK_PROBE_TIMEOUT_MS,
   quickProbeAnswered,
 } from "./quickProbeScheduler.ts";
@@ -17,6 +17,7 @@ import {
   gradedRouteHealth,
   makeDestination,
   noPathRouteHealth,
+  probeViewFor,
 } from "@src/testing/destinations.ts";
 
 const SLOTS = { total: 8, available: 6, connected: 2 };
@@ -48,7 +49,7 @@ function statusFor(
     ),
     destinations,
     connection: { type: "disconnected" },
-    probe: null,
+    probes: [],
     recent: [],
   };
 }
@@ -72,6 +73,22 @@ describe("nextQuickProbe — which exit to check next", () => {
     expect(schedule.inFlight).toEqual({ id: "good", issuedAt: 0 });
   });
 
+  it("walks by path, so an exit nothing checked comes before re-checking a weaker confirmed one", () => {
+    const status = statusFor({
+      weak: dest("weak", 30, checkedQuickProbe(SLOTS, 50, 0)),
+      strong: dest("strong", 100),
+    });
+
+    const { issue } = nextQuickProbe(
+      IDLE_SCHEDULE,
+      status,
+      null,
+      QUICK_PROBE_LIST_REPROBE_MS,
+    );
+
+    expect(issue).toBe("strong");
+  });
+
   it("skips destinations the daemon would refuse: no route, or a check already running", () => {
     const status = statusFor({
       best: dest("best", 100, checkingQuickProbe(null, 0)),
@@ -85,7 +102,7 @@ describe("nextQuickProbe — which exit to check next", () => {
   it("skips a result younger than the freshness guard and redoes an older one", () => {
     const fresh = dest("fresh", 100, checkedQuickProbe(SLOTS, 100, 1_000));
     const stale = dest("stale", 75, checkedQuickProbe(SLOTS, 100, 0));
-    const now = 1_000 + QUICK_PROBE_FRESH_MS - 1;
+    const now = 1_000 + QUICK_PROBE_LIST_REPROBE_MS - 1;
 
     expect(
       nextQuickProbe(IDLE_SCHEDULE, statusFor({ fresh, stale }), null, now)
@@ -110,6 +127,27 @@ describe("nextQuickProbe — which exit to check next", () => {
 
     expect(next.issue).toBe(null);
     expect(next.schedule).toEqual(inFlight);
+  });
+
+  it("stops waiting once the exit in flight is picked or probed", () => {
+    const inFlight = { inFlight: { id: "a", issuedAt: 100 } };
+    const status = statusFor({
+      a: dest("a", 40, checkingQuickProbe(null, 100)),
+      b: dest("b", 10),
+    });
+    const probed = { ...status, probes: [probeViewFor("a", SLOTS)] };
+
+    expect(nextQuickProbe(inFlight, status, "a", 200).issue).toBe("b");
+    expect(nextQuickProbe(inFlight, probed, null, 200).issue).toBe("b");
+  });
+
+  it("never issues a check on an exit a probe already reports on", () => {
+    const status = {
+      ...statusFor({ a: dest("a", 100), b: dest("b", 40) }),
+      probes: [probeViewFor("a", SLOTS)],
+    };
+
+    expect(nextQuickProbe(IDLE_SCHEDULE, status, null, 0).issue).toBe("b");
   });
 
   it("moves on once the result lands, but not on a result older than the request", () => {

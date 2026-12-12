@@ -9,7 +9,11 @@ import {
   warmupProgress,
 } from "@src/services/vpnService.ts";
 import { logWarn } from "@src/utils/appLog.ts";
-import { isSelectable, rankContext } from "@src/utils/destinations.ts";
+import {
+  isConnectRefused,
+  isSelectable,
+  rankContext,
+} from "@src/utils/destinations.ts";
 
 export enum AppScreen {
   Initialization = "initialization",
@@ -36,11 +40,12 @@ function findDelayReason(status: StatusResponse): string | null {
   }
   const context = rankContext(status);
   if (known.some((ds) => isSelectable(ds, context))) return null;
-  const unrecoverable =
-    known.filter((ds) => ds.route_health?.state.type === "unrecoverable")
-      .length;
-  if (unrecoverable === known.length) return null;
-  const waiting = known.length - unrecoverable;
+  const refused =
+    known.filter((ds) =>
+      ds.route_health !== null && isConnectRefused(ds.route_health.state)
+    ).length;
+  if (refused === known.length) return null;
+  const waiting = known.length - refused;
   return `Looking for a route to ${waiting} destination${
     waiting > 1 ? "s" : ""
   }`;
