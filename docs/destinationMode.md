@@ -57,14 +57,15 @@ cannot cover.
 
 ## Timing
 
-| constant                  | value | owner                                           |
-| ------------------------- | ----- | ----------------------------------------------- |
-| `SWITCH_COUNTDOWN_MS`     | 5000  | model — the card's visible countdown (a ring)   |
-| `AUTO_SEARCH_INTERVAL_MS` | 10000 | model — time on an exit between auto's searches |
-| `STATUS_POLL_MS`          | ~2300 | service (`src-tauri/src/commands.rs`)           |
-| `STATUS_POLL_FAST_MS`     | 500   | service — cap while the list is open            |
-| `QUICK_PROBE_FRESH_MS`    | 30000 | probing — a result younger is not redone        |
-| `QUICK_PROBE_TIMEOUT_MS`  | 35000 | probing — daemon budget is 30 s                 |
+| constant                      | value | owner                                             |
+| ----------------------------- | ----- | ------------------------------------------------- |
+| `SWITCH_COUNTDOWN_MS`         | 5000  | model — the card's visible countdown (a ring)     |
+| `AUTO_SEARCH_INTERVAL_MS`     | 10000 | model — time on an exit between auto's searches   |
+| `STATUS_POLL_MS`              | ~2300 | service (`src-tauri/src/commands.rs`)             |
+| `STATUS_POLL_FAST_MS`         | 500   | service — cap while the list is open              |
+| `QUICK_PROBE_FRESH_MS`        | 30000 | model — a younger result answers auto's search    |
+| `QUICK_PROBE_LIST_REPROBE_MS` | 60000 | probing — the list does not redo a younger result |
+| `QUICK_PROBE_TIMEOUT_MS`      | 35000 | probing — daemon budget is 30 s                   |
 
 **Deadlines are truth; timers are an optimisation.** Every deadline is an
 absolute timestamp re-checked on each `statusUpdate`. A timer that is throttled,
@@ -439,7 +440,7 @@ candidates(now) = sortByGrade(destinations)
                     .filter(id => hasRoute(id) && !refused(id))
                     .filter(id => quick_probe is not Checking)
                     .filter(id => quick_probe is null
-                               || now - quick_probe.checked_at >= QUICK_PROBE_FRESH_MS)
+                               || now - quick_probe.checked_at >= QUICK_PROBE_LIST_REPROBE_MS)
 
 inFlight done   = its quick_probe is Checked or Failed with checked_at >= issuedAt
                   || now - issuedAt >= QUICK_PROBE_TIMEOUT_MS
@@ -451,8 +452,8 @@ on each statusUpdate while listOpen:
 ```
 
 The freshness guard is what makes the loop cycle rather than spin: once every
-candidate has a result younger than `QUICK_PROBE_FRESH_MS`, `candidates` is
-empty until the oldest result ages out, and the next poll picks it up. The
+candidate has a result younger than `QUICK_PROBE_LIST_REPROBE_MS`, `candidates`
+is empty until the oldest result ages out, and the next poll picks it up. The
 active destination is skipped because the probe already reports on it, and the
 daemon would refuse anyway. Deadlines are truth here too: a lost result is
 abandoned by the clock, never by a timer.

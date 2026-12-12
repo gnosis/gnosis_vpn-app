@@ -6,8 +6,10 @@ import {
   sortByGrade,
 } from "@src/utils/destinations.ts";
 
-/** A result younger than this is not redone; what makes the loop cycle instead of spin. */
+/** Auto search takes a candidate's result younger than this as the round's answer. */
 export const QUICK_PROBE_FRESH_MS = 30_000;
+/** While the list is open, a result younger than this is not redone; what makes the loop cycle instead of spin. */
+export const QUICK_PROBE_LIST_REPROBE_MS = 60_000;
 /** Past the daemon's own 30 s budget: a lost result is abandoned by the clock. */
 export const QUICK_PROBE_TIMEOUT_MS = 35_000;
 
@@ -64,5 +66,5 @@ function isCandidate(status: ModeAppState, id: string, now: number): boolean {
   const probe = health.quick_probe;
   if (probe === null) return true;
   if (probe.type === "checking") return false;
-  return now - probe.checked_at >= QUICK_PROBE_FRESH_MS;
+  return now - probe.checked_at >= QUICK_PROBE_LIST_REPROBE_MS;
 }

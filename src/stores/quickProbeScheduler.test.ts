@@ -7,7 +7,7 @@ import type { ModeAppState } from "./destinationMode.ts";
 import {
   IDLE_SCHEDULE,
   nextQuickProbe,
-  QUICK_PROBE_FRESH_MS,
+  QUICK_PROBE_LIST_REPROBE_MS,
   QUICK_PROBE_TIMEOUT_MS,
   quickProbeAnswered,
 } from "./quickProbeScheduler.ts";
@@ -85,7 +85,7 @@ describe("nextQuickProbe — which exit to check next", () => {
   it("skips a result younger than the freshness guard and redoes an older one", () => {
     const fresh = dest("fresh", 100, checkedQuickProbe(SLOTS, 100, 1_000));
     const stale = dest("stale", 75, checkedQuickProbe(SLOTS, 100, 0));
-    const now = 1_000 + QUICK_PROBE_FRESH_MS - 1;
+    const now = 1_000 + QUICK_PROBE_LIST_REPROBE_MS - 1;
 
     expect(
       nextQuickProbe(IDLE_SCHEDULE, statusFor({ fresh, stale }), null, now)
