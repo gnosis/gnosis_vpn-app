@@ -14,24 +14,27 @@ import {
   forgetStaleQuickProbe,
   freeSlots,
   getExitData,
-  gradeRank,
   isConfigOnly,
   isReady,
   isReadyForDisplay,
   isSelectable,
+  isSortedByGrade,
   isVpnActive,
   modeRequestOutcome,
   modeSwitchReconnectTarget,
   NO_CONTEXT,
+  pathRank,
   pickerRows,
   pickStartupTarget,
   QUICK_PROBE_MAX_AGE_MS,
   quickProbeVerdict,
   type RankContext,
-  routeGrade,
+  type RouteGrade,
   routeGradeLabel,
+  routeGrades,
   sortAlphaDestinations,
   sortByGrade,
+  sortByPath,
 } from "./destinations.ts";
 import {
   checkedQuickProbe,
@@ -194,26 +197,93 @@ describe("isSelectable — what the user may pick", () => {
   });
 });
 
-describe("routeGrade — the daemon's percent of best as bars", () => {
-  it("grades nothing that is not selectable", () => {
-    expect(routeGrade(undefined, NO_CONTEXT)).toEqual({ kind: "none" });
-    expect(routeGrade(makeUnavailable("a"), NO_CONTEXT)).toEqual({
-      kind: "none",
-    });
-    expect(routeGrade(withRouteHealth("a", noPathRouteHealth()), NO_CONTEXT))
-      .toEqual({ kind: "none" });
+/** Measured, then failed by a quick probe that came after. */
+function makeNotResponding(id: string, percentOfBest = 100): DestinationState {
+  return withRouteHealth(id, {
+    ...gradedRouteHealth(percentOfBest),
+    quick_probe: { type: "failed", checked_at: 0, error: "timeout" },
+  });
+}
+
+function gradeOf(
+  state: DestinationState,
+  context: RankContext = NO_CONTEXT,
+  now = 0,
+): RouteGrade {
+  return routeGrades({ [state.destination.id]: state }, context, now)[
+    state.destination.id
+  ];
+}
+
+describe("routeGrades — verdict, path and latency as one grade", () => {
+  it("blocks what the verdict blocks or nothing can select", () => {
+    expect(gradeOf(makeUnavailable("a"))).toEqual({ kind: "blocked" });
+    expect(gradeOf(withRouteHealth("a", noPathRouteHealth())))
+      .toEqual({ kind: "blocked" });
+    expect(gradeOf(makeMeasured("a", FULL_SLOTS))).toEqual({ kind: "blocked" });
+    expect(gradeOf(makeNotResponding("a"))).toEqual({ kind: "blocked" });
   });
 
-  it("grades a full exit none, whatever its percent of best", () => {
-    expect(routeGrade(makeMeasured("a", FULL_SLOTS), NO_CONTEXT)).toEqual({
-      kind: "none",
+  it("blocks a failing probe and a missing API version, whatever the path", () => {
+    const failing = withRouteHealth("a", {
+      ...gradedRouteHealth(100),
+      state: { type: "check_failed", error: "timeout" },
+      quick_probe: checkedQuickProbe(OPEN_SLOTS, 100),
+    });
+    expect(gradeOf(failing)).toEqual({ kind: "blocked" });
+    const measured = makeMeasured("a");
+    const quick = measured.route_health!.quick_probe!;
+    const incompatible = withRouteHealth("a", {
+      ...measured.route_health!,
+      quick_probe: quick.type === "checked"
+        ? { ...quick, api_version: null }
+        : quick,
+    });
+    expect(gradeOf(incompatible)).toEqual({ kind: "blocked" });
+  });
+
+  it("holds an exit nothing has checked at unconfirmed, with its path bars", () => {
+    expect(gradeOf(makeEligible("a", 75))).toEqual({
+      kind: "unconfirmed",
+      bars: 3,
+      percentOfBest: 75,
+    });
+    expect(gradeOf(makeUngraded("a"))).toEqual({
+      kind: "unconfirmed",
+      bars: null,
+      percentOfBest: null,
     });
   });
 
-  it("cuts bars at 90, 60 and 25 percent of the best exit", () => {
+  it("holds a checked exit the daemon has not graded at unconfirmed", () => {
+    const checkedUngraded = withRouteHealth("a", {
+      ...eligibleRouteHealth(),
+      percent_of_best: null,
+      quick_probe: checkedQuickProbe(OPEN_SLOTS, 100),
+    });
+    expect(gradeOf(checkedUngraded)).toEqual({
+      kind: "unconfirmed",
+      bars: null,
+      percentOfBest: null,
+    });
+  });
+
+  it("forgets a check older than five minutes", () => {
+    expect(gradeOf(makeMeasured("a", OPEN_SLOTS, 100, 75), NO_CONTEXT, 0).kind)
+      .toBe("confirmed");
+    expect(
+      gradeOf(
+        makeMeasured("a", OPEN_SLOTS, 100, 75),
+        NO_CONTEXT,
+        QUICK_PROBE_MAX_AGE_MS,
+      ),
+    ).toEqual({ kind: "unconfirmed", bars: 3, percentOfBest: 75 });
+  });
+
+  it("cuts path bars at 90, 60 and 25 percent of the best exit", () => {
     const bars = (percentOfBest: number) => {
-      const grade = routeGrade(makeEligible("a", percentOfBest), NO_CONTEXT);
-      return grade.kind === "graded" ? grade.bars : null;
+      const grade = gradeOf(makeMeasured("a", OPEN_SLOTS, 100, percentOfBest));
+      return grade.kind === "confirmed" ? grade.bars : null;
     };
     expect([100, 90, 89, 60, 59, 25, 24, 0].map(bars)).toEqual([
       4,
@@ -227,34 +297,99 @@ describe("routeGrade — the daemon's percent of best as bars", () => {
     ]);
   });
 
-  it("grades by percent of best alone, whatever the exit measured", () => {
-    expect(routeGrade(makeMeasured("a", OPEN_SLOTS, 6_000), NO_CONTEXT))
-      .toEqual({ kind: "graded", bars: 4, percentOfBest: 100 });
+  it("cuts latency the same way, against the fastest confirmed exit", () => {
+    const grades = routeGrades(
+      {
+        fast: makeMeasured("fast", OPEN_SLOTS, 100),
+        a: makeMeasured("a", OPEN_SLOTS, 111),
+        b: makeMeasured("b", OPEN_SLOTS, 112),
+        c: makeMeasured("c", OPEN_SLOTS, 400),
+        d: makeMeasured("d", OPEN_SLOTS, 401),
+      },
+      NO_CONTEXT,
+      0,
+    );
+    const bars = ["fast", "a", "b", "c", "d"].map((id) => {
+      const grade = grades[id];
+      return grade.kind === "confirmed" ? grade.bars : null;
+    });
+    expect(bars).toEqual([4, 4, 3, 2, 1]);
   });
 
-  it("holds a selectable exit without a percent of best at unmeasured", () => {
-    expect(routeGrade(makeUngraded("a"), NO_CONTEXT)).toEqual({
-      kind: "unmeasured",
+  it("draws the weaker of path and latency", () => {
+    const grades = routeGrades(
+      {
+        fast: makeMeasured("fast", OPEN_SLOTS, 100, 30),
+        slow: makeMeasured("slow", OPEN_SLOTS, 250, 100),
+      },
+      NO_CONTEXT,
+      0,
+    );
+    expect(grades.fast).toEqual({
+      kind: "confirmed",
+      bars: 2,
+      percentOfBest: 30,
+      rttFactor: 1,
+    });
+    expect(grades.slow).toEqual({
+      kind: "confirmed",
+      bars: 2,
+      percentOfBest: 100,
+      rttFactor: 2.5,
     });
   });
 
-  it("keeps its bars through a re-check", () => {
-    expect(routeGrade(makeRechecking("a"), NO_CONTEXT))
-      .toEqual(routeGrade(makeMeasured("a"), NO_CONTEXT));
-  });
-
-  it("still grades the exit we are on when we hold its last slot", () => {
-    const lastSlot: Slots = { total: 8, available: 0, connected: 8 };
-    expect(routeGrade(makeMeasured("a", lastSlot), liveOn("a"))).toEqual({
-      kind: "graded",
+  it("times latency only against confirmed exits", () => {
+    const grades = routeGrades(
+      {
+        full: makeMeasured("full", FULL_SLOTS, 10),
+        unconfirmed: makeRechecking("unconfirmed", OPEN_SLOTS, 10, false),
+        a: makeMeasured("a", OPEN_SLOTS, 100),
+      },
+      NO_CONTEXT,
+      0,
+    );
+    expect(grades.a).toEqual({
+      kind: "confirmed",
       bars: 4,
       percentOfBest: 100,
+      rttFactor: 1,
+    });
+  });
+
+  it("times the probe's latency where it measured last", () => {
+    const context = {
+      probes: [probeViewFor("a", OPEN_SLOTS, 300, 10)],
+      liveId: null,
+    };
+    const grades = routeGrades(
+      {
+        a: makeMeasured("a", OPEN_SLOTS, 100),
+        b: makeMeasured("b", OPEN_SLOTS, 100),
+      },
+      context,
+      10,
+    );
+    expect(grades.a).toMatchObject({ kind: "confirmed", rttFactor: 3 });
+  });
+
+  it("keeps its grade through a re-check", () => {
+    expect(gradeOf(makeRechecking("a"))).toEqual(gradeOf(makeMeasured("a")));
+  });
+
+  it("still confirms the exit we are on when we hold its last slot", () => {
+    const lastSlot: Slots = { total: 8, available: 0, connected: 8 };
+    expect(gradeOf(makeMeasured("a", lastSlot), liveOn("a"))).toEqual({
+      kind: "confirmed",
+      bars: 4,
+      percentOfBest: 100,
+      rttFactor: 1,
     });
   });
 });
 
-describe("gradeRank — lower is better", () => {
-  it("ranks graded by bars, then unmeasured, then none", () => {
+describe("pathRank — lower is better", () => {
+  it("ranks graded by path bars, then ungraded, then unselectable", () => {
     const ranks = [
       makeEligible("a", 100),
       makeEligible("a", 75),
@@ -262,8 +397,13 @@ describe("gradeRank — lower is better", () => {
       makeEligible("a", 10),
       makeUngraded("a"),
       makeUnavailable("a"),
-    ].map((state) => gradeRank(state, NO_CONTEXT));
+    ].map((state) => pathRank(state, NO_CONTEXT));
     expect(ranks).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it("ignores checks and latency", () => {
+    expect(pathRank(makeNotResponding("a", 100), NO_CONTEXT)).toBe(0);
+    expect(pathRank(makeMeasured("a", OPEN_SLOTS, 6_000), NO_CONTEXT)).toBe(0);
   });
 });
 
@@ -465,20 +605,21 @@ describe("sortAlphaDestinations", () => {
   });
 });
 
-describe("sortByGrade — the one order", () => {
-  const named = (state: DestinationState, country: string) => ({
-    ...state,
-    destination: makeDestination({
-      id: state.destination.id,
-      names: { display_name: country, country },
-    }),
-  });
+const named = (state: DestinationState, country: string) => ({
+  ...state,
+  destination: makeDestination({
+    id: state.destination.id,
+    names: { display_name: country, country },
+  }),
+});
+
+describe("sortByPath — the order of everything that picks", () => {
   const ids = (
     destinations: Record<string, DestinationState>,
     context: RankContext = NO_CONTEXT,
-  ) => sortByGrade(destinations, context).map((d) => d.id);
+  ) => sortByPath(destinations, context).map((d) => d.id);
 
-  it("orders most bars first, then unmeasured, then the rest", () => {
+  it("orders most path bars first, then ungraded, then the rest", () => {
     expect(ids({
       "a-none": makeUnavailable("a-none"),
       "b-unmeasured": makeUngraded("b-unmeasured"),
@@ -496,15 +637,16 @@ describe("sortByGrade — the one order", () => {
     ]);
   });
 
-  it("orders exits of one grade by name, not by what the exit measured", () => {
+  it("orders exits of one path grade by name, not by checks or latency", () => {
     expect(ids({
       "a-ch": named(makeMeasured("a-ch", OPEN_SLOTS, 0), "Switzerland"),
       "b-fr": named(makeMeasured("b-fr", OPEN_SLOTS, 2_000), "France"),
       "c-at": named(makeEligible("c-at"), "Austria"),
-    })).toEqual(["c-at", "b-fr", "a-ch"]);
+      "d-be": named(makeNotResponding("d-be"), "Belgium"),
+    })).toEqual(["c-at", "d-be", "b-fr", "a-ch"]);
   });
 
-  it("sinks a full exit with the ungradeable ones, unless we hold its last slot", () => {
+  it("sinks a full exit with the unselectable ones, unless we hold its last slot", () => {
     const destinations = {
       "a-full": makeMeasured("a-full", FULL_SLOTS, 10),
       "b-far": makeEligible("b-far", 10),
@@ -513,6 +655,109 @@ describe("sortByGrade — the one order", () => {
     expect(ids(destinations)).toEqual(["b-far", "a-full", "c-none"]);
     expect(ids(destinations, liveOn("a-full")))
       .toEqual(["a-full", "b-far", "c-none"]);
+  });
+});
+
+describe("sortByGrade — the Quality tab, as the bars show it", () => {
+  const ids = (
+    destinations: Record<string, DestinationState>,
+    context: RankContext = NO_CONTEXT,
+    now = 0,
+  ) => sortByGrade(destinations, context, now).map((d) => d.id);
+
+  it("orders confirmed, then unconfirmed, then blocked, whatever the path", () => {
+    expect(ids({
+      "a-blocked": makeNotResponding("a-blocked", 100),
+      "b-unchecked": makeEligible("b-unchecked", 100),
+      "c-checked": makeMeasured("c-checked", OPEN_SLOTS, 100, 10),
+    })).toEqual(["c-checked", "b-unchecked", "a-blocked"]);
+  });
+
+  it("orders confirmed exits by bars, then path, then latency, then name", () => {
+    expect(ids({
+      "a-slow": named(makeMeasured("a-slow", OPEN_SLOTS, 250, 100), "Austria"),
+      "b-weak": named(makeMeasured("b-weak", OPEN_SLOTS, 100, 70), "Belgium"),
+      "c-best": named(makeMeasured("c-best", OPEN_SLOTS, 105, 95), "Chile"),
+      "d-fast": named(makeMeasured("d-fast", OPEN_SLOTS, 100, 95), "Denmark"),
+      "e-twin": named(makeMeasured("e-twin", OPEN_SLOTS, 100, 95), "Estonia"),
+    })).toEqual(["d-fast", "e-twin", "c-best", "b-weak", "a-slow"]);
+  });
+
+  it("orders unconfirmed and blocked exits by path, ungraded last", () => {
+    expect(ids({
+      "a-ungraded": makeUngraded("a-ungraded"),
+      "b-weak": makeEligible("b-weak", 40),
+      "c-strong": makeEligible("c-strong", 95),
+      "d-none": makeUnavailable("d-none"),
+      "e-failed-weak": makeNotResponding("e-failed-weak", 40),
+      "f-failed-strong": makeNotResponding("f-failed-strong", 95),
+    })).toEqual([
+      "c-strong",
+      "b-weak",
+      "a-ungraded",
+      "f-failed-strong",
+      "e-failed-weak",
+      "d-none",
+    ]);
+  });
+
+  it("drops an exit whose check aged out to unconfirmed", () => {
+    const destinations = {
+      "a-aged": makeMeasured("a-aged", OPEN_SLOTS, 100, 100),
+      "b-fresh": withRouteHealth("b-fresh", {
+        ...gradedRouteHealth(10),
+        quick_probe: checkedQuickProbe(
+          OPEN_SLOTS,
+          100,
+          QUICK_PROBE_MAX_AGE_MS,
+        ),
+      }),
+    };
+    expect(ids(destinations, NO_CONTEXT, QUICK_PROBE_MAX_AGE_MS))
+      .toEqual(["b-fresh", "a-aged"]);
+  });
+});
+
+describe("isSortedByGrade — whether the open list must re-sort", () => {
+  const confirmed = (
+    bars: 1 | 2 | 3 | 4,
+    percentOfBest: number,
+  ): RouteGrade => ({
+    kind: "confirmed",
+    bars,
+    percentOfBest,
+    rttFactor: 1,
+  });
+
+  it("holds an order that still follows tier and bars", () => {
+    const grades: Record<string, RouteGrade> = {
+      a: confirmed(4, 91),
+      b: confirmed(4, 99),
+      c: { kind: "unconfirmed", bars: 4, percentOfBest: 100 },
+      d: { kind: "blocked" },
+    };
+    expect(isSortedByGrade(["a", "b", "c", "d"], grades)).toBe(true);
+  });
+
+  it("asks for a re-sort once a row outranks the one above it", () => {
+    const grades: Record<string, RouteGrade> = {
+      a: { kind: "unconfirmed", bars: 4, percentOfBest: 100 },
+      b: confirmed(1, 10),
+    };
+    expect(isSortedByGrade(["a", "b"], grades)).toBe(false);
+    expect(
+      isSortedByGrade(["b", "a"], { a: confirmed(3, 70), b: confirmed(2, 40) }),
+    )
+      .toBe(false);
+  });
+
+  it("keeps rows of one tier and bar count in place, ungraded last", () => {
+    const grades: Record<string, RouteGrade> = {
+      a: { kind: "unconfirmed", bars: null, percentOfBest: null },
+      b: { kind: "unconfirmed", bars: 1, percentOfBest: 10 },
+    };
+    expect(isSortedByGrade(["a", "b"], grades)).toBe(false);
+    expect(isSortedByGrade(["b", "a"], grades)).toBe(true);
   });
 });
 
@@ -720,13 +965,22 @@ describe("isConfigOnly", () => {
 });
 
 describe("routeGradeLabel", () => {
-  it("names only the unmeasured state; bars speak for a graded one", () => {
-    expect(routeGradeLabel({ kind: "unmeasured" })).toBe("Not measured yet");
-    expect(routeGradeLabel({ kind: "graded", bars: 4, percentOfBest: 100 }))
-      .toBe("");
-    expect(routeGradeLabel({ kind: "graded", bars: 1, percentOfBest: 10 }))
-      .toBe("");
-    expect(routeGradeLabel({ kind: "none" })).toBe("");
+  it("names only an ungraded exit; bars speak for the rest", () => {
+    expect(
+      routeGradeLabel({ kind: "unconfirmed", bars: null, percentOfBest: null }),
+    ).toBe("Not measured yet");
+    expect(
+      routeGradeLabel({ kind: "unconfirmed", bars: 3, percentOfBest: 70 }),
+    ).toBe("");
+    expect(
+      routeGradeLabel({
+        kind: "confirmed",
+        bars: 1,
+        percentOfBest: 10,
+        rttFactor: 1,
+      }),
+    ).toBe("");
+    expect(routeGradeLabel({ kind: "blocked" })).toBe("");
   });
 });
 

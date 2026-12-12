@@ -102,7 +102,7 @@ pathRank(d)          = !isSelectable(d)          ? 5
                        : percentOfBest(d) === null ? 4
                        : 4 - bars(percentOfBest(d))   // >= 90: 4, >= 60: 3, >= 25: 2, else 1
 
-grade(d)             = verdict(d) is blocked                         ? blocked
+grade(d)             = !isSelectable(d) || verdict(d) is blocked     ? blocked
                        : verdict(d) is clear && percentOfBest(d) !== null
                          ? confirmed(bars = min(bars(percentOfBest(d)),
                                                 bars(100 * fastestRtt / exitData(d).rtt)))
@@ -168,7 +168,7 @@ exit down.
 | ---- | ------------- | -------------------------------------- | -------------------------------------------- |
 | 1    | `confirmed`   | `clear`, path graded                   | filled, the weaker of path and latency       |
 | 2    | `unconfirmed` | `probing`, `unmeasured`, or not graded | outlined at the path count, four if ungraded |
-| 3    | `blocked`     | `blocked`                              | none; the row or card says why               |
+| 3    | `blocked`     | `blocked`, or not selectable           | none; the row or card says why               |
 
 A `clear` exit the daemon has not graded yet stays unconfirmed: its path is
 unknown, so it cannot rank against confirmed ones.

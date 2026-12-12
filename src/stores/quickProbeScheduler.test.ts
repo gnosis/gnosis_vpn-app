@@ -73,6 +73,22 @@ describe("nextQuickProbe — which exit to check next", () => {
     expect(schedule.inFlight).toEqual({ id: "good", issuedAt: 0 });
   });
 
+  it("walks by path, so an exit nothing checked comes before re-checking a weaker confirmed one", () => {
+    const status = statusFor({
+      weak: dest("weak", 30, checkedQuickProbe(SLOTS, 50, 0)),
+      strong: dest("strong", 100),
+    });
+
+    const { issue } = nextQuickProbe(
+      IDLE_SCHEDULE,
+      status,
+      null,
+      QUICK_PROBE_LIST_REPROBE_MS,
+    );
+
+    expect(issue).toBe("strong");
+  });
+
   it("skips destinations the daemon would refuse: no route, or a check already running", () => {
     const status = statusFor({
       best: dest("best", 100, checkingQuickProbe(null, 0)),
