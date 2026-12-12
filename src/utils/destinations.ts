@@ -10,6 +10,7 @@ import {
   type QuickProbeCheck,
   type QuickProbeState,
   type RouteHealthState,
+  type RouteHealthView,
   type SetModeResponse,
   type Slots,
 } from "@src/services/vpnService.ts";
@@ -179,14 +180,43 @@ export type QuickProbeVerdict =
   | { kind: "clear" };
 
 /** Why `isSelectable` refuses this exit, or null when it may be picked. */
-export function connectBlocker(
-  state: DestinationState | undefined,
+function connectBlocker(
+  state: DestinationState,
+  health: RouteHealthView,
   context: RankContext,
 ): string | null {
   if (isSelectable(state, context)) return null;
-  const health = state?.route_health;
-  if (!health) return "Checking…";
-  return phaseBlocker(health.state, health.walked_at);
+  const phase = health.state;
+  // past the service's own gates, isSelectable refuses only a missing slot
+  const isAccepted = hasRoute(phase) && !isConnectRefused(phase);
+  if (isAccepted) return "Full";
+  return formatRouteHealthPhase(phase, health.walked_at, null);
+}
+
+/** `walked_at` null means no graph walk yet, which tells "Checking…" apart from "No route". */
+export function formatRouteHealthPhase(
+  state: RouteHealthState,
+  walked_at: number | null,
+  exit: ExitData | null,
+): string {
+  switch (state.type) {
+    case "not_allowed":
+      return "Connection not allowed";
+    case "incompatible":
+      return "Incompatible server version";
+    case "no_route":
+      return walked_at === null ? "Checking…" : "No route";
+    case "full":
+      return "Full";
+    case "probing":
+      return "Checking…";
+    case "check_failed":
+      return NOT_RESPONDING;
+    case "routable":
+    case "ready":
+      if (exit !== null && exit.slots.available <= 0) return "Full";
+      return "Ready to connect";
+  }
 }
 
 /** The list treats an older quick-probe result as never taken. */
@@ -220,7 +250,7 @@ export function quickProbeVerdict(
 ): QuickProbeVerdict {
   const health = state?.route_health;
   if (!state || !health) return { kind: "unmeasured" };
-  const blocker = connectBlocker(state, context);
+  const blocker = connectBlocker(state, health, context);
   if (blocker !== null) return { kind: "blocked", reason: blocker };
   // the probe's own failure is current, so it outranks any earlier success
   if (health.state.type === "check_failed") {
@@ -271,22 +301,6 @@ function pendingProbeStep(probe: ProbeView | null): string {
   if (probe.ping_rtt === null) return "Measuring latency";
   if (probe.load === null) return "Waiting for the exit's free slots";
   return "Not checked yet";
-}
-
-function phaseBlocker(
-  state: RouteHealthState,
-  walkedAt: number | null,
-): string {
-  switch (state.type) {
-    case "not_allowed":
-      return "Connection not allowed";
-    case "no_route":
-      return walkedAt === null ? "Checking…" : "No route";
-    case "incompatible":
-      return "Incompatible server version";
-    default:
-      return "Full";
-  }
 }
 
 /** Connectable right now: selectable, and the daemon has graded its path. */

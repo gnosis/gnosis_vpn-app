@@ -56,6 +56,7 @@ import {
 } from "@src/utils/appLog.ts";
 import {
   destinationLabel,
+  formatRouteHealthPhase,
   getPreferredAvailabilityChangeMessage,
   isVpnActive,
   modeRequestOutcome,
@@ -66,7 +67,6 @@ import {
 
 import { type EndOfLife, useSettingsStore } from "@src/stores/settingsStore.ts";
 import { deriveVPNStatus } from "@src/utils/status.ts";
-import { formatRouteHealthPhase } from "@src/utils/exitHealth.ts";
 import { shortAddress } from "../utils/shortAddress.ts";
 import { stepTowardsFloor } from "@src/utils/syncProgress.ts";
 import {

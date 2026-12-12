@@ -1,9 +1,8 @@
-import type {
-  Destination,
-  RouteHealthState,
-  RouteHealthView,
-} from "@src/services/vpnService.ts";
-import { type ExitData, NOT_RESPONDING } from "@src/utils/destinations.ts";
+import type { Destination, RouteHealthView } from "@src/services/vpnService.ts";
+import {
+  type ExitData,
+  formatRouteHealthPhase,
+} from "@src/utils/destinations.ts";
 
 /** Single status label for the exit's route health, with exit data tightening a connectable one. */
 export function formatExitHealthStatus(
@@ -11,32 +10,6 @@ export function formatExitHealthStatus(
   exit: ExitData | null,
 ): string {
   return formatRouteHealthPhase(rhv.state, rhv.walked_at, exit);
-}
-
-/** `walkedAt` null means no graph walk yet, which tells "Checking…" apart from "No route". */
-export function formatRouteHealthPhase(
-  state: RouteHealthState,
-  walked_at: number | null,
-  exit: ExitData | null,
-): string {
-  switch (state.type) {
-    case "not_allowed":
-      return "Connection not allowed";
-    case "incompatible":
-      return "Incompatible server version";
-    case "no_route":
-      return walked_at === null ? "Checking…" : "No route";
-    case "full":
-      return "Full";
-    case "probing":
-      return "Checking…";
-    case "check_failed":
-      return NOT_RESPONDING;
-    case "routable":
-    case "ready":
-      if (exit !== null && exit.slots.available <= 0) return "Full";
-      return "Ready to connect";
-  }
 }
 
 /** One-way latency in whole ms, as displayed; the tunnel's own sample wins once it exists. */
