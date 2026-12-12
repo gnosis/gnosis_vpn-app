@@ -18,15 +18,14 @@ import {
   rankContext,
   sortByGrade,
 } from "@src/utils/destinations.ts";
-import {
-  QUICK_PROBE_FRESH_MS,
-  QUICK_PROBE_TIMEOUT_MS,
-} from "./quickProbeScheduler.ts";
+import { QUICK_PROBE_TIMEOUT_MS } from "./quickProbeScheduler.ts";
 
 // Countdown before auto switches the card to a better destination
 export const SWITCH_COUNTDOWN_MS = 5_000;
 // How long the card's exit stays before auto looks for a faster one
 export const AUTO_SEARCH_INTERVAL_MS = 10_000;
+// Auto search takes a candidate's result younger than this as the round's answer
+export const QUICK_PROBE_FRESH_MS = 30_000;
 // Service poll cadence (src-tauri/src/commands.rs); bounds how late a deadline may be honoured.
 export const STATUS_POLL_MS = 2_300;
 
