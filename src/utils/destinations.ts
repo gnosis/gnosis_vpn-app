@@ -211,16 +211,15 @@ export function quickProbeVerdict(
   return { kind: "clear" };
 }
 
-/** Why the card's Connect waits; the daemon connects only over a ready probe, so the button does too. */
+/** Why the card's Connect waits; the row's rule, so an earlier result keeps it through a re-check. */
 export function cardConnectBlocker(
   state: DestinationState | undefined,
   context: RankContext,
 ): string | null {
   const verdict = quickProbeVerdict(state, context);
   if (verdict.kind === "blocked") return verdict.reason;
-  const probe = state ? probeFor(context.probes, state.destination.id) : null;
-  if (probe?.state !== "ready") return "Checking…";
-  return null;
+  if (verdict.kind === "clear") return null;
+  return "Checking…";
 }
 
 function phaseBlocker(

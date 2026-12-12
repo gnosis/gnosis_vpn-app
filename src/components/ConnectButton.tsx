@@ -35,7 +35,7 @@ export default function ConnectButton() {
     return id ? appState.destinations[id] : undefined;
   });
 
-  // An ungraded route the user picked deliberately still connects once its probe is ready.
+  // An ungraded route the user picked deliberately still connects once a check measured it.
   const targetBlocker = createMemo(() =>
     cardConnectBlocker(targetDestinationState(), rankContext(appState))
   );

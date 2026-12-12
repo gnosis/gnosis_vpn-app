@@ -1000,10 +1000,19 @@ describe("cardConnectBlocker — the card's Connect", () => {
     liveId: null,
   };
 
-  it("waits for the exit's probe to be ready, even with a quick probe result", () => {
-    expect(cardConnectBlocker(makeMeasured("a"), NO_CONTEXT)).toBe("Checking…");
-    expect(cardConnectBlocker(makeMeasured("a"), opening)).toBe("Checking…");
+  it("waits until a probe or a quick probe has measured the exit", () => {
+    expect(cardConnectBlocker(makeEligible("a"), NO_CONTEXT)).toBe("Checking…");
+    expect(cardConnectBlocker(makeEligible("a"), opening)).toBe("Checking…");
     expect(cardConnectBlocker(makeEligible("a"), ready)).toBe(null);
+    expect(cardConnectBlocker(makeMeasured("a"), opening)).toBe(null);
+  });
+
+  it("keeps Connect while a re-check runs over an earlier result", () => {
+    expect(cardConnectBlocker(makeRechecking("a"), opening)).toBe(null);
+    expect(
+      cardConnectBlocker(makeRechecking("a", OPEN_SLOTS, 100, false), opening),
+    )
+      .toBe("Checking…");
   });
 
   it("names what blocks the exit before the probe matters", () => {
