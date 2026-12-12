@@ -15,6 +15,7 @@ import {
   connectButtonLook,
   deriveVPNStatus,
   formatStall,
+  isBlockedByOtherVpn,
   isConnected,
   isConnecting,
   isDisconnected,
@@ -467,5 +468,32 @@ describe("startupIssueHint", () => {
     const hint = startupIssueHint(issue("other"), shown);
     expect(hint?.text).toContain("server not healthy");
     expect(hint?.action).toBe("send-logs");
+  });
+});
+
+describe("isBlockedByOtherVpn", () => {
+  const otherVpns = ["wg0"];
+
+  it("blocks a first connect while another VPN is up", () => {
+    const state = {
+      otherVpns,
+      vpnStatus: "Disconnected",
+      targetDestination: null,
+    };
+    expect(isBlockedByOtherVpn(state)).toBe(true);
+  });
+
+  it("never blocks a live tunnel", () => {
+    const state = { otherVpns, vpnStatus: "Connected", targetDestination: "a" };
+    expect(isBlockedByOtherVpn(state)).toBe(false);
+  });
+
+  it("does not block without another VPN", () => {
+    const state = {
+      otherVpns: [],
+      vpnStatus: "Disconnected",
+      targetDestination: null,
+    };
+    expect(isBlockedByOtherVpn(state)).toBe(false);
   });
 });

@@ -18,7 +18,7 @@ import { useAppStore } from "@src/stores/appStore.ts";
 import { autoCandidate } from "@src/stores/destinationMode.ts";
 import { requestConnect } from "@src/stores/exitCost.ts";
 import { useSettingsStore } from "@src/stores/settingsStore.ts";
-import { connectButtonLook } from "@src/utils/status.ts";
+import { connectButtonLook, isBlockedByOtherVpn } from "@src/utils/status.ts";
 import {
   exitDisplayName,
   exitShortId,
@@ -70,13 +70,11 @@ export default function ExitNodeList(props: {
   const [appState, appActions] = useAppStore();
   const [settings, settingsActions] = useSettingsStore();
 
-  // The service refuses a first connect while another VPN is up; it lists none once connected.
-  const isBlockedByOtherVpn = () => appState.otherVpns.length > 0;
   const rowVerdict = (
     state: DestinationState | undefined,
     context: RankContext,
   ): QuickProbeVerdict =>
-    isBlockedByOtherVpn()
+    isBlockedByOtherVpn(appState)
       ? { kind: "blocked", reason: OTHER_VPN_REASON }
       : quickProbeVerdict(state, context, Date.now());
 
@@ -324,7 +322,7 @@ export default function ExitNodeList(props: {
   // connects to the pick on screen; the tunnel is auto's, so it hands back to auto once it ends
   const connectAuto = () => {
     const target = autoTarget();
-    if (target === null || isBlockedByOtherVpn()) return;
+    if (target === null || isBlockedByOtherVpn(appState)) return;
     // already on auto's pick: the tunnel only becomes auto's
     if (liveOrLeaving(target)) {
       appActions.autoResumed();
@@ -422,7 +420,7 @@ export default function ExitNodeList(props: {
 
                       <Show when={!(view().autoOn && view().connected)}>
                         <Show
-                          when={!isBlockedByOtherVpn()}
+                          when={!isBlockedByOtherVpn(appState)}
                           fallback={
                             <span class="shrink-0 text-xs text-text-subtle">
                               {OTHER_VPN_REASON}

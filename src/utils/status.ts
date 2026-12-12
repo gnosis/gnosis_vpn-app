@@ -14,8 +14,17 @@ import {
   exitDisplayName,
   getExitData,
   isConnectRefused,
+  isVpnActive,
 } from "@src/utils/destinations.ts";
 import { formatExitHealthStatus } from "@src/utils/exitHealth.ts";
+
+/** The service refuses a first connect while another VPN is up; a live tunnel still switches. */
+export function isBlockedByOtherVpn(
+  state: Pick<AppState, "otherVpns" | "vpnStatus" | "targetDestination">,
+): boolean {
+  const isLive = isVpnActive(state.vpnStatus, state.targetDestination);
+  return !isLive && state.otherVpns.length > 0;
+}
 
 export function isConnected(response: StatusResponse): boolean {
   return response.connection.type === "connected";

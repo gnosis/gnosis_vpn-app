@@ -10,7 +10,7 @@ import {
   rankContext,
 } from "../utils/destinations.ts";
 import { logError } from "../utils/appLog.ts";
-import { connectButtonLook } from "../utils/status.ts";
+import { connectButtonLook, isBlockedByOtherVpn } from "../utils/status.ts";
 
 export default function ConnectButton() {
   const [appState, appActions] = useAppStore();
@@ -44,15 +44,10 @@ export default function ConnectButton() {
     )
   );
 
-  // The service refuses a first connect while another VPN is up, so the button must not invite one.
-  const isBlockedByOtherVpn = createMemo(() =>
-    !isActive() && appState.otherVpns.length > 0
-  );
-
   // Disabled while loading needs no reason: that clears by itself in a moment.
   const disabledReason = createMemo((): string | null => {
     if (isActive()) return null;
-    if (isBlockedByOtherVpn()) {
+    if (isBlockedByOtherVpn(appState)) {
       return `Turn off the other VPN (${appState.otherVpns.join(", ")}) first`;
     }
     if (displayedId() === null) return "No location is ready yet";
@@ -83,9 +78,9 @@ export default function ConnectButton() {
     >
       <Button
         size="xl"
-        variant={isBlockedByOtherVpn() ? "secondary" : look().variant}
+        variant={isBlockedByOtherVpn(appState) ? "secondary" : look().variant}
         onClick={() => void handleClick()}
-        disabled={appState.isLoading || isBlockedByOtherVpn() ||
+        disabled={appState.isLoading || isBlockedByOtherVpn(appState) ||
           !(isActive() || targetBlocker() === null)}
       >
         {look().label}
