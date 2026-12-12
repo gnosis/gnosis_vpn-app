@@ -372,6 +372,13 @@ export function createAppStore(): AppStoreTuple {
     setState("error", message);
   };
 
+  // A known state, not an error: a set `error` would flash on the initialization screen during its minimum display time.
+  const showServiceNotRunning = () => {
+    if (state.currentScreen === AppScreen.ServiceNotRunning) return;
+    logInfo("Gnosis VPN service is not running");
+    dropDaemonState(AppScreen.ServiceNotRunning);
+  };
+
   // Somebody else's worker is a known state, not an error; nothing of theirs stays on screen.
   const showInUseByOtherUser = () => {
     if (state.vpnStatus === "InUseByOtherUser") return;
@@ -739,10 +746,7 @@ export function createAppStore(): AppStoreTuple {
       const listenCb = (event: unknown) => {
         // Installed but not started: its own screen, not the critical one.
         if (isServiceNotRunning(event as StatusEvent)) {
-          resetToScreen(
-            AppScreen.ServiceNotRunning,
-            "Gnosis VPN service is not running",
-          );
+          showServiceNotRunning();
           return;
         }
         if (isInUseByOtherUser(event as StatusEvent)) {
