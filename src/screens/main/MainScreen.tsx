@@ -14,9 +14,11 @@ import {
   exitCostFor,
 } from "../../stores/exitCost.ts";
 import {
+  cardConnectBlocker,
   exitDisplayName,
   isSelectable,
   isVpnActive,
+  NOT_RESPONDING,
   rankContext,
 } from "../../utils/destinations.ts";
 import { useSettingsStore } from "../../stores/settingsStore.ts";
@@ -98,7 +100,12 @@ export function MainScreen() {
     const shown = shownDestination();
     if (!shown) return null;
     const isLive = isVpnActive(appState.vpnStatus, appState.targetDestination);
-    const isFailing = shown.route_health?.state.type === "check_failed";
+    const blocker = cardConnectBlocker(
+      shown,
+      rankContext(appState),
+      Date.now(),
+    );
+    const isFailing = blocker === NOT_RESPONDING;
     return !isLive && isFailing ? exitDisplayName(shown.destination) : null;
   };
 
