@@ -82,7 +82,7 @@ lastCheck(d)         = quick_probe.type === "checked"  ? quick_probe
                                                          : null
 probe(d)             = probes.find(p => p.destination === d.id)   // any state
 exitData(d)          = the newer, by checked_at, of
-                         probe(d)?.load && probe(d).ping_rtt
+                         probe(d)?.load && ping_rtt && versions && checked_at
                            ? { slots: probe.load.slots, rtt: probe.ping_rtt, checkedAt: probe.checked_at } : null
                          lastCheck(d) !== null
                            ? { slots: lastCheck.load.slots, rtt: lastCheck.status_rtt, checkedAt: lastCheck.checked_at } : null
@@ -464,12 +464,13 @@ a timer.
 ### The list's verdict
 
 A row offers Connect or Switch only once a check found nothing that blocks a
-connect. The list first drops quick-probe results older than
-`QUICK_PROBE_MAX_AGE_MS` (5 min), so such an exit reads as never measured:
+connect. The verdict first drops quick-probe results older than
+`QUICK_PROBE_MAX_AGE_MS` (5 min), so such an exit reads as never measured on the
+list, the card and auto's search alike:
 
 ```
-verdict(d) = status.other_vpns non-empty            -> blocked("Other VPN active")
-             !isSelectable(d)                        -> blocked(phase reason)
+verdict(d) = other_vpns non-empty and not live     -> blocked("Other VPN active")
+             !isSelectable(d)                        -> blocked(phase label, or "Full")
              phase is CheckFailed                    -> blocked("Not responding")
              quick_probe Failed after probe(d)'s last answer -> blocked("Not responding")
              exitData(d) === null && probe on d      -> probing
@@ -484,7 +485,7 @@ Connect or Switch button disabled, `blocked` its reason and no button, and
 `clear` fades the enabled button in. While connected nothing is selectable, so
 `unmeasured` shows the disabled button too. The list's quick probes walk the
 rows in their displayed `sortByGrade` order. While the card's exit is not live
-and its probe reports `CheckFailed`, a banner names it as not responding and
+and its verdict reads "Not responding", a banner names it as not responding and
 opens the list to choose a different one. A re-check carries the last result, so
 a row keeps the button its last result allowed. The main Connect button waits
 for the card exit's verdict to be `clear`, the same rule as a row: probe samples
@@ -492,7 +493,8 @@ or an earlier successful quick probe are enough, and a running re-check does not
 take it away. Its tooltip names the step still pending: route information, the
 route, no check yet, the probe connecting or reconnecting, or the version,
 latency or free-slots answer it still waits for. It is disabled and neutral
-while `other_vpns` is non-empty, since the service refuses that first connect.
+while `other_vpns` is non-empty and nothing is live, since the service refuses
+that first connect; a live tunnel still switches.
 
 ## Deliberate non-rules
 
