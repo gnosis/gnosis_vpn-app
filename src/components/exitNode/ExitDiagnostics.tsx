@@ -17,7 +17,6 @@ import {
   formatLatency,
   formatRouting,
   formatSecondsAgo,
-  getLastCheckedEpoch,
   getLatencyLevel,
   getSlotLoad,
   getSlotLoadLevel,
@@ -70,19 +69,18 @@ export default function ExitDiagnostics(props: {
   const exit = createMemo(() =>
     getExitData(props.destinationState, appState.probes)
   );
-  const routeHealth = () => props.destinationState.route_health ?? null;
 
   // Ticks between status updates, so "14 s ago" keeps counting.
   const [nowSec, setNowSec] = createSignal(Date.now() / 1000);
   const tick = setInterval(() => setNowSec(Date.now() / 1000), 1000);
   onCleanup(() => clearInterval(tick));
 
+  // Only a measurement of the exit counts; a route walk says nothing about it.
   const lastChecked = () => {
-    const rh = routeHealth();
-    const epoch = rh ? getLastCheckedEpoch(rh, exit()) : null;
-    return epoch === null
-      ? null
-      : formatSecondsAgo(Math.max(0, Math.round(nowSec() - epoch)));
+    const measured = exit();
+    if (measured === null) return null;
+    const ageSec = Math.round(nowSec() - measured.checkedAt / 1000);
+    return formatSecondsAgo(Math.max(0, ageSec));
   };
   const latency = () =>
     props.latencyMs === null ? null : formatLatency(props.latencyMs);

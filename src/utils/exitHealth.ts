@@ -113,15 +113,6 @@ export function formatLoadAvg(exit: ExitData | null): string | null {
   return `${fmt(one)} / ${fmt(five)} / ${fmt(fifteen)} (${nproc} cores)`;
 }
 
-/** When the exit was last measured, in epoch seconds; else when the route was last walked. */
-export function getLastCheckedEpoch(
-  rhv: RouteHealthView,
-  exit: ExitData | null,
-): number | null {
-  if (exit) return Math.floor(exit.checkedAt / 1000);
-  return rhv.walked_at === null ? null : Math.floor(rhv.walked_at / 1000);
-}
-
 /** Format a seconds-ago diff as a human-readable relative time, e.g. "17 s ago". */
 export function formatSecondsAgo(diffSec: number): string {
   if (diffSec < 5) return "just now";
