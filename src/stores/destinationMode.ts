@@ -333,25 +333,28 @@ export function createDestinationMode(
     context: RankContext,
   ): void {
     const now = Date.now();
+    const isDue = draft.nextSearchAt !== null && now >= draft.nextSearchAt;
+    if (draft.search === null && !isDue) return;
+    const endRound = () => {
+      draft.search = null;
+      draft.nextSearchAt = now + AUTO_SEARCH_INTERVAL_MS;
+    };
     const cardProbe = probeFor(status.probes, activeId);
     const cardPingRtt = cardProbe?.state === "ready"
       ? cardProbe.ping_rtt
       : null;
+    if (cardPingRtt === null) {
+      endRound();
+      return;
+    }
     if (draft.search === null) {
-      const due = draft.nextSearchAt !== null && now >= draft.nextSearchAt;
-      if (!due) return;
       const pool = searchPool(status, activeId, context);
-      if (pool.length === 0 || cardPingRtt === null) {
-        draft.nextSearchAt = now + AUTO_SEARCH_INTERVAL_MS;
+      if (pool.length === 0) {
+        endRound();
         return;
       }
       const candidateId = pool[Math.floor(random() * pool.length)];
       draft.search = { candidateId, startedAt: now };
-    }
-    if (cardPingRtt === null) {
-      draft.search = null;
-      draft.nextSearchAt = now + AUTO_SEARCH_INTERVAL_MS;
-      return;
     }
     const outcome = searchOutcome(
       status,
@@ -362,8 +365,7 @@ export function createDestinationMode(
     );
     if (outcome === "waiting") return;
     const candidateId = draft.search.candidateId;
-    draft.search = null;
-    draft.nextSearchAt = now + AUTO_SEARCH_INTERVAL_MS;
+    endRound();
     if (outcome === "faster") arm(draft, candidateId);
   }
 
