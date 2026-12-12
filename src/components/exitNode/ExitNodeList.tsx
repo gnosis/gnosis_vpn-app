@@ -31,7 +31,6 @@ import {
   quickProbeVerdict,
   type RankContext,
   rankContext,
-  type RouteGrade,
   routeGrade,
   sortAlphaDestinations,
   sortByGrade,
@@ -50,10 +49,7 @@ import LocationRow, {
 interface ListView {
   // ids, so <For> keeps a row, and a focused button, when only its grade changes
   rows: string[];
-  exits: Record<
-    string,
-    { destination: Destination; grade: RouteGrade; verdict: QuickProbeVerdict }
-  >;
+  exits: Record<string, Destination>;
   autoPick: Destination | null;
   autoOn: boolean;
   connected: boolean;
@@ -214,17 +210,9 @@ export default function ExitNodeList(props: {
       isUsable,
       limit: rowLimit(current !== undefined),
     });
-    const context = rankContext(appState);
     const autoPick = liveAutoPick();
     const exits: ListView["exits"] = {};
-    for (const destination of rows) {
-      const state = appState.destinations[destination.id];
-      exits[destination.id] = {
-        destination,
-        grade: routeGrade(state, context),
-        verdict: rowVerdict(state, context),
-      };
-    }
+    for (const destination of rows) exits[destination.id] = destination;
     return {
       rows: rows.map((destination) => destination.id),
       exits,
@@ -246,7 +234,7 @@ export default function ExitNodeList(props: {
     };
   });
 
-  // Status updates wait while the pointer is over the list, so rows never move under it.
+  // Row changes wait while the pointer is over the list, so rows never move under it.
   const [hovering, setHovering] = createSignal(false);
   const [view, setView] = createSignal(untrack(liveView));
   createEffect(() => {
@@ -471,10 +459,19 @@ export default function ExitNodeList(props: {
               <For each={view().rows}>
                 {(id) => {
                   const cancels = () => view().attempt === id;
+                  // the rows hold still under the pointer, their bars and button do not
+                  const health = createMemo(() => {
+                    const state = appState.destinations[id];
+                    const context = rankContext(appState);
+                    return {
+                      grade: routeGrade(state, context),
+                      verdict: rowVerdict(state, context),
+                    };
+                  });
                   return (
                     <LocationRow
-                      destination={view().exits[id].destination}
-                      grade={view().exits[id].grade}
+                      destination={view().exits[id]}
+                      grade={health().grade}
                       actionLabel={cancels()
                         ? "Cancel"
                         : view().connected
@@ -482,7 +479,7 @@ export default function ExitNodeList(props: {
                         : "Connect"}
                       disabled={appState.isLoading ||
                         !(cancels() || isUsable(id))}
-                      verdict={view().exits[id].verdict}
+                      verdict={health().verdict}
                       onAction={() =>
                         cancels() ? cancelAttempt(id) : connectTo(id)}
                       onSelect={view().connected ? undefined : () => select(id)}
