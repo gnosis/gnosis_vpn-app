@@ -300,15 +300,21 @@ describe("getExitData — slots and latency measured on the exit", () => {
     expect(getExitData(makeEligible("a"), [probe])).toBe(null);
   });
 
-  it("prefers a reopening probe's samples over a quick probe's", () => {
-    const probe = {
-      ...probeViewFor("a", FULL_SLOTS, 40),
+  it("takes whichever of probe and quick probe measured last, in any probe state", () => {
+    const reopening = (checkedAt: number) => ({
+      ...probeViewFor("a", FULL_SLOTS, 40, checkedAt),
       state: "reopening" as const,
-    };
+    });
+    // makeMeasured checks at 0
+    const quick = makeMeasured("a", OPEN_SLOTS, 80);
 
-    expect(getExitData(makeMeasured("a", OPEN_SLOTS, 80), [probe])?.rtt).toBe(
-      40,
-    );
+    expect(getExitData(quick, [reopening(1)])?.rtt).toBe(40);
+    expect(getExitData(quick, [reopening(0)])?.rtt).toBe(40);
+    const newerQuick = withRouteHealth("a", {
+      ...gradedRouteHealth(100),
+      quick_probe: checkedQuickProbe(OPEN_SLOTS, 80, 2),
+    });
+    expect(getExitData(newerQuick, [reopening(1)])?.rtt).toBe(80);
   });
 
   it("keeps what a running check is refreshing, timestamp and all", () => {
@@ -978,7 +984,7 @@ describe("quickProbeVerdict — what a list row offers", () => {
     });
   });
 
-  it("blocks a failed quick probe, unless the probe on the exit has answered", () => {
+  it("blocks a failed quick probe, unless the probe on the exit answered after it", () => {
     const failed = withRouteHealth("a", {
       ...eligibleRouteHealth(),
       quick_probe: { type: "failed", checked_at: 0, error: "timeout" },
@@ -1006,6 +1012,11 @@ describe("quickProbeVerdict — what a list row offers", () => {
       liveId: null,
     };
     expect(quickProbeVerdict(failed, silent).kind).toBe("blocked");
+    const laterFailure = withRouteHealth("a", {
+      ...eligibleRouteHealth(),
+      quick_probe: { type: "failed", checked_at: 5, error: "timeout" },
+    });
+    expect(quickProbeVerdict(laterFailure, probed).kind).toBe("blocked");
   });
 
   it("blocks an exit whose probe fails, over an earlier successful check", () => {

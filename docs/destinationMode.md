@@ -80,12 +80,12 @@ percentOfBest(d)     = d.route_health?.percent_of_best ?? null   // 0–100
 lastCheck(d)         = quick_probe.type === "checked"  ? quick_probe
                        : quick_probe.type === "checking" ? quick_probe.last
                                                          : null
-probe(d)             = probes.find(p => p.destination === d.id)   // any state: its samples outrank a quick probe's
-exitData(d)          = probe(d)?.load && probe(d).ping_rtt
-                         ? { slots: probe.load.slots, rtt: probe.ping_rtt, checkedAt: probe.checked_at }
-                       : lastCheck(d) !== null
-                         ? { slots: lastCheck.load.slots, rtt: lastCheck.status_rtt, checkedAt: lastCheck.checked_at }
-                         : null
+probe(d)             = probes.find(p => p.destination === d.id)   // any state
+exitData(d)          = the newer, by checked_at, of
+                         probe(d)?.load && probe(d).ping_rtt
+                           ? { slots: probe.load.slots, rtt: probe.ping_rtt, checkedAt: probe.checked_at } : null
+                         lastCheck(d) !== null
+                           ? { slots: lastCheck.load.slots, rtt: lastCheck.status_rtt, checkedAt: lastCheck.checked_at } : null
 
 occupiedByUs(d)      = d.id === liveId ? 1 : 0
 freeSlots(d)         = exitData(d) === null ? null : slots.available + occupiedByUs(d)
@@ -471,7 +471,7 @@ connect. The list first drops quick-probe results older than
 verdict(d) = status.other_vpns non-empty            -> blocked("Other VPN active")
              !isSelectable(d)                        -> blocked(phase reason)
              phase is CheckFailed                    -> blocked("Not responding")
-             quick_probe Failed && probe(d) never answered -> blocked("Not responding")
+             quick_probe Failed after probe(d)'s last answer -> blocked("Not responding")
              exitData(d) === null && probe on d      -> probing
              exitData(d) === null                    -> unmeasured
              exitData(d).apiVersion === null         -> blocked("Incompatible server version")

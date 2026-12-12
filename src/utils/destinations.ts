@@ -99,26 +99,33 @@ function lastQuickCheck(quick: QuickProbeState | null): QuickProbeCheck | null {
   return quick.type === "checking" ? quick.last : null;
 }
 
-/** The probe's samples, in any state, win over a quick probe's: they are fresher and measured over a long-lived session. */
+/** The newer of the probe's samples, in any state, and the last quick probe's. */
 export function getExitData(
   state: DestinationState,
   probes: ProbeView[],
 ): ExitData | null {
-  const probe = probeFor(probes, state.destination.id);
-  if (
-    probe?.load && probe.ping_rtt !== null && probe.checked_at !== null &&
-    probe.versions
-  ) {
-    return {
-      slots: probe.load.slots,
-      loadAvg: probe.load.load_avg,
-      rtt: probe.ping_rtt,
-      checkedAt: probe.checked_at,
-      versions: probe.versions,
-      apiVersion: probe.api_version,
-    };
-  }
-  const check = lastQuickCheck(state.route_health?.quick_probe ?? null);
+  const fromProbe = probeExitData(probeFor(probes, state.destination.id));
+  const fromQuick = quickExitData(state.route_health?.quick_probe ?? null);
+  if (fromProbe === null) return fromQuick;
+  if (fromQuick === null) return fromProbe;
+  return fromQuick.checkedAt > fromProbe.checkedAt ? fromQuick : fromProbe;
+}
+
+function probeExitData(probe: ProbeView | null): ExitData | null {
+  if (!probe?.load || !probe.versions) return null;
+  if (probe.ping_rtt === null || probe.checked_at === null) return null;
+  return {
+    slots: probe.load.slots,
+    loadAvg: probe.load.load_avg,
+    rtt: probe.ping_rtt,
+    checkedAt: probe.checked_at,
+    versions: probe.versions,
+    apiVersion: probe.api_version,
+  };
+}
+
+function quickExitData(quick: QuickProbeState | null): ExitData | null {
+  const check = lastQuickCheck(quick);
   if (check === null) return null;
   return {
     slots: check.load.slots,
@@ -219,11 +226,13 @@ export function quickProbeVerdict(
   if (health.state.type === "check_failed") {
     return { kind: "blocked", reason: NOT_RESPONDING };
   }
-  // any answer from the probe outranks a failed quick probe
-  const probe = probeFor(context.probes, state.destination.id);
-  const probeAnswered = probe !== null && probe.checked_at !== null;
-  const quickFailed = health.quick_probe?.type === "failed";
-  if (quickFailed && !probeAnswered) {
+  // a failed quick probe counts unless the probe answered after it
+  const quick = health.quick_probe;
+  const probeAnsweredAt =
+    probeFor(context.probes, state.destination.id)?.checked_at ?? null;
+  const quickFailedLast = quick?.type === "failed" &&
+    (probeAnsweredAt === null || quick.checked_at > probeAnsweredAt);
+  if (quickFailedLast) {
     return { kind: "blocked", reason: NOT_RESPONDING };
   }
   const exit = getExitData(state, context.probes);
