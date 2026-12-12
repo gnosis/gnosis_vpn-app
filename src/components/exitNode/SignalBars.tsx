@@ -14,11 +14,11 @@ const BAND_COLOR: Record<1 | 2 | 3 | 4, string> = {
 
 function label(grade: RouteGrade): string {
   switch (grade.kind) {
-    case "graded":
+    case "confirmed":
       return `Route ${grade.bars} of ${BAR_COUNT}, ${grade.percentOfBest}% of the best exit right now`;
-    case "unmeasured":
+    case "unconfirmed":
       return "Route not graded yet";
-    case "none":
+    case "blocked":
       return "";
   }
 }
@@ -29,12 +29,12 @@ export default function SignalBars(props: {
   // no tooltip: inside a clickable area its anchor would swallow the click
   bare?: boolean;
 }) {
-  const filled = () => props.grade.kind === "graded" ? props.grade.bars : 0;
+  const filled = () => props.grade.kind === "confirmed" ? props.grade.bars : 0;
   const filledColor = () =>
-    props.grade.kind === "graded"
+    props.grade.kind === "confirmed"
       ? BAND_COLOR[props.grade.bars]
       : BAND_COLOR[1];
-  const hollow = () => props.grade.kind === "unmeasured";
+  const hollow = () => props.grade.kind === "unconfirmed";
   const bars = () => (
     <svg
       width="22"
@@ -71,7 +71,7 @@ export default function SignalBars(props: {
   );
 
   return (
-    <Show when={props.grade.kind !== "none"}>
+    <Show when={props.grade.kind !== "blocked"}>
       <Show
         when={!props.bare}
         fallback={bars()}

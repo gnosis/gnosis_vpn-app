@@ -3,7 +3,7 @@ import {
   hasRoute,
   isConnectRefused,
   rankContext,
-  sortByGrade,
+  sortByPath,
 } from "@src/utils/destinations.ts";
 
 /** While the list is open, a result younger than this is not redone; what makes the loop cycle instead of spin. */
@@ -31,7 +31,7 @@ export function nextQuickProbe(
     !isProbed(schedule.inFlight.id) &&
     !isDone(schedule.inFlight, status, now);
   if (isWaiting) return { schedule, issue: null };
-  const next = sortByGrade(status.destinations, rankContext(status))
+  const next = sortByPath(status.destinations, rankContext(status))
     .map((d) => d.id)
     .find((id) => !isProbed(id) && isCandidate(status, id, now));
   if (next === undefined) return { schedule: IDLE_SCHEDULE, issue: null };

@@ -10,10 +10,11 @@ import { exitCost } from "@src/stores/exitCost.ts";
 import {
   exitDisplayName,
   getExitData,
+  quickProbeVerdict,
   rankContext,
-  routeGrade,
+  type RouteGrade,
+  routeGrades,
 } from "@src/utils/destinations.ts";
-import { formatExitHealthStatus } from "@src/utils/exitHealth.ts";
 import {
   connectButtonLook,
   formatStall,
@@ -28,12 +29,29 @@ export function createLocationState(state: Accessor<DestinationState>) {
   const id = () => destination().id;
   const name = () => exitDisplayName(destination());
   const exit = createMemo(() => getExitData(state(), appState.probes));
-  const grade = createMemo(() => routeGrade(state(), rankContext(appState)));
+  // Ticks the grade's quick-probe horizon and the stall's age between status updates.
+  const [nowMs, setNowMs] = createSignal(Date.now());
+  const tick = setInterval(() => setNowMs(Date.now()), 1000);
+  onCleanup(() => clearInterval(tick));
+
+  const grade = createMemo((): RouteGrade => {
+    const grades = routeGrades(
+      appState.destinations,
+      rankContext(appState),
+      nowMs(),
+    );
+    return grades[id()] ?? { kind: "blocked" };
+  });
   // No bars to show: say why the exit is unusable instead.
   const verdict = () => {
-    if (grade().kind !== "none") return null;
-    const health = state().route_health;
-    return health ? formatExitHealthStatus(health, exit()) : "Unavailable";
+    if (grade().kind !== "blocked") return null;
+    if (!state().route_health) return "Unavailable";
+    const rowVerdict = quickProbeVerdict(
+      state(),
+      rankContext(appState),
+      nowMs(),
+    );
+    return rowVerdict.kind === "blocked" ? rowVerdict.reason : "Unavailable";
   };
 
   const phase = () => cardPhase(appState.mode);
@@ -75,10 +93,6 @@ export function createLocationState(state: Accessor<DestinationState>) {
       ? waitingForRouteMessage(appState, id())
       : null;
 
-  // The stall's age has to tick between status updates.
-  const [nowMs, setNowMs] = createSignal(Date.now());
-  const tick = setInterval(() => setNowMs(Date.now()), 1000);
-  onCleanup(() => clearInterval(tick));
   const stallText = () => {
     const c = connection();
     return c.type === "connected" && c.destination === id() && c.stall

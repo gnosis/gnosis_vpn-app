@@ -16,7 +16,7 @@ import {
   quickProbeVerdict,
   type RankContext,
   rankContext,
-  sortByGrade,
+  sortByPath,
 } from "@src/utils/destinations.ts";
 import { QUICK_PROBE_TIMEOUT_MS } from "./quickProbeScheduler.ts";
 
@@ -225,7 +225,7 @@ export function autoCandidate(
   ) {
     return preferredLocation;
   }
-  return sortByGrade(status.destinations, context)[0]?.id ?? null;
+  return sortByPath(status.destinations, context)[0]?.id ?? null;
 }
 
 /** `random` picks among equally scored exits; tests pass a fixed one. */

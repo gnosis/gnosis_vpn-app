@@ -146,7 +146,7 @@ export default function LocationCard(props: {
                       {/* The longest grade, shrunk so it leaves the name a line */}
                       <span
                         classList={{
-                          "text-[10px]": grade().kind === "unmeasured",
+                          "text-[10px]": routeGradeLabel(grade()) !== "",
                         }}
                       >
                         {verdict() ?? routeGradeLabel(grade())}

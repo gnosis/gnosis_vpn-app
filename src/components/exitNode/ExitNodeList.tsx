@@ -31,7 +31,8 @@ import {
   quickProbeVerdict,
   type RankContext,
   rankContext,
-  routeGrade,
+  type RouteGrade,
+  routeGrades,
   sortAlphaDestinations,
   sortByGrade,
 } from "@src/utils/destinations.ts";
@@ -118,7 +119,8 @@ export default function ExitNodeList(props: {
 
   const sortedDestinations = createMemo(() => {
     const context = rankContext(appState);
-    const byQuality = () => sortByGrade(appState.destinations, context);
+    const byQuality = () =>
+      sortByGrade(appState.destinations, context, Date.now());
     switch (settings.exitNodeSortOrder) {
       case "alpha":
         return sortAlphaDestinations(
@@ -136,6 +138,10 @@ export default function ExitNodeList(props: {
         return byQuality();
     }
   });
+
+  const grades = createMemo(() =>
+    routeGrades(appState.destinations, rankContext(appState), Date.now())
+  );
 
   // frozenList updates only on membership changes, Recent's reorders or explicit sort-order toggles;
   // health-only updates are intentionally ignored to avoid reordering nodes while
@@ -462,10 +468,11 @@ export default function ExitNodeList(props: {
                   // the rows hold still under the pointer, their bars and button do not
                   const health = createMemo(() => {
                     const state = appState.destinations[id];
-                    const context = rankContext(appState);
+                    const grade: RouteGrade = grades()[id] ??
+                      { kind: "blocked" };
                     return {
-                      grade: routeGrade(state, context),
-                      verdict: rowVerdict(state, context),
+                      grade,
+                      verdict: rowVerdict(state, rankContext(appState)),
                     };
                   });
                   return (
