@@ -99,17 +99,15 @@ function lastQuickCheck(quick: QuickProbeState | null): QuickProbeCheck | null {
   return quick.type === "checking" ? quick.last : null;
 }
 
-/** A probe refreshes continuously, so it wins over a quick probe's snapshot where it applies. */
+/** The probe's samples, in any state, win over a quick probe's: they are fresher and measured over a long-lived session. */
 export function getExitData(
   state: DestinationState,
   probes: ProbeView[],
 ): ExitData | null {
   const probe = probeFor(probes, state.destination.id);
-  // A reopening probe still carries the closed session's samples - they are no longer current.
-  const probeIsLive = probe?.state === "ready";
   if (
-    probeIsLive && probe.load && probe.ping_rtt !== null &&
-    probe.checked_at !== null && probe.versions
+    probe?.load && probe.ping_rtt !== null && probe.checked_at !== null &&
+    probe.versions
   ) {
     return {
       slots: probe.load.slots,
@@ -218,14 +216,15 @@ export function quickProbeVerdict(
   const blocker = connectBlocker(state, context);
   if (blocker !== null) return { kind: "blocked", reason: blocker };
   // a ready probe outranks a failed one-shot check, as it does for exit data
-  const probeIsLive =
-    probeFor(context.probes, state.destination.id)?.state === "ready";
   // the probe's own failure is current, so it outranks any earlier success
   if (health.state.type === "check_failed") {
     return { kind: "blocked", reason: NOT_RESPONDING };
   }
+  // any answer from the probe outranks a failed quick probe
+  const probe = probeFor(context.probes, state.destination.id);
+  const probeAnswered = probe !== null && probe.checked_at !== null;
   const quickFailed = health.quick_probe?.type === "failed";
-  if (quickFailed && !probeIsLive) {
+  if (quickFailed && !probeAnswered) {
     return { kind: "blocked", reason: NOT_RESPONDING };
   }
   const exit = getExitData(state, context.probes);

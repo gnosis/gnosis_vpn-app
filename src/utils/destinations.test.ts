@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type {
   Destination,
   DestinationState,
+  ProbeView,
   RouteHealthView,
   Slots,
 } from "@src/services/vpnService.ts";
@@ -299,16 +300,15 @@ describe("getExitData — slots and latency measured on the exit", () => {
     expect(getExitData(makeEligible("a"), [probe])).toBe(null);
   });
 
-  it("ignores a reopening probe, whose samples outlived their session", () => {
+  it("prefers a reopening probe's samples over a quick probe's", () => {
     const probe = {
       ...probeViewFor("a", FULL_SLOTS, 40),
       state: "reopening" as const,
     };
 
     expect(getExitData(makeMeasured("a", OPEN_SLOTS, 80), [probe])?.rtt).toBe(
-      80,
+      40,
     );
-    expect(getExitData(makeEligible("a"), [probe])).toBe(null);
   });
 
   it("keeps what a running check is refreshing, timestamp and all", () => {
@@ -911,6 +911,17 @@ describe("connectBlocker — why the main Connect is greyed out", () => {
   });
 });
 
+/** A probe on "a" that has not measured anything yet. */
+const OPENING_PROBE: ProbeView = {
+  ...probeViewFor("a", OPEN_SLOTS),
+  state: "opening",
+  versions: null,
+  api_version: null,
+  ping_rtt: null,
+  load: null,
+  checked_at: null,
+};
+
 describe("quickProbeVerdict — what a list row offers", () => {
   it("is unmeasured until a result lands, a running first quick probe included", () => {
     expect(quickProbeVerdict(makeEligible("a"), NO_CONTEXT).kind).toBe(
@@ -925,7 +936,7 @@ describe("quickProbeVerdict — what a list row offers", () => {
 
   it("is probing while the probe measures an exit nothing measured yet", () => {
     const opening = {
-      probes: [{ ...probeViewFor("a", OPEN_SLOTS), state: "opening" as const }],
+      probes: [OPENING_PROBE],
       liveId: null,
     };
     expect(quickProbeVerdict(makeEligible("a"), opening).kind).toBe("probing");
@@ -967,7 +978,7 @@ describe("quickProbeVerdict — what a list row offers", () => {
     });
   });
 
-  it("blocks a failed quick probe, unless a ready probe runs on the exit", () => {
+  it("blocks a failed quick probe, unless the probe on the exit has answered", () => {
     const failed = withRouteHealth("a", {
       ...eligibleRouteHealth(),
       quick_probe: { type: "failed", checked_at: 0, error: "timeout" },
@@ -978,6 +989,23 @@ describe("quickProbeVerdict — what a list row offers", () => {
     });
     const probed = { probes: [probeViewFor("a", OPEN_SLOTS)], liveId: null };
     expect(quickProbeVerdict(failed, probed).kind).toBe("clear");
+    const reopening = {
+      probes: [{
+        ...probeViewFor("a", OPEN_SLOTS),
+        state: "reopening" as const,
+      }],
+      liveId: null,
+    };
+    expect(quickProbeVerdict(failed, reopening).kind).toBe("clear");
+    const silent = {
+      probes: [{
+        ...probeViewFor("a", OPEN_SLOTS),
+        state: "opening" as const,
+        checked_at: null,
+      }],
+      liveId: null,
+    };
+    expect(quickProbeVerdict(failed, silent).kind).toBe("blocked");
   });
 
   it("blocks an exit whose probe fails, over an earlier successful check", () => {
@@ -1008,7 +1036,7 @@ describe("quickProbeVerdict — what a list row offers", () => {
 describe("cardConnectBlocker — the card's Connect", () => {
   const ready = { probes: [probeViewFor("a", OPEN_SLOTS)], liveId: null };
   const opening = {
-    probes: [{ ...probeViewFor("a", OPEN_SLOTS), state: "opening" as const }],
+    probes: [OPENING_PROBE],
     liveId: null,
   };
 

@@ -80,7 +80,7 @@ percentOfBest(d)     = d.route_health?.percent_of_best ?? null   // 0–100
 lastCheck(d)         = quick_probe.type === "checked"  ? quick_probe
                        : quick_probe.type === "checking" ? quick_probe.last
                                                          : null
-probe(d)             = probes.find(p => p.destination === d.id && p.state === "ready")
+probe(d)             = probes.find(p => p.destination === d.id)   // any state: its samples outrank a quick probe's
 exitData(d)          = probe(d)?.load && probe(d).ping_rtt
                          ? { slots: probe.load.slots, rtt: probe.ping_rtt, checkedAt: probe.checked_at }
                        : lastCheck(d) !== null
@@ -471,7 +471,7 @@ connect. The list first drops quick-probe results older than
 verdict(d) = status.other_vpns non-empty            -> blocked("Other VPN active")
              !isSelectable(d)                        -> blocked(phase reason)
              phase is CheckFailed                    -> blocked("Not responding")
-             quick_probe Failed && no ready probe(d) -> blocked("Not responding")
+             quick_probe Failed && probe(d) never answered -> blocked("Not responding")
              exitData(d) === null && probe on d      -> probing
              exitData(d) === null                    -> unmeasured
              exitData(d).apiVersion === null         -> blocked("Incompatible server version")
@@ -487,8 +487,8 @@ rows in their displayed `sortByGrade` order. While the card's exit is not live
 and its probe reports `CheckFailed`, a banner names it as not responding and
 opens the list to choose a different one. A re-check carries the last result, so
 a row keeps the button its last result allowed. The main Connect button waits
-for the card exit's verdict to be `clear`, the same rule as a row: a ready probe
-or an earlier successful quick probe is enough, and a running re-check does not
+for the card exit's verdict to be `clear`, the same rule as a row: probe samples
+or an earlier successful quick probe are enough, and a running re-check does not
 take it away. It is disabled and neutral while `other_vpns` is non-empty, since
 the service refuses that first connect.
 
