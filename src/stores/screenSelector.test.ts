@@ -218,6 +218,14 @@ describe("createScreenSelector", () => {
     expect(screenOf(status(WARMUP))).toBe(AppScreen.Synchronization);
   });
 
+  it("syncs again for a node onboarded after main", () => {
+    expect(screenOf(status(RUNNING, [destination(eligibleRouteHealth())])))
+      .toBe(AppScreen.Main);
+    expect(screenOf(status(PREPARING_SAFE))).toBe(AppScreen.Onboarding);
+    expect(screenOf(status(DEPLOYING_SAFE))).toBe(AppScreen.Synchronization);
+    expect(screenOf(status(WARMUP))).toBe(AppScreen.Synchronization);
+  });
+
   it("keeps onboarding reachable after main", () => {
     expect(screenOf(status(RUNNING, [destination(eligibleRouteHealth())])))
       .toBe(

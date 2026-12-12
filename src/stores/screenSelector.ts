@@ -100,6 +100,8 @@ export function createScreenSelector(): (
           deployError,
         ];
       }
+      // A node being onboarded has no connection, so its sync is due again.
+      syncScreenSpent = false;
       return [AppScreen.Onboarding, "Onboarding", null];
     }
     if (syncScreenSpent) {
