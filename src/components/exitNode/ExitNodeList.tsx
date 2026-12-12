@@ -25,6 +25,7 @@ import {
   isReady,
   isReadyForDisplay,
   isSelectable,
+  isSortedByGrade,
   isVpnActive,
   pickerRows,
   type QuickProbeVerdict,
@@ -143,9 +144,7 @@ export default function ExitNodeList(props: {
     routeGrades(appState.destinations, rankContext(appState), Date.now())
   );
 
-  // frozenList updates only on membership changes, Recent's reorders or explicit sort-order toggles;
-  // health-only updates are intentionally ignored to avoid reordering nodes while
-  // the user is interacting with the list.
+  // Re-sorts only on membership, Recent's reorders, Quality's bars or a tab switch, so rows don't churn.
   const [frozenList, setFrozenList] = createSignal(sortedDestinations());
 
   createEffect(
@@ -165,7 +164,12 @@ export default function ExitNodeList(props: {
     // the history's order is connections, not health, so it moves only when one is made
     const historyReordered = settings.exitNodeSortOrder === "recent" &&
       !query().trim() && next.some((d, i) => d.id !== prev[i]?.id);
-    if (membershipChanged || historyReordered) setFrozenList([...next]);
+    // Quality follows the bars, but percent or latency within one bar count moves nothing
+    const barsOutOfOrder = settings.exitNodeSortOrder === "best" &&
+      !query().trim() && !isSortedByGrade(prev.map((d) => d.id), grades());
+    if (membershipChanged || historyReordered || barsOutOfOrder) {
+      setFrozenList([...next]);
+    }
   });
 
   const isUsable = (id: string) =>
@@ -240,21 +244,55 @@ export default function ExitNodeList(props: {
     };
   });
 
+  // Rows the status moves glide from where they were (FLIP); the user's own changes jump.
+  const rowEls = new Map<string, HTMLElement>();
+  let rowTopsBefore: Map<string, number> | null = null;
+  const recordRowTops = () => {
+    const reducedMotion = globalThis.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    rowTopsBefore = reducedMotion ? null : new Map(
+      [...rowEls].map(([id, el]) => [id, el.getBoundingClientRect().top]),
+    );
+  };
+  const glideRows = () => {
+    const before = rowTopsBefore;
+    rowTopsBefore = null;
+    if (!before) return;
+    for (const [id, el] of rowEls) {
+      const top = before.get(id);
+      if (top === undefined) continue;
+      const delta = top - el.getBoundingClientRect().top;
+      if (Math.abs(delta) < 1) continue;
+      el.animate(
+        [{ transform: `translateY(${delta}px)` }, { transform: "none" }],
+        { duration: 300, easing: "cubic-bezier(0.2,0.8,0.2,1)" },
+      );
+    }
+  };
+
   // Row changes wait while the pointer is over the list, so rows never move under it.
   const [hovering, setHovering] = createSignal(false);
   const [view, setView] = createSignal(untrack(liveView));
   createEffect(() => {
     const next = liveView();
-    if (!hovering()) setView(next);
+    if (hovering()) return;
+    recordRowTops();
+    setView(next);
   });
   // the user's own changes, and the layout's, show at once, pointer or not
   createEffect(
     on(
       [query, fitRows, () => settings.exitNodeSortOrder],
-      () => setView(liveView()),
+      () => {
+        rowTopsBefore = null;
+        setView(liveView());
+      },
       { defer: true },
     ),
   );
+  // effects run after the DOM update, so the rows already stand in their new place
+  createEffect(on(view, glideRows, { defer: true }));
   // the list's first rows may arrive after the scroll area was measured
   createEffect(on(view, measureFit, { defer: true }));
 
@@ -464,6 +502,7 @@ export default function ExitNodeList(props: {
 
               <For each={view().rows}>
                 {(id) => {
+                  onCleanup(() => rowEls.delete(id));
                   const cancels = () => view().attempt === id;
                   // the rows hold still under the pointer, their bars and button do not
                   const health = createMemo(() => {
@@ -476,24 +515,27 @@ export default function ExitNodeList(props: {
                     };
                   });
                   return (
-                    <LocationRow
-                      destination={view().exits[id]}
-                      grade={health().grade}
-                      actionLabel={cancels()
-                        ? "Cancel"
-                        : view().connected
-                        ? "Switch"
-                        : "Connect"}
-                      disabled={appState.isLoading ||
-                        !(cancels() || isUsable(id))}
-                      verdict={health().verdict}
-                      onAction={() =>
-                        cancels() ? cancelAttempt(id) : connectTo(id)}
-                      onSelect={view().connected ? undefined : () => select(id)}
-                      status={!cancels() && view().current?.id === id
-                        ? view().current?.status
-                        : undefined}
-                    />
+                    <div ref={(el) => rowEls.set(id, el)}>
+                      <LocationRow
+                        destination={view().exits[id]}
+                        grade={health().grade}
+                        actionLabel={cancels()
+                          ? "Cancel"
+                          : view().connected
+                          ? "Switch"
+                          : "Connect"}
+                        disabled={appState.isLoading ||
+                          !(cancels() || isUsable(id))}
+                        verdict={health().verdict}
+                        onAction={() =>
+                          cancels() ? cancelAttempt(id) : connectTo(id)}
+                        onSelect={view().connected ? undefined : () =>
+                          select(id)}
+                        status={!cancels() && view().current?.id === id
+                          ? view().current?.status
+                          : undefined}
+                      />
+                    </div>
                   );
                 }}
               </For>

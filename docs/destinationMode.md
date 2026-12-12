@@ -196,8 +196,8 @@ unconfirmed exit's outlined in neutral; none for a blocked one, whose row or
 card names the reason instead (No route, Full, Not responding, …). No word sits
 next to them, since a word like "Excellent" would claim an absolute quality the
 percents do not measure; the tooltip says e.g. "Route 3 of 4: path 72% of the
-best, 1.8× the fastest exit's latency", or "Path 72% of the best, not checked
-yet". An unconfirmed exit without a percent shows "Not measured yet".
+best, 1.8× the fastest latency", or "Path 72% of the best, not checked yet". An
+unconfirmed exit without a percent shows "Not measured yet".
 
 **The open list re-sorts on a grade change.** Its rows hold their order until
 the frozen order is no longer sorted by tier and bars, then take the new order;
