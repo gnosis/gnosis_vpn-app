@@ -120,7 +120,7 @@ export default function LocationRow(props: {
                 fallback={
                   <button
                     type="button"
-                    class={`${ACTION_BUTTON} motion-safe:animate-fade-in`}
+                    class={ACTION_BUTTON}
                     aria-label={`${props.actionLabel} to ${name()} #${shortId()}`}
                     disabled={props.disabled}
                     onClick={() => props.onAction()}
@@ -143,11 +143,12 @@ export default function LocationRow(props: {
                     <button
                       type="button"
                       class={ACTION_BUTTON}
-                      aria-label={`Check ${name()} #${shortId()}`}
+                      aria-label={`${props.actionLabel} to ${name()} #${shortId()}`}
                       disabled={props.disabled}
+                      // selects, so the card checks it before connecting
                       onClick={() => onSelect()()}
                     >
-                      Check
+                      {props.actionLabel}
                     </button>
                   )}
                 </Match>
