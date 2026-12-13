@@ -271,14 +271,22 @@ export default function ExitNodeList(props: {
     }
   };
 
-  // Row changes wait while the pointer is over the list, so rows never move under it.
+  // Row changes wait while the pointer is over the list, so rows never move under it; new exits still join at the end.
   const [hovering, setHovering] = createSignal(false);
   const [view, setView] = createSignal(untrack(liveView));
   createEffect(() => {
     const next = liveView();
-    if (hovering()) return;
-    recordRowTops();
-    setView(next);
+    if (!hovering()) {
+      recordRowTops();
+      setView(next);
+      return;
+    }
+    const held = untrack(view);
+    const added = next.rows.filter((id) => !(id in held.exits));
+    if (added.length === 0) return;
+    const exits = { ...held.exits };
+    for (const id of added) exits[id] = next.exits[id];
+    setView({ ...held, rows: [...held.rows, ...added], exits });
   });
   // the user's own changes, and the layout's, show at once, pointer or not
   createEffect(
