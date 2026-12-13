@@ -202,7 +202,8 @@ unconfirmed exit without a percent shows "Not measured yet".
 **The open list re-sorts on a grade change.** Its rows hold their order until
 the frozen order is no longer sorted by tier and bars, then take the new order;
 percent and latency changes within one bar count move nothing. The pointer over
-the list holds every row change, and moving rows glide to their new place.
+the list holds every row change except new exits, which join at the end; moving
+rows glide to their new place.
 
 **`effectiveActive` is the only reader.** Display and connect target are the
 same function, so the visible card and what Connect targets cannot disagree. The
@@ -517,22 +518,22 @@ verdict(d) = other_vpns non-empty and not live     -> blocked("Other VPN active"
              else                                    -> clear
 ```
 
-`unmeasured` shows "Check", which selects the exit so its probe judges it; a
+`unmeasured` shows Connect, which selects the exit so its probe judges it; a
 quick probe still running on it changes nothing visible. `probing` shows the
 Connect or Switch button disabled, `blocked` its reason and no button, and
-`clear` fades the enabled button in. While connected nothing is selectable, so
-`unmeasured` shows the disabled button too. The list's quick probes walk the
-exits in `sortByPath` order. While the card's exit is not live and its verdict
-reads "Not responding", a banner names it as not responding and opens the list
-to choose a different one. A re-check carries the last result, so a row keeps
-the button its last result allowed. The main Connect button waits for the card
-exit's verdict to be `clear`, the same rule as a row: probe samples or an
-earlier successful quick probe are enough, and a running re-check does not take
-it away. Its tooltip names the step still pending: route information, the route,
-no check yet, the probe connecting or reconnecting, or the version, latency or
-free-slots answer it still waits for. It is disabled and neutral while
-`other_vpns` is non-empty and nothing is live, since the service refuses that
-first connect; a live tunnel still switches.
+`clear` the enabled button, without animation. While connected nothing is
+selectable, so `unmeasured` shows the disabled button too. The list's quick
+probes walk the exits in `sortByPath` order. While the card's exit is not live
+and its verdict reads "Not responding", a banner names it as not responding and
+opens the list to choose a different one. A re-check carries the last result, so
+a row keeps the button its last result allowed. The main Connect button waits
+for the card exit's verdict to be `clear`, the same rule as a row: probe samples
+or an earlier successful quick probe are enough, and a running re-check does not
+take it away. Its tooltip names the step still pending: route information, the
+route, no check yet, the probe connecting or reconnecting, or the version,
+latency or free-slots answer it still waits for. It is disabled and neutral
+while `other_vpns` is non-empty and nothing is live, since the service refuses
+that first connect; a live tunnel still switches.
 
 ## Deliberate non-rules
 
