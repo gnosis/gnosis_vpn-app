@@ -163,6 +163,39 @@ describe("createScreenSelector", () => {
     }
   });
 
+  it("waits the full delay again for a node onboarded later in the run", () => {
+    invokeMock.mockResolvedValue(undefined);
+    vi.useFakeTimers();
+    try {
+      expect(screenOf(status(RUNNING))).toBe(AppScreen.Synchronization);
+      expect(screenOf(status(RUNNING, [destination(eligibleRouteHealth())])))
+        .toBe(AppScreen.Main);
+      vi.advanceTimersByTime(MAXIMUM_DELAY_TIME + 1);
+
+      expect(screenOf(status(PREPARING_SAFE))).toBe(AppScreen.Onboarding);
+      expect(screenOf(status(RUNNING))).toBe(AppScreen.Synchronization);
+      vi.advanceTimersByTime(MAXIMUM_DELAY_TIME + 1);
+      expect(screenOf(status(RUNNING))).toBe(AppScreen.Main);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits again after onboarding when the earlier wait had timed out", () => {
+    invokeMock.mockResolvedValue(undefined);
+    vi.useFakeTimers();
+    try {
+      expect(screenOf(status(RUNNING))).toBe(AppScreen.Synchronization);
+      vi.advanceTimersByTime(MAXIMUM_DELAY_TIME + 1);
+      expect(screenOf(status(RUNNING))).toBe(AppScreen.Main);
+
+      expect(screenOf(status(PREPARING_SAFE))).toBe(AppScreen.Onboarding);
+      expect(screenOf(status(RUNNING))).toBe(AppScreen.Synchronization);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reaches main once a route is connectable, graded or not", () => {
     const ungraded = { ...eligibleRouteHealth(), percent_of_best: null };
     expect(screenOf(status(RUNNING, [destination(ungraded)]))).toBe(
