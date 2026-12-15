@@ -102,7 +102,7 @@ export interface CreditLine {
   kind: "part" | "sum";
 }
 
-/** Each allocation with the totals without and with the PIX pool, then what is kept from data and what is left; null before allocations arrive. */
+/** Each allocation, the total without the PIX pool, the reserved init fee and the total left for data; null before allocations arrive. */
 export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
   const caps = balance.capacity_allocations;
   if (!caps) return null;
@@ -126,32 +126,30 @@ export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
   };
   const channels = Object.values(caps.peer_allocations);
   const held = [caps.node, caps.safe, ...channels];
-  const total = line("Total", [...held, exit], "sum");
+  const all = line("Total", [...held, exit], "sum");
   const lines = [
     line("EOA", [caps.node]),
     line("Safe", [caps.safe]),
     line("Channels", channels),
     line("Without PIX pool", held, "sum"),
     line("PIX pool", [exit]),
-    total,
   ];
-  const kept = exit.kept_from_data;
-  if (kept === 0n) return lines;
-  const available = total.stake > kept ? total.stake - kept : 0n;
+  const reserved = exit.kept_from_data;
+  if (reserved === 0n) return [...lines, all];
   return [
     ...lines,
     {
-      label: "Kept for channels and PIX",
+      label: "Reserved init fee",
       bytes: null,
-      pixBytes: price > 0n ? kept / price : null,
-      stake: kept,
+      pixBytes: price > 0n ? reserved / price : null,
+      stake: reserved,
       kind: "part",
     },
     {
-      label: "Available",
+      label: "Total",
       bytes: null,
       pixBytes: price > 0n ? BigInt(exit.total_bytes_at_pix_price) : null,
-      stake: available,
+      stake: all.stake > reserved ? all.stake - reserved : 0n,
       kind: "sum",
     },
   ];

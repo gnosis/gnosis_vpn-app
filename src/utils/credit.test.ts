@@ -187,7 +187,7 @@ describe("creditBreakdown", () => {
       ]);
   });
 
-  it("ends with what is kept from data and what is left of the total", () => {
+  it("ends with the reserved init fee and the total left for data", () => {
     const allocations = makeAllocations({
       safe: makeCapacity(20, 200n),
       exit_traffic: makeExitFunds(5000, 50000n, 10000, 10030, 5n, 50n),
@@ -196,9 +196,9 @@ describe("creditBreakdown", () => {
     expect(
       lines.slice(-3).map((l) => [l.label, l.bytes, l.pixBytes, l.stake, l.kind]),
     ).toEqual([
-      ["Total", null, 10040n, 50200n, "sum"],
-      ["Kept for channels and PIX", null, 10n, 50n, "part"],
-      ["Available", null, 10030n, 50150n, "sum"],
+      ["PIX pool", null, 10000n, 50000n, "part"],
+      ["Reserved init fee", null, 10n, 50n, "part"],
+      ["Total", null, 10030n, 50150n, "sum"],
     ]);
   });
 
