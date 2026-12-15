@@ -552,3 +552,32 @@ first connect; a live tunnel still switches.
   destination.
 - **The model owns no animation.** It publishes state and deadlines; the view
   decides how to show them — the card's ring reads `countdownEndsAt`.
+- **Flapping is fixed in the model, never in the order.** If auto switches too
+  eagerly, tighten arming (countdown, search interval) here. `sortByPath` stays
+  as it is: it also drives cold start and the quick-probe queue.
+
+## Appendix: daemon semantics
+
+What the service does with the target, from `gnosis_vpn-lib`'s `core/mod.rs` at
+the pinned rev. Re-check there before relying on it in a review.
+
+- **Target without a connection.** `status.target` (the app's
+  `targetDestination`) is set by every accepted connect and cleared by
+  Disconnect or by stopping the worker (stop, mode switch). While no runner is
+  up, `connection` reads `Connecting` at step `CheckingExit`, or `Disconnected`
+  when discovery does not know the exit yet or its route is not allowed; either
+  way the service still means to connect. A worker restart after a final
+  connection error keeps the target, since root replays it.
+- **Connect there only swaps the target.** No tunnel is up, so nothing is torn
+  down and the killswitch is untouched. A ready exit connects, a waiting one
+  becomes the new target and waits, and a `NotAllowed` or `Incompatible` exit is
+  refused with the old target kept.
+- **Switching while connected tears down first.** A connect to another exit
+  while connected or connecting starts the old connection's teardown, which
+  shows in `disconnecting`; the new attempt starts once that teardown closes its
+  bridge session.
+- **A user connect is never a reconnect.** Every accepted connect clears the
+  reconnect state, so `Reconnecting` always means the service retrying on its
+  own.
+- **"Parked" is app wording.** The app's code calls a target without a
+  connection "parked"; the client and the protocol have no such term.
