@@ -24,8 +24,8 @@ function InitializationFeeInfo() {
     <Tooltip
       content={
         <div class="flex flex-col gap-1">
-          <p>{FEE_USE}</p>
           <p>{FEE_ONCE}</p>
+          <p>{FEE_USE}</p>
         </div>
       }
       triggerClass="w-fit shrink-0"
@@ -40,7 +40,7 @@ function InitializationFeeInfo() {
       </span>
       {/* Always in the DOM so the description resolves on focus; the portalled bubble mounts too late for that. */}
       <span id={descriptionId} class="sr-only">
-        {FEE_USE} {FEE_ONCE}
+        {FEE_ONCE} {FEE_USE}
       </span>
     </Tooltip>
   );
