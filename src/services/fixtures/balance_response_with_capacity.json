@@ -34,7 +34,8 @@
       "stake": "1000000000000000000",
       "byte_capacity": 524288,
       "bytes_from_exits": 1000000000,
-      "total_bytes_at_pix_price": 3750000000,
+      "total_bytes_at_pix_price": 3250000000,
+      "kept_from_data": "500000000000000000",
       "price_per_byte": "1000000000"
     }
   }
