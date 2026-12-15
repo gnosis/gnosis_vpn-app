@@ -58,7 +58,7 @@ export default function SendAtLeastRow() {
           </span>
           <Show when={initializationFee()}>
             {(fee) => (
-              <span class="text-xs leading-4 text-text-subtle">
+              <span class="text-[11px] leading-4 text-text-subtle">
                 One time initialization fee:{" "}
                 <span class="cursor-text font-figures font-bold text-text-primary select-text">
                   {fee()}
