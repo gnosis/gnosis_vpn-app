@@ -1,7 +1,11 @@
 import { createMemo, Show } from "solid-js";
 import { useAppStore } from "@src/stores/appStore.ts";
 import { formatCreditCompact, sumCapacityStake } from "@src/utils/credit.ts";
-import { dataToSend, formatDataToSend } from "@src/utils/funding.ts";
+import {
+  dataToNearestGb,
+  dataToSend,
+  formatDataToSend,
+} from "@src/utils/funding.ts";
 import DataAmount from "@src/components/common/DataAmount.tsx";
 import ArrowRightIcon from "@src/components/icons/ArrowRightIcon.tsx";
 import CheckCircleIcon from "@src/components/icons/CheckCircleIcon.tsx";
@@ -24,6 +28,13 @@ export default function SendAtLeastRow() {
     const wxhopr = funding.preparingSafe()?.balance_recommendation?.wxhopr;
     const bytes = wxhopr === undefined ? null : dataToSend(wxhopr, price());
     return bytes === null ? "—" : formatDataToSend(bytes);
+  };
+  // The part of the minimum that buys no data; null while the client has not sized it.
+  const initializationFee = () => {
+    const kept = funding.preparingSafe()?.balance_recommendation?.kept_from_data;
+    if (kept === undefined || kept === 0n) return null;
+    const bytes = dataToNearestGb(kept, price());
+    return bytes === null ? null : formatDataToSend(bytes);
   };
   // Bytes the node's funds buy; null without a price.
   const fundedBytes = () => {
@@ -54,6 +65,16 @@ export default function SendAtLeastRow() {
           </Show>
         </div>
       </SettingsCard>
+      <Show when={initializationFee()}>
+        {(fee) => (
+          <span class="px-3.5 text-xs leading-4 text-text-subtle">
+            Initialization fee:{" "}
+            <span class="cursor-text font-figures font-bold text-text-primary select-text">
+              {fee()}
+            </span>
+          </span>
+        )}
+      </Show>
       <Show when={(fundedBytes() ?? 0n) > 0n}>
         <span class="px-3.5 text-xs leading-4 text-text-subtle">
           Already funded with{" "}

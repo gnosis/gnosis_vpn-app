@@ -443,6 +443,7 @@ fn generate_fixtures() {
                 topup_headroom: Balance::zero(),
                 pix_top_up: Balance::zero(),
                 pix_min_available: Balance::zero(),
+                kept_from_data: Balance::zero(),
             })),
         }),
     );
@@ -866,6 +867,7 @@ fn generate_fixtures() {
                 topup_headroom: Balance::zero(),
                 pix_top_up: Balance::zero(),
                 pix_min_available: Balance::zero(),
+                kept_from_data: Balance::zero(),
             }),
             funding_status: Some(FundingStatus {
                 traffic: FundingLevel::Low,

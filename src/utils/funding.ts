@@ -51,6 +51,16 @@ export function dataToSend(
   );
 }
 
+/** `wxhopr` as data at the PIX `pricePerByte`, to the closest whole GB; null without a price. */
+export function dataToNearestGb(
+  wxhopr: bigint,
+  pricePerByte: bigint,
+): bigint | null {
+  if (pricePerByte <= 0n) return null;
+  const bytes = wxhopr / pricePerByte;
+  return (bytes + BYTES_PER_GB / 2n) / BYTES_PER_GB * BYTES_PER_GB;
+}
+
 /** A {@link dataToSend} amount, always whole GB. */
 export function formatDataToSend(bytes: bigint): string {
   return `${bytes / BYTES_PER_GB} GB`;

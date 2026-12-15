@@ -77,6 +77,7 @@ function failedSafeDeployment(
       txs_to_start: 0,
       xdai_fee_per_tx: 0n,
       topup_headroom: 0n,
+      kept_from_data: 0n,
     },
   };
 }

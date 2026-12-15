@@ -469,6 +469,8 @@ export const BalanceRecommendationSchema = z.object({
   xdai_fee_per_tx: BigIntStringSchema,
   // What the next top-up pass will try to spend; not part of `wxhopr`.
   topup_headroom: BigIntStringSchema,
+  // One PIX pool top-up and every target channel's opening stake, which buy no data; zero when unknown.
+  kept_from_data: z.string().default("0").transform((s) => BigInt(s)),
 });
 export type BalanceRecommendation = z.infer<typeof BalanceRecommendationSchema>;
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   balanceWarning,
+  dataToNearestGb,
   dataToSend,
   deriveTrafficStatus,
   formatDataToSend,
@@ -98,6 +99,20 @@ describe("dataToSend", () => {
 
   it("reads as whole GB", () => {
     expect(formatDataToSend(15n * GB)).toBe("15 GB");
+  });
+});
+
+describe("dataToNearestGb", () => {
+  const GB = 1024n ** 3n;
+
+  it("rounds to the closest whole GB", () => {
+    expect(dataToNearestGb(GB * 16n + GB / 2n - 1n, 1n)).toBe(16n * GB);
+    expect(dataToNearestGb(GB * 16n + GB / 2n, 1n)).toBe(17n * GB);
+    expect(dataToNearestGb(GB * 32n, 2n)).toBe(16n * GB);
+  });
+
+  it("is null without a price", () => {
+    expect(dataToNearestGb(GB, 0n)).toBeNull();
   });
 });
 
