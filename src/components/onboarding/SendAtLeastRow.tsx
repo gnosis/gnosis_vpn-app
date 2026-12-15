@@ -56,6 +56,16 @@ export default function SendAtLeastRow() {
           <span class="text-xs leading-4 text-text-subtle">
             to initialize the VPN
           </span>
+          <Show when={initializationFee()}>
+            {(fee) => (
+              <span class="text-xs leading-4 text-text-subtle">
+                One time initialization fee:{" "}
+                <span class="cursor-text font-figures font-bold text-text-primary select-text">
+                  {fee()}
+                </span>
+              </span>
+            )}
+          </Show>
           <Show when={funding.wxhoprStatus() === "Sufficient"}>
             <TokenNote
               icon={<CheckCircleIcon class="size-full text-ok-badge" />}
@@ -65,16 +75,6 @@ export default function SendAtLeastRow() {
           </Show>
         </div>
       </SettingsCard>
-      <Show when={initializationFee()}>
-        {(fee) => (
-          <span class="px-3.5 text-xs leading-4 text-text-subtle">
-            One time initialization fee:{" "}
-            <span class="cursor-text font-figures font-bold text-text-primary select-text">
-              {fee()}
-            </span>
-          </span>
-        )}
-      </Show>
       <Show when={(fundedBytes() ?? 0n) > 0n}>
         <span class="px-3.5 text-xs leading-4 text-text-subtle">
           Already funded with{" "}
