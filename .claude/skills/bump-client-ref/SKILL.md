@@ -38,6 +38,23 @@ there is a change the Zod schemas must follow.
 
 Read every hunk that touches a `pub struct`/`pub enum`/`pub fn` signature.
 
+**No-op check first.** Client PRs are squash-merged, so the merged sha differs
+from the branch sha you pinned while the tree is often identical. Compare tree
+shas, not GitHub's compare view (it diffs from the merge base and lists files
+that did not change):
+
+```bash
+gh api repos/gnosis/gnosis_vpn-client/commits/<sha> -q .commit.tree.sha   # for both revs
+```
+
+Identical trees → only rewrite the `#<sha>` of the `source = "git+…"` lines in
+`Cargo.lock` (ipc and lib share one source), skip steps 2–5 and `--recursive`,
+and go to step 8.
+
+**Missing UI data? Check the pin first.** Status passes through the
+`gnosis_vpn-ipc` Rust types, so a pinned rev without a new field drops it
+silently: no error, the UI just never shows it.
+
 ## 2. Find every place the app touches the changed types
 
 ```bash
@@ -142,6 +159,10 @@ new/changed fields. Mirror the same convention as step 4: wei amounts as
 `BigIntStringSchema`, counts as `z.number()` (see `CapacitySchema` in
 `vpnService.ts` for precedent).
 
+After a wire change, `.claude/skills/run-gnosis-vpn-app/fixture.json` must still
+parse (`src/services/skillFixture.test.ts` checks it against the Zod schemas).
+Update it and the `shim.js` invoke stubs in the same commit.
+
 ## 6. Check the protocol version
 
 The app no longer gates on the service's version: every request carries
@@ -176,8 +197,12 @@ formatting and `git checkout -- <file>` anything unrelated to this bump.
 
 ## 8. Final verification
 
+Every bump, the lock-line-only one included, passes
+`cargo test --locked --test serialize_fixtures`: `cargo build` never compiles
+`tests/`, so a field the new rev dropped only breaks there.
+
 ```bash
-nix develop --command cargo test --manifest-path src-tauri/Cargo.toml   # full suite, not just serialize_fixtures
+nix develop --command cargo test --locked --manifest-path src-tauri/Cargo.toml   # full suite, serialize_fixtures included
 nix develop --command cargo clippy --manifest-path src-tauri/Cargo.toml
 nix develop --command deno task test
 nix fmt
@@ -200,5 +225,6 @@ running the full test suite (it happens — stale tests don't always get updated
 when a hardcoded constant changes elsewhere), call it out explicitly in the
 commit body as a separate concern from the rev bump itself.
 
-If the same bump is needed on more than one branch, don't redo the manual work —
-`git cherry-pick <sha>` the commit onto the other branch(es).
+After merging `main` into a stacked PR, re-check
+`grep -A2 'name = "gnosis_vpn-ipc"' src-tauri/Cargo.lock`: a merge without
+conflict can keep the stack's older pin.
