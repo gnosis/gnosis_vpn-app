@@ -74,6 +74,6 @@ export function balanceWarning(
   return {
     status,
     text:
-      `Balance ${status.toLowerCase()}, as all data is currently allocated. ${ask} to stay connected`,
+      `Balance ${status.toLowerCase()}. ${ask} to stay connected`,
   };
 }

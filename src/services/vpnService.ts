@@ -450,7 +450,7 @@ export type FundingLevel = z.infer<typeof FundingLevelSchema>;
 export const FundingStatusSchema = z.object({
   traffic: FundingLevelSchema,
   gas: FundingLevelSchema,
-  // wxHOPR up to 30 GiB of data in total at the PIX price; null while traffic is good.
+  // wxHOPR up to 30 GiB of available data at the PIX price; null while traffic is good.
   wxhopr_deficit: BigIntStringSchema.nullable(),
   xdai_deficit: BigIntStringSchema.nullable(),
   // wxHOPR the Safe lacks for the next channel top-up pass; informational, never moves traffic.
@@ -480,12 +480,14 @@ export const CapacitySchema = z.object({
 });
 export type Capacity = z.infer<typeof CapacitySchema>;
 
-// The funds paying for exit traffic (the PIX pool): byte_capacity values them at the relay rate, bytes_from_exits is what they buy from exits, total_bytes_at_pix_price is all wxHOPR at the PIX price.
+// The funds paying for exit traffic (the PIX pool): byte_capacity values them at the relay rate, bytes_from_exits is what they buy from exits, total_bytes_at_pix_price is all wxHOPR beyond kept_from_data at the PIX price.
 export const ExitTrafficFundsSchema = z.object({
   stake: BigIntStringSchema,
   byte_capacity: z.number(),
   bytes_from_exits: z.number(),
   total_bytes_at_pix_price: z.number(),
+  // One PIX pool top-up and every target channel's opening stake; absent from daemons that count all wxHOPR as data.
+  kept_from_data: z.string().default("0").transform((s) => BigInt(s)),
   // Wei per byte; zero without a PIX pool.
   price_per_byte: BigIntStringSchema,
 });
