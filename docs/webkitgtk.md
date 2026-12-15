@@ -5,6 +5,9 @@ behaves differently and how the app configures its renderer.
 
 ## Engine quirks
 
+The `modern-web-guidance` skill rates features by Baseline, which is browser
+data; check this list before relying on one.
+
 - **Edge-autoscroll during a native mouse drag.** Once the button-down pointer
   leaves a scroller, WebKitGTK scrolls it, fighting manual `scrollLeft` writes.
   Call `preventDefault()` on `pointerdown` for drag-driven scrollers.
