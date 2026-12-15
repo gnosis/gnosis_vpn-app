@@ -65,7 +65,8 @@ export default function SendAtLeastRow() {
   };
   // The part of the minimum that buys no data; null while the client has not sized it.
   const initializationFee = () => {
-    const kept = funding.preparingSafe()?.balance_recommendation?.kept_from_data;
+    const kept = funding.preparingSafe()?.balance_recommendation
+      ?.kept_from_data;
     if (kept === undefined || kept === 0n) return null;
     const bytes = dataToNearestGb(kept, price());
     return bytes === null ? null : formatDataToSend(bytes);

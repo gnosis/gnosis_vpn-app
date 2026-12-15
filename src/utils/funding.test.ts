@@ -128,8 +128,7 @@ describe("balanceWarning", () => {
     const status = makeStatus("empty", "good", { wxhoprDeficit: 4n * GB });
     expect(balanceWarning(makeBalance(status), null, 2n)).toEqual({
       status: "Empty",
-      text:
-        "Balance empty. Add 2 GB of data to stay connected",
+      text: "Balance empty. Add 2 GB of data to stay connected",
     });
   });
 
@@ -150,8 +149,7 @@ describe("balanceWarning", () => {
   it("warns from the run-mode status before the first balance arrives", () => {
     expect(balanceWarning(null, makeStatus("low", "good"), 1n)).toEqual({
       status: "Low",
-      text:
-        "Balance low. Add data to stay connected",
+      text: "Balance low. Add data to stay connected",
     });
   });
 });

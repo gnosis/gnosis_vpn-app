@@ -83,7 +83,6 @@ export function balanceWarning(
     : `Add ${formatDataToSend(toAdd)} of data`;
   return {
     status,
-    text:
-      `Balance ${status.toLowerCase()}. ${ask} to stay connected`,
+    text: `Balance ${status.toLowerCase()}. ${ask} to stay connected`,
   };
 }

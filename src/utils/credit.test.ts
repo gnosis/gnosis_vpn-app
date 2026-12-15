@@ -194,7 +194,9 @@ describe("creditBreakdown", () => {
     });
     const lines = creditBreakdown(makeBalance(allocations))!;
     expect(
-      lines.slice(-3).map((l) => [l.label, l.bytes, l.pixBytes, l.stake, l.kind]),
+      lines.slice(-3).map((
+        l,
+      ) => [l.label, l.bytes, l.pixBytes, l.stake, l.kind]),
     ).toEqual([
       ["PIX pool", null, 10000n, 50000n, "part"],
       ["Reserved init fee", null, 10n, 50n, "minus"],
