@@ -7,6 +7,15 @@
   `--target aarch64-apple-darwin`)
 - **Format**: `nix fmt` (Deno + rustfmt via Treefmt)
 - **Lint**: `nix develop --command deno lint --fix` (Deno linter for TS/JS)
+- **Install**: `nix develop --command deno install` first; `node_modules` is not
+  committed.
+- **Test**: `nix develop --command deno task test` (tsc + vitest). Rust guards
+  live in `src-tauri/tests/`; CI runs only `serialize_fixtures` and
+  `bundled_icons`, so a new test file also needs that step in
+  `build-binaries.yaml`.
+- **Audit**: `cd src-tauri && nix run ..#audit`.
+- **macOS-only code** (`target_os = "macos"`) doesn't compile on Linux; check it
+  through CI with the `binary:aarch64-darwin` PR label (see `docs/ci.md`).
 - **Preview**: `vite preview` or `npm run serve`
 - **Rust toolchain (cargo, rustc)**: not on `PATH` directly — invoke through
   `nix develop --command <cmd>`. Example:
@@ -17,6 +26,9 @@
 
 **Stack**: Solid.js (frontend) + Tauri 2 (desktop) + TypeScript + Tailwind CSS +
 Vite
+
+**Platforms**: Linux and macOS only. Platform cfgs name the OS; no Windows
+branches. The Windows icon sets `tauri icon` emits stay.
 
 **Structure**:
 
@@ -53,7 +65,17 @@ never hand-edit the output.
 title, short id, country, description) and sanitizes operator text. The tray
 reads those names directly; the status payload carries them as `exit_names`, and
 the frontend's `exitDisplayName`, `destinationTitle`, etc. only look them up, so
-naming rules never go in TypeScript. Country names come from
+naming rules never go in TypeScript.
+
+**Status flow**: the app renders the daemon's latest `Status`; no app-side
+latches beyond those named in `docs/destinationMode.md`. Every `status` emit
+goes through `publish_status` (`src-tauri/src/commands.rs`), and windows hydrate
+from `get_cached_state`. To reach one window only, emit with `emit_to` **and**
+listen on that window's object; target-Any listeners also receive targeted
+events (`docs/window-lifecycle.md`).
+
+**Desktop entry**: notes in `src-tauri/main.desktop` use `{{!-- --}}`; a `#`
+line ships in the installed file. Country names come from
 `src-tauri/src/country_names.rs`, a hand-kept table of the 249 ISO 3166-1
 alpha-2 codes; edit it directly.
 
@@ -65,6 +87,10 @@ alpha-2 codes; edit it directly.
   `createSignal`/`createEffect`/`createMemo`, fine-grained reactivity, prefer
   `<Show>`/`<For>` over if/map.
 - **Styling**: Tailwind utility classes only; no inline styles or CSS modules.
+  Animate with `transition-*` + `starting:`; keyframes in `index.css` only where
+  WebKitGTK can't transition the property. Unlayered rules in `index.css` beat
+  `@layer utilities`, so verify style claims with `getComputedStyle`, not class
+  names. Colours, badges, tooltips and motion follow `docs/ui-conventions.md`.
 - **Naming**: Descriptive camelCase for functions/variables, PascalCase for
   components.
 - **Exports**: Export only what's necessary; use JSDoc for public APIs.
@@ -75,8 +101,17 @@ alpha-2 codes; edit it directly.
 - **Web platform**: Consult the `modern-web-guidance` skill (`.agents/skills/`)
   for HTML/CSS/DOM work. `.mwgrc` targets Baseline `widely` because the runtime
   is WKWebView (macOS ≥ 15) / WebKitGTK, not Chrome; WebKitGTK may still lack
-  features, so try UI changes on Linux. After a `modern-web-guidance` bump, run
-  `deno task mwg:sync` (CI checks it).
+  features, so try UI changes on Linux. Headless Chromium (the
+  `run-gnosis-vpn-app` skill) can't confirm pointer, scroll or focus behaviour;
+  check those in the real app (`docs/webkitgtk.md`). After a
+  `modern-web-guidance` bump, run `deno task mwg:sync` (CI checks it).
+
+- **State machines** (destination mode, window lifecycle): change the spec in
+  `docs/` first, then red tests, then the code.
+
+**More docs**: `docs/logging.md` (log rules, export contract), `docs/ci.md`
+(required checks, build labels), `docs/dependencies.md` (Deno/Renovate/Cargo
+lock handling), `docs/branch-strategy.md`.
 
 **Copilot Instructions**: See `.github/copilot-instructions.md` for extended
 patterns & Do's/Don'ts.

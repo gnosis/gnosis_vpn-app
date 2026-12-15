@@ -45,29 +45,45 @@
               "wireguard_server": "172.30.0.1:51820",
               "source": {
                 "type": "configured"
+              },
+              "overrides": {
+                "configured_meta": {},
+                "configured_gnosis_vpn_server": null,
+                "configured_wireguard_server": null
               }
             },
             "route_health": {
               "state": {
-                "type": "routable"
+                "type": "ready"
               },
               "last_error": null,
-              "walk": {
-                "type": "paths",
-                "walked_at": 0,
-                "count": 3,
-                "distinct_first_relays": 3,
-                "best_relays": [
-                  "0x1111111111111111111111111111111111111111"
-                ],
-                "best_value": 1.0,
-                "return_count": 3,
-                "return_best_relays": [
-                  "0x1111111111111111111111111111111111111111"
-                ],
-                "return_best_value": 1.0
-              },
-              "quick_probe": null
+              "walked_at": 0,
+              "percent_of_best": 100,
+              "quick_probe": {
+                "type": "checked",
+                "checked_at": 0,
+                "versions": {
+                  "api": [
+                    "v1"
+                  ],
+                  "server": "0.7.1"
+                },
+                "api_version": "v1",
+                "load": {
+                  "slots": {
+                    "total": 16,
+                    "available": 10,
+                    "connected": 6
+                  },
+                  "load_avg": {
+                    "one": 0.4,
+                    "five": 0.5,
+                    "fifteen": 0.6,
+                    "nproc": 4
+                  }
+                },
+                "status_rtt": 42
+              }
             }
           },
           {
@@ -90,6 +106,11 @@
               "wireguard_server": "172.30.0.1:51820",
               "source": {
                 "type": "configured"
+              },
+              "overrides": {
+                "configured_meta": {},
+                "configured_gnosis_vpn_server": null,
+                "configured_wireguard_server": null
               }
             },
             "route_health": {
@@ -97,21 +118,106 @@
                 "type": "routable"
               },
               "last_error": null,
-              "walk": {
-                "type": "paths",
-                "walked_at": 0,
-                "count": 3,
-                "distinct_first_relays": 2,
-                "best_relays": [
-                  "0x1111111111111111111111111111111111111111"
-                ],
-                "best_value": 0.42,
-                "return_count": 2,
-                "return_best_relays": [
-                  "0x1111111111111111111111111111111111111111"
-                ],
-                "return_best_value": 0.42
+              "walked_at": 0,
+              "percent_of_best": 72,
+              "quick_probe": null
+            }
+          },
+          {
+            "destination": {
+              "id": "dest-lisbon",
+              "meta": {
+                "name": null,
+                "description": null,
+                "other": {}
               },
+              "geo": {
+                "country": "PT",
+                "source": {
+                  "type": "announced_ip"
+                }
+              },
+              "address": "0x5555555555555555555555555555555555555555",
+              "hops": 1,
+              "gnosis_vpn_server": "172.30.0.1:8000",
+              "wireguard_server": "172.30.0.1:51820",
+              "source": {
+                "type": "configured"
+              },
+              "overrides": {
+                "configured_meta": {},
+                "configured_gnosis_vpn_server": null,
+                "configured_wireguard_server": null
+              }
+            },
+            "route_health": {
+              "state": {
+                "type": "ready"
+              },
+              "last_error": null,
+              "walked_at": 0,
+              "percent_of_best": 15,
+              "quick_probe": {
+                "type": "checked",
+                "checked_at": 0,
+                "versions": {
+                  "api": [
+                    "v1"
+                  ],
+                  "server": "0.7.1"
+                },
+                "api_version": "v1",
+                "load": {
+                  "slots": {
+                    "total": 16,
+                    "available": 12,
+                    "connected": 4
+                  },
+                  "load_avg": {
+                    "one": 0.4,
+                    "five": 0.5,
+                    "fifteen": 0.6,
+                    "nproc": 4
+                  }
+                },
+                "status_rtt": 180
+              }
+            }
+          },
+          {
+            "destination": {
+              "id": "dest-oslo",
+              "meta": {
+                "name": null,
+                "description": null,
+                "other": {}
+              },
+              "geo": {
+                "country": "NO",
+                "source": {
+                  "type": "announced_ip"
+                }
+              },
+              "address": "0x6666666666666666666666666666666666666666",
+              "hops": 1,
+              "gnosis_vpn_server": "172.30.0.1:8000",
+              "wireguard_server": "172.30.0.1:51820",
+              "source": {
+                "type": "configured"
+              },
+              "overrides": {
+                "configured_meta": {},
+                "configured_gnosis_vpn_server": null,
+                "configured_wireguard_server": null
+              }
+            },
+            "route_health": {
+              "state": {
+                "type": "no_route"
+              },
+              "last_error": "walk timed out",
+              "walked_at": 0,
+              "percent_of_best": null,
               "quick_probe": null
             }
           }
@@ -121,11 +227,17 @@
           "type": "disconnected"
         },
         "disconnecting": [],
-        "probe": null,
+        "probes": [],
         "pix_chunk_bytes": 951644160,
         "pix_price_per_byte": "9000000000",
-        "probing": null,
-        "recent": ["dest-zurich"],
+        "recent": [
+          "dest-berlin"
+        ],
+        "mode": {
+          "type": "normal"
+        },
+        "bootstrap_available": false,
+        "other_vpns": [],
         "exit_names": {
           "dest-berlin": {
             "display_name": "Germany",
@@ -139,6 +251,20 @@
             "title": "dest-zurich",
             "short_id": "22222",
             "country": "Switzerland",
+            "description": null
+          },
+          "dest-lisbon": {
+            "display_name": "Portugal",
+            "title": "dest-lisbon",
+            "short_id": "55555",
+            "country": "Portugal",
+            "description": null
+          },
+          "dest-oslo": {
+            "display_name": "Norway",
+            "title": "dest-oslo",
+            "short_id": "66666",
+            "country": "Norway",
             "description": null
           }
         }
@@ -180,17 +306,10 @@
   "packageVersion": "0.78.0",
   "states": {
     "inUseByOtherUser": {
-      "Ok": {
-        "run_mode": "InUseByOtherUser",
-        "destinations": [],
-        "target_destination": null,
-        "connected": null,
-        "connecting": null,
-        "reconnecting": null,
-        "disconnecting": [],
-        "probe": null
-      }
+      "Err": "in_use_by_other_user"
     },
-    "serviceNotRunning": { "Err": "service_not_running" }
+    "serviceNotRunning": {
+      "Err": "service_not_running"
+    }
   }
 }

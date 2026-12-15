@@ -37,3 +37,13 @@ variants it does not know, so a client that answers with a new variant breaks an
 older app at the first poll. Whenever a client change adds a `Response` variant,
 the app release that carries the matching ipc pin must reach users **before**
 that client release.
+
+Users get app and service only through the installer, which pairs them: its
+snapshot and release builds fail when the app's pinned `gnosis_vpn-ipc` and the
+client speak different `PROTOCOL_VERSION`s (`protocol.rs` and `traffic.rs`). An
+app PR pinned to a protocol no client release speaks yet is therefore not a
+release blocker; that pairing is the installer's job. A mismatch bites only on a
+hand-assembled host, so test an app PR against the newest service of its line.
+
+The check compares protocol versions only. A `Response` variant added without a
+protocol bump passes it, so the release order above still applies.
