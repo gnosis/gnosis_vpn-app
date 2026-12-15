@@ -100,6 +100,9 @@ export function createScreenSelector(): (
           deployError,
         ];
       }
+      // A node being onboarded has no connection, so its sync is due again.
+      syncScreenSpent = false;
+      delayingSince = null;
       return [AppScreen.Onboarding, "Onboarding", null];
     }
     if (syncScreenSpent) {
@@ -134,7 +137,11 @@ export function createScreenSelector(): (
 
     // delay initial screen as long as no interaction makes sense
     const delay = findDelayReason(status);
-    if (!delay) return moveOn();
+    if (!delay) {
+      // The budget is per wait: a later one must not start already spent.
+      delayingSince = null;
+      return moveOn();
+    }
     delayingSince ??= Date.now();
     if (Date.now() - delayingSince > MAXIMUM_DELAY_TIME) {
       logWarn(
