@@ -110,6 +110,33 @@ Notes:
 - **L13.** Neither tauri nor tao handles SIGTERM, so the app installs its own
   handler that runs the Exit handler.
 
+## Events and status hydration
+
+**Targeting.** In Tauri v2 a listener registered for target Any receives every
+emit, `emit_to`-targeted ones included, and the module-level `listen()` from
+`@tauri-apps/api/event` registers for Any. Keeping an event to one window takes
+both halves:
+
+- emit with `emit_to("<label>", …)` (Rust) or `emitTo` (JS). `WebviewWindow`'s
+  own `emit()` is a broadcast despite the handle.
+- listen with `getCurrentWebviewWindow().listen(…)`.
+
+Window-scoped today: `settings:open`, `traffic:open`, `traffic:closed`, all sent
+to `main`. Broadcast on purpose, because every listener wants them: `status`,
+`balance`, `service_info`, `settings-changed`, `os-theme-changed` and the update
+install status.
+
+**Hydration.** A webview that loads late has missed every earlier emit, so it
+starts from `get_cached_state` and then follows the events. That only works if
+the cache holds whatever the event carried:
+
+- every `status` emit goes through `publish_status` in
+  `src-tauri/src/commands.rs`, which writes `AppStateCache` and then emits;
+  never `app.emit("status", …)` directly.
+- `balance` and `service_info` land in the same cache.
+- `settings:open` is held in `PendingSettings` as well and taken once through
+  `take_settings_target`, for a webview that has no listener yet.
+
 ## Sources
 
 - **[M1]** `applicationShouldHandleReopen(_:hasVisibleWindows:)`: "sent whenever

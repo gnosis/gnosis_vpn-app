@@ -9,7 +9,7 @@ VPN UI application.
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
 - **Build Tool**: Vite
-- **Target**: Cross-platform desktop application (using Tauri)
+- **Target**: Linux and macOS desktop application (using Tauri)
 
 ## Code Style & Standards
 
@@ -126,6 +126,9 @@ const MyComponent = () => {
 - Mix styling approaches (stick to Tailwind)
 - Mutate state directly (use signals/stores)
 - Ignore TypeScript errors
+- Suggest pinning the `gnosis_vpn-client` git dependency with `rev =`;
+  `branch = "main"` is intended and `Cargo.lock` pins the commit
+- Suggest replacing a window-targeted `emit_to` with a broadcast `emit`
 
 ## Import Path Aliases
 

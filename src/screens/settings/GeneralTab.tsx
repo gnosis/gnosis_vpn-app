@@ -90,10 +90,8 @@ async function exportLogs() {
   try {
     const downloadsPath = await downloadDir();
     const defaultPath = await join(downloadsPath, logBundleFileName());
-    const dest = await save({
-      defaultPath,
-      filters: [{ name: "Zstandard archive", extensions: ["zst"] }],
-    });
+    // No filter: macOS hides a filtered extension, showing the bundle as a plain `.log`.
+    const dest = await save({ defaultPath });
     if (!dest) {
       logInfo("Log export canceled in save dialog");
       setExportError("Export canceled");

@@ -3,6 +3,18 @@
 (() => {
   const fixture = globalThis.__GVPN_FIXTURE__ ?? {};
   const label = fixture.windowLabel ?? "main";
+
+  // A 0 timestamp means "now": results older than 5 min read as never measured, so a static one would rot.
+  const stampNow = (node, now) => {
+    if (node === null || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      const isZeroStamp = (key === "checked_at" || key === "walked_at") &&
+        value === 0;
+      if (isZeroStamp) node[key] = now;
+      else stampNow(value, now);
+    }
+  };
+  stampNow(fixture, Date.now());
   let cbId = 0;
   const callbacks = new Map(); // transformCallback id -> fn
   const eventListeners = new Map(); // event name -> Set<handler id>
@@ -24,6 +36,7 @@
     showDetailedMetrics: false,
     showExitCost: true,
     advancedView: false,
+    bootstrapMode: false,
     theme: "auto",
     ...(fixture.settings ?? {}),
   };

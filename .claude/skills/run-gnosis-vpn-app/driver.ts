@@ -9,6 +9,7 @@
 // Flags:
 //   --fixture <path>   fixture JSON (default: fixture.json next to this file)
 //   --size <WxH>       viewport, default 360x612 (the main window)
+//   --port <n>         Vite port, default 1420; another port avoids other checkouts' dev servers
 //
 // Steps (executed in order, after navigation and app mount):
 //   shot <file.png>    capture screenshot
@@ -26,7 +27,6 @@
 
 const skillDir = new URL(".", import.meta.url);
 const repoRoot = new URL("../../../", skillDir);
-const DEV_URL = "http://localhost:1420";
 
 function repoPath(rel: string): string {
   return new URL(rel, repoRoot).pathname;
@@ -38,10 +38,12 @@ function repoPath(rel: string): string {
 const args = [...Deno.args];
 let fixturePath = new URL("fixture.json", skillDir).pathname;
 let width = 360, height = 612;
+let port = 1420;
 const steps: string[][] = [];
 while (args.length) {
   const a = args.shift()!;
   if (a === "--fixture") fixturePath = args.shift()!;
+  else if (a === "--port") port = Number(args.shift()!);
   else if (a === "--size") {
     const [w, h] = args.shift()!.split("x").map(Number);
     width = w;
@@ -56,6 +58,7 @@ while (args.length) {
   }
 }
 if (steps.length === 0) steps.push(["shot", "app.png"]);
+const DEV_URL = `http://localhost:${port}`;
 
 // --- generate index.browser.html ---------------------------------------------
 const indexHtml = await Deno.readTextFile(repoPath("index.html"));
@@ -214,7 +217,7 @@ try {
   if (!(await serving())) {
     console.error("starting vite dev server…");
     devServer = new Deno.Command("deno", {
-      args: ["task", "dev"],
+      args: ["task", "dev", "--port", String(port)],
       cwd: repoPath("."),
       stdout: "null",
       stderr: "null",
