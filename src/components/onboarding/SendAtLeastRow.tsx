@@ -28,6 +28,7 @@ function InitializationFeeInfo() {
           <p>{FEE_USE}</p>
         </div>
       }
+      position="bottom"
       triggerClass="w-fit shrink-0"
     >
       <span
