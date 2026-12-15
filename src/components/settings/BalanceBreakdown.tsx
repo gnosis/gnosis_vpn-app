@@ -4,8 +4,11 @@ import { formatXdai, humanWxhoprParts } from "@src/utils/hopli.ts";
 
 const ROW_CLASS: Record<CreditLine["kind"], string> = {
   part: "text-text-soft",
+  minus: "border-t border-border text-text-soft",
   sum: "border-t border-border font-semibold text-text-primary",
 };
+
+const sign = (line: CreditLine) => line.kind === "minus" ? "−" : "";
 
 /** The EOA's xDAI, then each allocation's data at the relay rate and at the PIX price, and its wxHOPR, with the totals without and with the PIX pool. */
 export default function BalanceBreakdown(
@@ -53,10 +56,10 @@ export default function BalanceBreakdown(
                 <td class="py-0.5 pl-3 text-right font-figures whitespace-nowrap tabular-nums">
                   {line.pixBytes === null
                     ? "—"
-                    : formatCreditPrecise(line.pixBytes)}
+                    : sign(line) + formatCreditPrecise(line.pixBytes)}
                 </td>
                 <td class="py-0.5 pl-3 text-right font-figures whitespace-nowrap tabular-nums">
-                  {humanWxhoprParts(line.stake).amount}
+                  {sign(line) + humanWxhoprParts(line.stake).amount}
                 </td>
               </tr>
             )}

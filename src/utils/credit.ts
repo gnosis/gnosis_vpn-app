@@ -91,7 +91,7 @@ export function computeEffectiveCredit(balance: BalanceResponse): bigint {
   );
 }
 
-/** One line of {@link creditBreakdown}: an allocation or a sum of the lines above it. */
+/** One line of {@link creditBreakdown}: an allocation, a sum of the lines above it, or an amount taken off them. */
 export interface CreditLine {
   label: string;
   /** At the relay rate; null for lines holding the PIX pool, which never pays relays. */
@@ -99,7 +99,7 @@ export interface CreditLine {
   /** At the PIX price; null without one. */
   pixBytes: bigint | null;
   stake: bigint;
-  kind: "part" | "sum";
+  kind: "part" | "sum" | "minus";
 }
 
 /** Each allocation, the total without the PIX pool, the reserved init fee and the total left for data; null before allocations arrive. */
@@ -143,7 +143,7 @@ export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
       bytes: null,
       pixBytes: price > 0n ? reserved / price : null,
       stake: reserved,
-      kind: "part",
+      kind: "minus",
     },
     {
       label: "Total",
