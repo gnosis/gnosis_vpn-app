@@ -100,6 +100,8 @@ export interface CreditLine {
   pixBytes: bigint | null;
   stake: bigint;
   kind: "part" | "sum" | "minus";
+  /** A part whose label stands out like a sum's. */
+  boldLabel?: boolean;
 }
 
 /** Each allocation, the total without the PIX pool, the reserved init fee and the total left for data; null before allocations arrive. */
@@ -132,7 +134,7 @@ export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
     line("Safe", [caps.safe]),
     line("Channels", channels),
     line("Without PIX pool", held, "sum"),
-    line("PIX pool", [exit]),
+    { ...line("PIX pool", [exit]), boldLabel: true },
   ];
   const reserved = exit.kept_from_data;
   if (reserved === 0n) return [...lines, all];
@@ -144,6 +146,7 @@ export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
       pixBytes: price > 0n ? reserved / price : null,
       stake: reserved,
       kind: "minus",
+      boldLabel: true,
     },
     {
       label: "Total",

@@ -4,7 +4,7 @@ import { formatXdai, humanWxhoprParts } from "@src/utils/hopli.ts";
 
 const ROW_CLASS: Record<CreditLine["kind"], string> = {
   part: "text-text-soft",
-  minus: "border-t border-border text-text-soft",
+  minus: "text-text-soft",
   sum: "border-t border-border font-semibold text-text-primary",
 };
 
@@ -46,7 +46,9 @@ export default function BalanceBreakdown(
                 <th
                   scope="row"
                   class="py-0.5 text-left whitespace-nowrap"
-                  classList={{ "font-normal": line.kind !== "sum" }}
+                  classList={{
+                    "font-normal": line.kind !== "sum" && !line.boldLabel,
+                  }}
                 >
                   {line.label}
                 </th>
