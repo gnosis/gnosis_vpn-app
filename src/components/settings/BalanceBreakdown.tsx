@@ -9,6 +9,11 @@ const ROW_CLASS: Record<CreditLine["kind"], string> = {
 };
 
 const sign = (line: CreditLine) => line.kind === "minus" ? "−" : "";
+// The formatter takes amounts only; a total under the fee is negative.
+const wxhopr = (stake: bigint) =>
+  stake < 0n
+    ? `−${humanWxhoprParts(-stake).amount}`
+    : humanWxhoprParts(stake).amount;
 
 /** The EOA's xDAI, then each allocation's data at the relay rate and at the PIX price, and its wxHOPR, with the totals without and with the PIX pool. */
 export default function BalanceBreakdown(
@@ -61,7 +66,7 @@ export default function BalanceBreakdown(
                     : sign(line) + formatCreditPrecise(line.pixBytes)}
                 </td>
                 <td class="py-0.5 pl-3 text-right font-figures whitespace-nowrap tabular-nums">
-                  {sign(line) + humanWxhoprParts(line.stake).amount}
+                  {sign(line) + wxhopr(line.stake)}
                 </td>
               </tr>
             )}

@@ -141,7 +141,7 @@ export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
   return [
     ...lines,
     {
-      label: "Reserved activation fee",
+      label: "Reserved",
       bytes: null,
       pixBytes: price > 0n ? reserved / price : null,
       stake: reserved,
@@ -152,7 +152,8 @@ export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
       label: "Total",
       bytes: null,
       pixBytes: price > 0n ? BigInt(exit.total_bytes_at_pix_price) : null,
-      stake: all.stake > reserved ? all.stake - reserved : 0n,
+      // Negative while the funds are under the fee; the data left stops at zero.
+      stake: all.stake - reserved,
       kind: "sum",
     },
   ];

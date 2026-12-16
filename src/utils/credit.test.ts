@@ -199,9 +199,18 @@ describe("creditBreakdown", () => {
       ) => [l.label, l.bytes, l.pixBytes, l.stake, l.kind]),
     ).toEqual([
       ["PIX pool", null, 10000n, 50000n, "part"],
-      ["Reserved activation fee", null, 10n, 50n, "minus"],
+      ["Reserved", null, 10n, 50n, "minus"],
       ["Total", null, 10030n, 50150n, "sum"],
     ]);
+  });
+
+  it("shows funds under the fee as a negative total with no data left", () => {
+    const allocations = makeAllocations({
+      safe: makeCapacity(20, 200n),
+      exit_traffic: makeExitFunds(5000, 100n, 10000, 0, 5n, 500n),
+    });
+    const total = creditBreakdown(makeBalance(allocations))!.slice(-1)[0];
+    expect([total.pixBytes, total.stake]).toEqual([0n, -200n]);
   });
 
   it("has no PIX-price figures without a PIX price", () => {
