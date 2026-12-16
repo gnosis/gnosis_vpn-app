@@ -18,7 +18,7 @@ import { useFunding } from "@src/screens/settings/useFunding.ts";
 const FEE_USE = "Used to set up all channels and the privacy pool.";
 const FEE_ONCE = "Taken off your top-up only once.";
 
-function InitializationFeeInfo() {
+function ActivationFeeInfo() {
   const descriptionId = createUniqueId();
   return (
     <Tooltip
@@ -34,7 +34,7 @@ function InitializationFeeInfo() {
       <span
         class="inline-flex cursor-help text-text-subtle"
         tabIndex={0}
-        aria-label="One time initialization fee"
+        aria-label="One time Activation Fee"
         aria-describedby={descriptionId}
       >
         <SettingIcon name="info" size={12} />
@@ -64,7 +64,7 @@ export default function SendAtLeastRow() {
     return bytes === null ? "—" : formatDataToSend(bytes);
   };
   // The part of the minimum that buys no data; null while the client has not sized it.
-  const initializationFee = () => {
+  const activationFee = () => {
     const kept = funding.preparingSafe()?.balance_recommendation
       ?.kept_from_data;
     if (kept === undefined || kept === 0n) return null;
@@ -91,14 +91,14 @@ export default function SendAtLeastRow() {
           <span class="text-xs leading-4 text-text-subtle">
             to initialize the VPN
           </span>
-          <Show when={initializationFee()}>
+          <Show when={activationFee()}>
             {(fee) => (
               <span class="flex items-center gap-1 text-[11px] leading-4 text-text-subtle">
-                One time initialization fee:
+                One time Activation Fee:
                 <span class="cursor-text font-figures font-bold text-text-primary select-text">
                   {fee()}
                 </span>
-                <InitializationFeeInfo />
+                <ActivationFeeInfo />
               </span>
             )}
           </Show>

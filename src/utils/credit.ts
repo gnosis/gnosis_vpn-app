@@ -104,7 +104,7 @@ export interface CreditLine {
   boldLabel?: boolean;
 }
 
-/** Each allocation, the total without the PIX pool, the reserved init fee and the total left for data; null before allocations arrive. */
+/** Each allocation, the total without the PIX pool, the reserved Activation Fee and the total left for data; null before allocations arrive. */
 export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
   const caps = balance.capacity_allocations;
   if (!caps) return null;
@@ -141,7 +141,7 @@ export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
   return [
     ...lines,
     {
-      label: "Reserved init fee",
+      label: "Reserved Activation Fee",
       bytes: null,
       pixBytes: price > 0n ? reserved / price : null,
       stake: reserved,
