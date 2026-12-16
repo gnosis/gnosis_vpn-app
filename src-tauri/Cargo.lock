@@ -4127,7 +4127,7 @@ dependencies = [
 [[package]]
 name = "edgli"
 version = "5.4.0"
-source = "git+https://github.com/hoprnet/edge-client.git?branch=mj%2Fpix-kept-min-channels#630abfc7d85a639ce941859a2af84f5c6996b0b7"
+source = "git+https://github.com/hoprnet/edge-client.git?branch=main#4d70dea1c1668a54b831f4b836ab17b01f00ad4e"
 dependencies = [
  "anyhow",
  "async-signal",
@@ -5150,7 +5150,7 @@ dependencies = [
 [[package]]
 name = "gnosis_vpn-ipc"
 version = "1.4.2"
-source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=mj%2Fpix-data-left#162962a5f6f823e76de74f7deed609b653c18f70"
+source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#09d7ed9fd645f897dcb007b917e86655d77a74e1"
 dependencies = [
  "base64 0.23.1",
  "humantime",
@@ -5164,7 +5164,7 @@ dependencies = [
 [[package]]
 name = "gnosis_vpn-lib"
 version = "1.4.2"
-source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=mj%2Fpix-data-left#162962a5f6f823e76de74f7deed609b653c18f70"
+source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#09d7ed9fd645f897dcb007b917e86655d77a74e1"
 dependencies = [
  "async-trait",
  "backon",
