@@ -15,33 +15,27 @@ import { SettingsCard } from "@src/components/settings/SettingsGroup.tsx";
 import TokenNote from "@src/components/settings/TokenNote.tsx";
 import { useFunding } from "@src/screens/settings/useFunding.ts";
 
-const FEE_USE = "Used to set up all channels and the privacy pool.";
-const FEE_ONCE = "Taken off your top-up only once.";
+const ACTIVATION_COST_USE = "Used to set up payments to the network";
 
 function ActivationFeeInfo() {
   const descriptionId = createUniqueId();
   return (
     <Tooltip
-      content={
-        <div class="flex flex-col gap-1">
-          <p>{FEE_ONCE}</p>
-          <p>{FEE_USE}</p>
-        </div>
-      }
+      content={<p>{ACTIVATION_COST_USE}</p>}
       position="bottom"
       triggerClass="w-fit shrink-0"
     >
       <span
         class="inline-flex cursor-help text-text-subtle"
         tabIndex={0}
-        aria-label="One time activation fee"
+        aria-label="One-time activation cost"
         aria-describedby={descriptionId}
       >
         <SettingIcon name="info" size={12} />
       </span>
       {/* Always in the DOM so the description resolves on focus; the portalled bubble mounts too late for that. */}
       <span id={descriptionId} class="sr-only">
-        {FEE_ONCE} {FEE_USE}
+        {ACTIVATION_COST_USE}
       </span>
     </Tooltip>
   );
@@ -94,7 +88,7 @@ export default function SendAtLeastRow() {
           <Show when={activationFee()}>
             {(fee) => (
               <span class="flex items-center gap-1 text-[11px] leading-4 text-text-subtle">
-                One time activation fee:
+                One-time activation cost:
                 <span class="cursor-text font-figures font-bold text-text-primary select-text">
                   {fee()}
                 </span>
