@@ -11,6 +11,7 @@ import {
 } from "../utils/destinations.ts";
 import { logError } from "../utils/appLog.ts";
 import { connectButtonLook, isBlockedByOtherVpn } from "../utils/status.ts";
+import { cannotPayToConnect } from "../utils/funding.ts";
 
 export default function ConnectButton() {
   const [appState, appActions] = useAppStore();
@@ -44,12 +45,17 @@ export default function ConnectButton() {
     )
   );
 
+  const unfunded = createMemo(() =>
+    !isActive() && cannotPayToConnect(appState.balance, appState.pixChunkBytes)
+  );
+
   // Disabled while loading needs no reason: that clears by itself in a moment.
   const disabledReason = createMemo((): string | null => {
     if (isActive()) return null;
     if (isBlockedByOtherVpn(appState)) {
       return `Turn off the other VPN (${appState.otherVpns.join(", ")}) first`;
     }
+    if (unfunded()) return "Add data to connect";
     if (displayedId() === null) return "No location is ready yet";
     return targetBlocker();
   });
@@ -81,9 +87,9 @@ export default function ConnectButton() {
         variant={isBlockedByOtherVpn(appState) ? "secondary" : look().variant}
         onClick={() => void handleClick()}
         disabled={appState.isLoading || isBlockedByOtherVpn(appState) ||
-          !(isActive() || targetBlocker() === null)}
+          unfunded() || !(isActive() || targetBlocker() === null)}
       >
-        {look().label}
+        {unfunded() ? "Not enough balance to connect" : look().label}
       </Button>
     </Tooltip>
   );

@@ -6,6 +6,7 @@ import {
   clampLabel,
   easeInOut,
   issueCaption,
+  isUnfunded,
   stageStep,
   stepCap,
   stepStart,
@@ -78,6 +79,23 @@ describe("advanceProgress", () => {
 
   it("starts a step-less attempt at the beginning", () => {
     expect(run(0, null, 1)).toBeLessThan(stepStart("securing"));
+  });
+});
+
+describe("isUnfunded", () => {
+  const connecting = (type: "insufficient_funds" | "payment_failed") => ({
+    type: "connecting" as const,
+    destination: "berlin",
+    since: 0,
+    step: "paying_requested" as const,
+    issue: { kind: { type }, attempts: 1, message: "deposit refused" },
+    pix: null,
+  });
+
+  it("is only an attempt short of funds", () => {
+    expect(isUnfunded(connecting("insufficient_funds"))).toBe(true);
+    expect(isUnfunded(connecting("payment_failed"))).toBe(false);
+    expect(isUnfunded({ type: "disconnected" })).toBe(false);
   });
 });
 

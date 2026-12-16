@@ -67,6 +67,7 @@ import {
 
 import { type EndOfLife, useSettingsStore } from "@src/stores/settingsStore.ts";
 import { deriveVPNStatus } from "@src/utils/status.ts";
+import { isUnfunded } from "@src/utils/connectStage.ts";
 import { shortAddress } from "../utils/shortAddress.ts";
 import { stepTowardsFloor } from "@src/utils/syncProgress.ts";
 import {
@@ -487,6 +488,20 @@ export function createAppStore(): AppStoreTuple {
     reconcileProbe(pendingModeAppState);
     runQuickProbes(pendingModeAppState);
     runAutoSearch();
+    stopWhenUnfunded(response.connection);
+  };
+
+  // One disconnect per unfunded attempt; rearmed once the daemon stops reporting it.
+  let unfundedStopIssued = false;
+  const stopWhenUnfunded = (connection: Connection) => {
+    if (!isUnfunded(connection)) {
+      unfundedStopIssued = false;
+      return;
+    }
+    if (unfundedStopIssued) return;
+    unfundedStopIssued = true;
+    logWarn("Not enough funds to pay the exit, disconnecting");
+    void actions.disconnect();
   };
 
   // Retry cadence when the daemon could not open the probe yet, e.g. its edge client is still starting.

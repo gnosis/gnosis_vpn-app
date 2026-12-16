@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   balanceWarning,
+  cannotPayToConnect,
   dataToNearestGb,
   dataToSend,
   dataToStart,
@@ -67,6 +68,33 @@ describe("deriveTrafficStatus", () => {
     expect(deriveTrafficStatus(balance, makeStatus("empty", "empty"))).toBe(
       "Sufficient",
     );
+  });
+});
+
+describe("cannotPayToConnect", () => {
+  const withDataLeft = (bytes: number, price: bigint) =>
+    ({
+      capacity_allocations: {
+        exit_traffic: {
+          total_bytes_at_pix_price: bytes,
+          price_per_byte: price,
+        },
+      },
+    }) as unknown as BalanceResponse;
+
+  it("is data left under one chunk", () => {
+    expect(cannotPayToConnect(withDataLeft(99, 9n), 100)).toBe(true);
+    expect(cannotPayToConnect(withDataLeft(100, 9n), 100)).toBe(false);
+  });
+
+  it("is no data left while the chunk size is unknown", () => {
+    expect(cannotPayToConnect(withDataLeft(0, 9n), null)).toBe(true);
+    expect(cannotPayToConnect(withDataLeft(1, 9n), null)).toBe(false);
+  });
+
+  it("is never without a balance or a PIX price", () => {
+    expect(cannotPayToConnect(null, 100)).toBe(false);
+    expect(cannotPayToConnect(withDataLeft(0, 0n), 100)).toBe(false);
   });
 });
 

@@ -34,6 +34,16 @@ export function deriveTrafficStatus(
   return status ? toStatusText(status.traffic) : "Sufficient";
 }
 
+/** The data left can't pay for one PIX chunk; false while the balance or the PIX price is unknown. */
+export function cannotPayToConnect(
+  balance: BalanceResponse | null,
+  chunkBytes: number | null,
+): boolean {
+  const exit = balance?.capacity_allocations?.exit_traffic;
+  if (!exit || exit.price_per_byte <= 0n) return false;
+  return exit.total_bytes_at_pix_price < Math.max(chunkBytes ?? 0, 1);
+}
+
 /** Rounds `amount` up to the next multiple of `step`. */
 export function roundUpToStep(amount: bigint, step: bigint): bigint {
   return ((amount + step - 1n) / step) * step;
