@@ -187,7 +187,7 @@ describe("creditBreakdown", () => {
       ]);
   });
 
-  it("ends with the reserved Activation Fee and the total left for data", () => {
+  it("ends with the reserved activation fee and the total left for data", () => {
     const allocations = makeAllocations({
       safe: makeCapacity(20, 200n),
       exit_traffic: makeExitFunds(5000, 50000n, 10000, 10030, 5n, 50n),
@@ -199,7 +199,7 @@ describe("creditBreakdown", () => {
       ) => [l.label, l.bytes, l.pixBytes, l.stake, l.kind]),
     ).toEqual([
       ["PIX pool", null, 10000n, 50000n, "part"],
-      ["Reserved Activation Fee", null, 10n, 50n, "minus"],
+      ["Reserved activation fee", null, 10n, 50n, "minus"],
       ["Total", null, 10030n, 50150n, "sum"],
     ]);
   });

@@ -34,7 +34,7 @@ function ActivationFeeInfo() {
       <span
         class="inline-flex cursor-help text-text-subtle"
         tabIndex={0}
-        aria-label="One time Activation Fee"
+        aria-label="One time activation fee"
         aria-describedby={descriptionId}
       >
         <SettingIcon name="info" size={12} />
@@ -94,7 +94,7 @@ export default function SendAtLeastRow() {
           <Show when={activationFee()}>
             {(fee) => (
               <span class="flex items-center gap-1 text-[11px] leading-4 text-text-subtle">
-                One time Activation Fee:
+                One time activation fee:
                 <span class="cursor-text font-figures font-bold text-text-primary select-text">
                   {fee()}
                 </span>
