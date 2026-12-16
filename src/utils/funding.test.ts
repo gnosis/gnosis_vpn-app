@@ -3,6 +3,7 @@ import {
   balanceWarning,
   dataToNearestGb,
   dataToSend,
+  dataToStart,
   deriveTrafficStatus,
   formatDataToSend,
   roundUpToStep,
@@ -99,6 +100,20 @@ describe("dataToSend", () => {
 
   it("reads as whole GB", () => {
     expect(formatDataToSend(15n * GB)).toBe("15 GB");
+  });
+});
+
+describe("dataToStart", () => {
+  const GB = 1024n ** 3n;
+
+  it("rounds the data to send up to the next 10 GB", () => {
+    expect(dataToStart(23n * GB + 1n, 1n)).toBe(30n * GB);
+    expect(dataToStart(30n * GB, 1n)).toBe(30n * GB);
+    expect(dataToStart(1n, 1n)).toBe(10n * GB);
+  });
+
+  it("has no answer without a PIX price", () => {
+    expect(dataToStart(10n ** 18n, 0n)).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@ import { useAppStore } from "@src/stores/appStore.ts";
 import { formatCreditCompact, sumCapacityStake } from "@src/utils/credit.ts";
 import {
   dataToNearestGb,
-  dataToSend,
+  dataToStart,
   formatDataToSend,
 } from "@src/utils/funding.ts";
 import DataAmount from "@src/components/common/DataAmount.tsx";
@@ -60,7 +60,7 @@ export default function SendAtLeastRow() {
   // The client's minimum to start; it stays put while funds arrive.
   const minimum = () => {
     const wxhopr = funding.preparingSafe()?.balance_recommendation?.wxhopr;
-    const bytes = wxhopr === undefined ? null : dataToSend(wxhopr, price());
+    const bytes = wxhopr === undefined ? null : dataToStart(wxhopr, price());
     return bytes === null ? "—" : formatDataToSend(bytes);
   };
   // The part of the minimum that buys no data; null while the client has not sized it.

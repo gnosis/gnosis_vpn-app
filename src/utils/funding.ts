@@ -51,6 +51,15 @@ export function dataToSend(
   );
 }
 
+/** The amount to start with: {@link dataToSend} rounded up to the next 10 GB. */
+export function dataToStart(
+  wxhopr: bigint,
+  pricePerByte: bigint,
+): bigint | null {
+  const bytes = dataToSend(wxhopr, pricePerByte);
+  return bytes === null ? null : roundUpToStep(bytes, 10n * BYTES_PER_GB);
+}
+
 /** `wxhopr` as data at the PIX `pricePerByte`, to the closest whole GB; null without a price. */
 export function dataToNearestGb(
   wxhopr: bigint,
