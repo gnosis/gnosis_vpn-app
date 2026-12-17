@@ -150,9 +150,9 @@ is already total.
 draws its grade: confirmed bars filled and colored green, green, orange, red; an
 unconfirmed exit's outlined in neutral; none for a blocked one, whose row or
 card names the reason instead (No route, Full, Not responding, …). No word sits
-next to them. The tooltip gives the score and each weighted input's points, e.g.
-"Score 72 of 100: path 80, latency 65, last session 70", and adds "not checked
-yet" for an unconfirmed exit.
+next to them. The tooltip gives the score and each measured, weighted input's
+points, e.g. "Score 72 of 100: path 80, latency 65, last session 70", and adds
+"not checked yet" for an unconfirmed exit.
 
 **The open list re-sorts on a grade change.** Its rows hold their order until
 the frozen order is no longer sorted by bars (blocked last), then take the

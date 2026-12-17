@@ -22,7 +22,6 @@ import { connectButtonLook, isBlockedByOtherVpn } from "@src/utils/status.ts";
 import {
   exitDisplayName,
   exitShortId,
-  isReady,
   isReadyForDisplay,
   isSelectable,
   isSortedByGrade,
@@ -35,7 +34,6 @@ import {
   type RouteGrade,
   routeGrades,
   sortAlphaDestinations,
-  sortByGrade,
 } from "@src/utils/destinations.ts";
 import GnosisMark from "../common/GnosisMark.tsx";
 import PageHeader from "../common/PageHeader.tsx";
@@ -74,7 +72,7 @@ export default function ExitNodeList(props: {
   ): QuickProbeVerdict =>
     isBlockedByOtherVpn(appState)
       ? { kind: "blocked", reason: OTHER_VPN_REASON }
-      : quickProbeVerdict(state, context, Date.now());
+      : quickProbeVerdict(state, context);
 
   const [query, setQuery] = createSignal("");
   // exit rows that fit below the list's top without scrolling; null until laid out
@@ -120,8 +118,8 @@ export default function ExitNodeList(props: {
 
   const sortedDestinations = createMemo(() => {
     const context = rankContext(appState);
-    const byQuality = () =>
-      sortByGrade(appState.destinations, context, Date.now());
+    // the daemon lists destinations best first
+    const byQuality = () => appState.availableDestinations;
     switch (settings.exitNodeSortOrder) {
       case "alpha":
         return sortAlphaDestinations(
@@ -140,9 +138,7 @@ export default function ExitNodeList(props: {
     }
   });
 
-  const grades = createMemo(() =>
-    routeGrades(appState.destinations, rankContext(appState), Date.now())
-  );
+  const grades = createMemo(() => routeGrades(appState.destinations));
 
   // Re-sorts only on membership, Recent's reorders, Quality's bars or a tab switch, so rows don't churn.
   const [frozenList, setFrozenList] = createSignal(sortedDestinations());
@@ -164,7 +160,7 @@ export default function ExitNodeList(props: {
     // the history's order is connections, not health, so it moves only when one is made
     const historyReordered = settings.exitNodeSortOrder === "recent" &&
       !query().trim() && next.some((d, i) => d.id !== prev[i]?.id);
-    // Quality follows the bars, but percent or latency within one bar count moves nothing
+    // Quality follows the bars, but score changes within one bar count move nothing
     const barsOutOfOrder = settings.exitNodeSortOrder === "best" &&
       !query().trim() && !isSortedByGrade(prev.map((d) => d.id), grades());
     if (membershipChanged || historyReordered || barsOutOfOrder) {
@@ -354,7 +350,7 @@ export default function ExitNodeList(props: {
   const autoTarget = () => {
     const pick = view().autoPick;
     return pick &&
-        isReady(appState.destinations[pick.id], rankContext(appState))
+        isSelectable(appState.destinations[pick.id], rankContext(appState))
       ? pick.id
       : null;
   };

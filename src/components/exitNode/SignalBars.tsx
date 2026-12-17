@@ -1,4 +1,8 @@
 import { For, Show } from "solid-js";
+import type {
+  ExitQuality,
+  QualityInputKind,
+} from "@src/services/vpnService.ts";
 import type { RouteGrade } from "@src/utils/destinations.ts";
 import CardTooltip from "./CardTooltip.tsx";
 
@@ -12,27 +16,36 @@ const BAND_COLOR: Record<1 | 2 | 3 | 4, string> = {
   1: "text-status-bad",
 };
 
-function latencyText(rttFactor: number): string {
-  if (rttFactor < 1.05) return "the fastest latency";
-  return `${rttFactor.toFixed(1)}× the fastest latency`;
+const INPUT_NAME: Record<QualityInputKind, string> = {
+  path_value: "path",
+  status_rtt_ms: "latency",
+  last_session_mib_per_sec: "last session",
+  free_slots_share: "free slots",
+  load_per_core: "load",
+  exit_channels: "channels",
+};
+
+/** The score and what was measured toward it; weight-0 inputs are only logged by the daemon. */
+function scoreText(quality: ExitQuality): string {
+  const parts = quality.inputs
+    .filter((input) => input.weight > 0 && input.value !== null)
+    .map((input) => `${INPUT_NAME[input.kind]} ${input.points}`);
+  const score = `Score ${quality.score} of 100`;
+  return parts.length === 0 ? score : `${score}: ${parts.join(", ")}`;
 }
 
 function label(grade: RouteGrade): string {
   switch (grade.kind) {
     case "confirmed":
-      return `Route ${grade.bars} of ${BAR_COUNT}: path ${grade.percentOfBest}% of the best, ${
-        latencyText(grade.rttFactor)
-      }`;
+      return scoreText(grade.quality);
     case "unconfirmed":
-      return grade.percentOfBest === null
-        ? "Route not graded yet"
-        : `Path ${grade.percentOfBest}% of the best, not checked yet`;
+      return `${scoreText(grade.quality)}, not checked yet`;
     case "blocked":
       return "";
   }
 }
 
-/** Four rising bars: filled once a check confirmed the exit, outlined at its path count until then. */
+/** Four rising bars from the daemon's score: filled once checked, outlined until then. */
 export default function SignalBars(props: {
   grade: RouteGrade;
   // no tooltip: inside a clickable area its anchor would swallow the click
@@ -43,9 +56,8 @@ export default function SignalBars(props: {
     props.grade.kind === "confirmed"
       ? BAND_COLOR[props.grade.bars]
       : BAND_COLOR[1];
-  // an ungraded path outlines all four, so the bars still say "unknown", not "weak"
   const outlined = () =>
-    props.grade.kind === "unconfirmed" ? props.grade.bars ?? BAR_COUNT : 0;
+    props.grade.kind === "unconfirmed" ? props.grade.bars : 0;
   const bars = () => (
     <svg
       width="22"

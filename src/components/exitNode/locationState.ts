@@ -29,28 +29,20 @@ export function createLocationState(state: Accessor<DestinationState>) {
   const id = () => destination().id;
   const name = () => exitDisplayName(destination());
   const exit = createMemo(() => getExitData(state(), appState.probes));
-  // Ticks the grade's quick-probe horizon and the stall's age between status updates.
+  // Ticks the stall's age between status updates.
   const [nowMs, setNowMs] = createSignal(Date.now());
   const tick = setInterval(() => setNowMs(Date.now()), 1000);
   onCleanup(() => clearInterval(tick));
 
   const grade = createMemo((): RouteGrade => {
-    const grades = routeGrades(
-      appState.destinations,
-      rankContext(appState),
-      nowMs(),
-    );
+    const grades = routeGrades(appState.destinations);
     return grades[id()] ?? { kind: "blocked" };
   });
   // No bars to show: say why the exit is unusable instead.
   const verdict = () => {
     if (grade().kind !== "blocked") return null;
     if (!state().route_health) return "Unavailable";
-    const rowVerdict = quickProbeVerdict(
-      state(),
-      rankContext(appState),
-      nowMs(),
-    );
+    const rowVerdict = quickProbeVerdict(state(), rankContext(appState));
     return rowVerdict.kind === "blocked" ? rowVerdict.reason : "Unavailable";
   };
 
