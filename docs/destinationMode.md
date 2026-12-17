@@ -266,16 +266,16 @@ Every status response asks two separate questions:
 ```
 armTo   = ranked.find(d => d.id !== active && isSelectable(d) && checked(d)
                            && bars(d) > bars(active))     // unscored: 0 bars
-probeTo = ranked.find(d => d.id !== active && isSelectable(d)
+probeTo = ranked.find(d => d.id !== active && isSelectable(d) && !checked(d)
                            && score(d) > (score(active) ?? 0))
 ```
 
 - `armTo` → arm the countdown to it.
-- otherwise `probeTo` not checked → `quickProbe = probeTo`. `appStore.ts` issues
-  `quick_probe(probeTo)` unless the daemon already reports `quick_probing_since`
-  on it; the model never issues it itself. A checked `probeTo` asks nothing:
-  `checked` lapses in the daemon, and then it is probed again.
-- otherwise nothing.
+- otherwise `quickProbe = probeTo`. `appStore.ts` issues `quick_probe(probeTo)`
+  unless the daemon already reports `quick_probing_since` on it; the model never
+  issues it itself. Checked exits are passed over, so auto walks the unchecked
+  exits above ours one quick probe at a time; `checked` lapses in the daemon,
+  and then an exit is probed again.
 
 A higher score only earns a check; a switch needs a checked exit a bar above
 ours, so a few points never move the card and two close exits never trade

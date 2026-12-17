@@ -740,12 +740,12 @@ describe("auto — search", () => {
       statusFor({
         uk: makeChecked("uk", 40),
         usa: makeChecked("usa", 59),
-        fr: makeEligible("fr", 55),
+        fr: makeChecked("fr", 55),
       }),
     );
 
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
-    expect(handle.model.quickProbe, "no probe for an exit within our bars")
+    expect(handle.model.quickProbe, "no probe for checked exits")
       .toBe(null);
   });
 
@@ -788,6 +788,22 @@ describe("auto — search", () => {
     );
 
     expect(handle.model.quickProbe).toBe(null);
+    expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
+  });
+
+  it("quick-probes the first unchecked higher score, past a checked one within our bars", () => {
+    const handle = settledOnUk();
+
+    step(
+      handle,
+      statusInOrder([
+        makeChecked("usa", 55),
+        makeEligible("fr", 50),
+        makeChecked("uk", 40),
+      ]),
+    );
+
+    expect(handle.model.quickProbe).toBe("fr");
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
   });
 

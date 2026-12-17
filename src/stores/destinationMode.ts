@@ -310,15 +310,12 @@ export function createDestinationMode(
       return;
     }
     // a higher score only earns a check
-    const probeTo = firstBetter(
+    draft.quickProbe = firstBetter(
       status,
       activeId,
       context,
-      (state) => scoreOf(state) > scoreOf(ours),
+      (state) => !isChecked(state) && scoreOf(state) > scoreOf(ours),
     );
-    if (probeTo !== null && !isChecked(status.destinations[probeTo])) {
-      draft.quickProbe = probeTo;
-    }
   }
 
   function applyStatusUpdate(status: ModeAppState): void {
