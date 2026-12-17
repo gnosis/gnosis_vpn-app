@@ -59,6 +59,8 @@ cannot cover.
 | `STATUS_POLL_FAST_MS`         | 500   | service — cap while the list is open              |
 | `QUICK_PROBE_LIST_REPROBE_MS` | 60000 | probing — the list does not redo a younger result |
 | `QUICK_PROBE_TIMEOUT_MS`      | 35000 | probing — daemon budget is 30 s                   |
+| `HOVER_WARM_MS`               | 300   | probing — rest on a row before it is warmed       |
+| `PROBE_RETRY_MS`              | 5000  | probing — pace of a repeated probe or unprobe     |
 
 **Deadlines are truth; timers are an optimisation.** Every deadline is an
 absolute timestamp re-checked on each `statusUpdate`. A timer that is throttled,
@@ -410,14 +412,33 @@ Outside the model. `appStore.ts` owns these side effects; the model only
 supplies `effectiveActive` and `listOpen`, and receives what the daemon reports
 back through `statusUpdate`.
 
-**The user probe follows the active destination.** Whenever `effectiveActive`
-changes to a non-null id and the mode is not `live`, issue `probe(id)`. The
-daemon keeps one user probe beside the connection's own, so this replaces
-whatever the user probe held before. While `live` nothing is issued: a connect
-starts the target's connection probe itself. The probe is closed only when the
-app quits: the tray's quit handler disconnects, then issues `unprobe`, so the
-worker may idle once nobody reads the results. While the app runs the probe
-keeps the worker awake, which is accepted for now.
+**The user probe follows one target.** The daemon keeps one user probe beside
+the connection's own; `probe(id)` replaces whatever it held, and `unprobe`
+closes it without touching the connection's probe.
+
+```
+warm         = the exit the pointer last rested on for HOVER_WARM_MS, while listOpen
+               // a row or the Auto row (its named exit); only isSelectable exits;
+               // leaving a row keeps it, listOpened starts it at null
+probeTarget  = listOpen && warm !== null && warm !== liveId -> warm
+               live                                         -> null
+                                                            -> effectiveActive
+```
+
+- `probeTarget` set and no probe on it in `status.probes` → `probe(target)`.
+- `probeTarget` null, `live`, and a probe on another exit than `liveId` →
+  `unprobe`.
+- Either command repeats at most every `PROBE_RETRY_MS` while the status still
+  disagrees.
+
+So hovering warms the exit a click is about to pick: disconnected, the card's
+probe moves to it, and picking it finds the session already open; connected, it
+is the second session, and a switch to it registers over it. The list closing
+drops `warm`: disconnected, the probe returns to the card's exit (already there
+if the hovered row was picked); connected, `unprobe`. A connect starts the
+target's connection probe itself, taking over a user probe of the same exit. The
+tray's quit handler disconnects, then issues `unprobe`, so the worker may idle
+once nobody reads the results.
 
 **A re-check keeps what it refreshes.** While a quick probe runs the daemon sets
 `route_health.quick_probing_since` and keeps the previous result in
