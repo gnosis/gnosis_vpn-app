@@ -15,14 +15,13 @@ import {
   type DestinationState,
 } from "@src/services/vpnService.ts";
 import { useAppStore } from "@src/stores/appStore.ts";
-import { autoCandidate } from "@src/stores/destinationMode.ts";
+import { bestExit } from "@src/stores/destinationMode.ts";
 import { requestConnect } from "@src/stores/exitCost.ts";
 import { useSettingsStore } from "@src/stores/settingsStore.ts";
 import { connectButtonLook, isBlockedByOtherVpn } from "@src/utils/status.ts";
 import {
   exitDisplayName,
   exitShortId,
-  isReadyForDisplay,
   isSelectable,
   isSortedByGrade,
   isVpnActive,
@@ -50,7 +49,6 @@ interface ListView {
   // ids, so <For> keeps a row, and a focused button, when only its grade changes
   rows: string[];
   exits: Record<string, Destination>;
-  autoPick: Destination | null;
   autoOn: boolean;
   connected: boolean;
   current: { id: string; status: "Connected" | "Connecting" } | null;
@@ -172,13 +170,10 @@ export default function ExitNodeList(props: {
     isSelectable(appState.destinations[id], rankContext(appState)) &&
     appState.availableDestinations.some((d) => d.id === id);
 
-  const liveAutoPick = () => {
-    const id = autoCandidate(appState, appState.mode.preferredLocation);
-    const state = id === null ? undefined : appState.destinations[id];
-    // with nothing ready the candidate is only the sort head, a cold-start card's fallback
-    return state && isReadyForDisplay(state, rankContext(appState))
-      ? state.destination
-      : null;
+  // live, not held under the pointer: Auto always names the best exit, never the one auto is on
+  const autoPick = (): Destination | null => {
+    const id = bestExit(appState);
+    return id === null ? null : appState.destinations[id].destination;
   };
 
   // the exit of an attempt in flight, while the main screen's button cancels it
@@ -216,13 +211,11 @@ export default function ExitNodeList(props: {
       isUsable,
       limit: rowLimit(current !== undefined),
     });
-    const autoPick = liveAutoPick();
     const exits: ListView["exits"] = {};
     for (const destination of rows) exits[destination.id] = destination;
     return {
       rows: rows.map((destination) => destination.id),
       exits,
-      autoPick,
       // connected, "On" means auto was on when this tunnel came up
       autoOn: connectedId === null
         ? appState.mode.mode.mode === "auto"
@@ -346,14 +339,7 @@ export default function ExitNodeList(props: {
     if (liveOrLeaving(id) || isUsable(id)) props.onClose(id);
   };
 
-  // the pick on screen, while the live status still has it ready
-  const autoTarget = () => {
-    const pick = view().autoPick;
-    return pick &&
-        isSelectable(appState.destinations[pick.id], rankContext(appState))
-      ? pick.id
-      : null;
-  };
+  const autoTarget = () => autoPick()?.id ?? null;
 
   // connects to the pick on screen; the tunnel is auto's, so it hands back to auto once it ends
   const connectAuto = () => {
@@ -371,7 +357,7 @@ export default function ExitNodeList(props: {
       return;
     }
     appActions.autoResumed();
-    // auto picks from the latest status, which may rank past the row frozen under the pointer
+    // autoResumed lands on the row's exit unless a newer status ranked another first
     const picked = appState.mode.active;
     if (picked !== null && isUsable(picked)) requestConnect(picked);
   };
@@ -489,7 +475,7 @@ export default function ExitNodeList(props: {
                     <span class="text-xs text-text-subtle">
                       Picks the best for you
                     </span>
-                    <Show when={view().autoPick}>
+                    <Show when={autoPick()}>
                       {(pick) => (
                         <span class="truncate text-xs text-text-subtle">
                           {exitDisplayName(pick())}

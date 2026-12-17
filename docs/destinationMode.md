@@ -320,14 +320,17 @@ toward it without a search, unless a countdown already runs.
 
 It is spent when it becomes `active`, by any path. If it stops being selectable
 before that, the shot survives and it may become active later. A user choosing
-something else does not spend it. Its value is captured when the store is
-created, so a change in Settings applies at the next launch or after a
-`reset()`, not mid-session.
+something else does not spend it; choosing Auto does, since the Auto row named
+`sortHead`. Its value is captured when the store is created, so a change in
+Settings applies at the next launch or after a `reset()`, not mid-session.
 
 ## listOpened
 
 Stop the switch timer, drop the pending, `listOpen = true`. A selection is left
 as it is.
+
+While the list is open, its Auto row names `sortHead` from the live status, even
+while the rows hold still under the pointer, and never the exit auto is on.
 
 Dropping the pending honours the clock: past `countdownEndsAt` and not stale,
 the switch has already happened — `effectiveActive` reports the candidate — so
@@ -372,11 +375,12 @@ already active selects it, taking it from auto.
 `listOpen = false`. A live tunnel is never switched: `live.auto = true`, so auto
 resumes once it ends. Connected, the Auto row fires it only when the tunnel is
 already on auto's pick; a switch to another exit goes through the cost view and
-a connect carrying `auto = true` instead. Otherwise `auto` with no pending, and
-`effectiveCandidate` over `status` — the last status `appStore.ts` saw — becomes
-`active` at once when it is ready. The user asked for auto's pick, so there is
-no countdown to it, and the card reads "Current Best Location" straight away.
-With nothing ready, `active` stays; auto arms on a later poll as usual.
+a connect carrying `auto = true` instead. Otherwise `auto` with no pending, the
+preferred location is spent, and `sortHead` over `status` — the last status
+`appStore.ts` saw — becomes `active` at once when there is one. The user asked
+for auto's pick, so there is no countdown to it, and the card reads "Current
+Best Location" straight away. With nothing ready, `active` stays; auto arms on a
+later poll as usual.
 
 ## connectIssued(id, auto?)
 

@@ -7,6 +7,7 @@ import {
 } from "@src/services/vpnService.ts";
 import {
   autoCandidate,
+  bestExit,
   cardPhase,
   createDestinationMode,
   type DestinationMode,
@@ -1299,6 +1300,32 @@ describe("autoResumed", () => {
 
     step(handle, statusFor(UK_USA));
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
+  });
+});
+
+describe("autoResumed — the Auto row's exit", () => {
+  it("lands on the best exit over an unspent preferred location, and spends it", () => {
+    const handle = setup({ preferredLocation: "uk" });
+    step(handle, statusFor({ usa: makeChecked("usa", 90) }));
+    input(handle, { type: "listOpened" });
+
+    input(handle, { type: "autoResumed", status: statusFor(UK_USA) });
+    expect(handle.model.active, "the row named the best exit").toBe("usa");
+    expect(handle.model.preferredLocation).toBe(null);
+
+    step(handle, statusFor(UK_USA));
+    expect(handle.model.mode, "nothing pulls it to the preferred exit")
+      .toEqual({ mode: "auto", pending: null });
+  });
+});
+
+describe("bestExit", () => {
+  it("is the daemon's first selectable exit, whatever is preferred or active", () => {
+    expect(bestExit(statusFor(UK_USA))).toBe("usa");
+    expect(
+      bestExit(statusInOrder([makeUnscored("fr"), makeChecked("uk", 40)])),
+    ).toBe("uk");
+    expect(bestExit(statusFor({ fr: makeUnscored("fr") }))).toBe(null);
   });
 });
 
