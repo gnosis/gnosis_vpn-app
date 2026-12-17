@@ -32,24 +32,6 @@ function dest(
   };
 }
 
-/** Checked by a probe's ping at `measuredAt`, with no quick probe of its own. */
-function probedAt(
-  id: string,
-  score: number,
-  measuredAt: number,
-): DestinationState {
-  const health = scoredRouteHealth(score, true);
-  const inputs = health.quality!.inputs.map((input) =>
-    input.kind === "status_rtt_ms"
-      ? { ...input, measured_at: measuredAt }
-      : input
-  );
-  return {
-    destination: makeDestination({ id }),
-    route_health: { ...health, quality: { ...health.quality!, inputs } },
-  };
-}
-
 /** A quick probe the daemon runs on `id` right now, since `since`. */
 function quickProbing(
   id: string,
@@ -141,20 +123,6 @@ describe("nextQuickProbe — which exit to check next", () => {
     expect(
       nextQuickProbe(IDLE_SCHEDULE, statusFor({ fresh }), null, now + 1).issue,
     ).toBe("fresh");
-  });
-
-  it("counts a probe's measurement in the score as fresh, so a warmed exit is not re-checked", () => {
-    const measuredAt = 1_000;
-    const warmed = probedAt("warmed", 100, measuredAt);
-    const now = measuredAt + QUICK_PROBE_LIST_REPROBE_MS - 1;
-
-    expect(
-      nextQuickProbe(IDLE_SCHEDULE, statusFor({ warmed }), null, now).issue,
-    ).toBe(null);
-    expect(
-      nextQuickProbe(IDLE_SCHEDULE, statusFor({ warmed }), null, now + 1)
-        .issue,
-    ).toBe("warmed");
   });
 
   it("waits while the check in flight has no result yet", () => {

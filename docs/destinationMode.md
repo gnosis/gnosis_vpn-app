@@ -457,11 +457,8 @@ candidates(now) = ranked
                     .filter(id => id !== activeId && no probe on id)
                     .filter(id => hasRoute(id) && !refused(id))
                     .filter(id => quick_probing_since is null)
-                    .filter(id => lastCheckedAt(id) is null
-                               || now - lastCheckedAt(id) >= QUICK_PROBE_LIST_REPROBE_MS)
-
-lastCheckedAt   = max(score's status_rtt_ms measured_at, quick_probe.checked_at)
-                  // a probe's ping counts too, so an exit warmed by hover is not re-checked
+                    .filter(id => quick_probe is null
+                               || now - quick_probe.checked_at >= QUICK_PROBE_LIST_REPROBE_MS)
 
 inFlight done   = its quick_probe is Checked or Failed with checked_at >= issuedAt
                   || now - issuedAt >= QUICK_PROBE_TIMEOUT_MS
