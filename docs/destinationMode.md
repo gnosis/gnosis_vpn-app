@@ -263,7 +263,7 @@ Every status response asks whether the daemon ranks a better exit:
 
 ```
 better = ranked.find(d => d.id !== active && isSelectable(d)
-                          && score(d) > (score(active) ?? 0))
+                          && bars(d) > bars(active))   // unscored: 0 bars
 ```
 
 - no `better` → nothing.
@@ -271,12 +271,15 @@ better = ranked.find(d => d.id !== active && isSelectable(d)
 - not checked → `quickProbe = better`. `appStore.ts` issues
   `quick_probe(better)` unless the daemon already reports `quick_probing_since`
   on it; the model never issues it itself. The next status response decides
-  again with the result in the score.
+  again with the result in the score, so the countdown starts only if the
+  checked score still has more bars than ours.
 
-Higher score wins, with no margin. The card's score includes its user probe's
-live checks, so the comparison is between two measured exits once the candidate
-is checked. A failed check takes the candidate's score away, which ends its
-candidacy without any bookkeeping in the app.
+More bars wins; a higher score within the same bar count never moves the card,
+which also keeps two close exits from trading places. The list's Auto row is
+different: it names `sortHead`, the top score. The card's score includes its
+user probe's live checks, so the comparison is between two measured exits once
+the candidate is checked. A failed check takes the candidate's score away, which
+ends its candidacy without any bookkeeping in the app.
 
 There is no dwell: the countdown starts on the first status response that shows
 the better exit checked, usually the one right after its quick probe succeeds.

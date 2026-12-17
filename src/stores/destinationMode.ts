@@ -9,6 +9,7 @@ import {
   type ProbeView,
 } from "@src/services/vpnService.ts";
 import {
+  barsFor,
   type CardPhase,
   exitQuality,
   isChecked,
@@ -173,17 +174,22 @@ export function autoCandidate(
   return bestExit(status);
 }
 
-/** The daemon's first selectable exit scoring above the card's; an unscored card counts as zero. */
+/** Bars, not raw scores, so a few points inside one bar never move the card; unscored is zero bars. */
+function barsOf(state: DestinationState | undefined): number {
+  const score = exitQuality(state)?.score ?? null;
+  return score === null ? 0 : barsFor(score);
+}
+
+/** The daemon's first selectable exit with more bars than the card's. */
 function betterExit(
   status: ModeAppState,
   activeId: string,
   context: RankContext,
 ): string | null {
-  const ours = exitQuality(status.destinations[activeId])?.score ?? 0;
+  const ours = barsOf(status.destinations[activeId]);
   const better = rankedStates(status).find((state) => {
-    const score = exitQuality(state)?.score ?? null;
     const isOther = state.destination.id !== activeId;
-    const beatsOurs = score !== null && score > ours;
+    const beatsOurs = barsOf(state) > ours;
     return isOther && beatsOurs && isSelectable(state, context);
   });
   return better?.destination.id ?? null;

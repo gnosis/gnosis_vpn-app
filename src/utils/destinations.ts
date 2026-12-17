@@ -261,7 +261,7 @@ export type RouteGrade =
   | { kind: "confirmed" | "unconfirmed"; bars: Bars; quality: ExitQuality }
   | { kind: "blocked" };
 
-function barsFor(score: number): Bars {
+export function barsFor(score: number): Bars {
   if (score >= 80) return 4;
   if (score >= 60) return 3;
   if (score >= 40) return 2;

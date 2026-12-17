@@ -732,16 +732,34 @@ describe("auto — search", () => {
     });
   });
 
-  it("stays when no exit scores higher, an equal score included", () => {
+  it("stays when no exit has more bars, a higher score within ours included", () => {
     const handle = settledOnUk();
 
     step(
       handle,
       statusFor({
         uk: makeChecked("uk", 40),
-        usa: makeChecked("usa", 40),
-        fr: makeChecked("fr", 10),
+        usa: makeChecked("usa", 59),
+        fr: makeEligible("fr", 55),
       }),
+    );
+
+    expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
+    expect(handle.model.quickProbe, "no probe for an exit within our bars")
+      .toBe(null);
+  });
+
+  it("drops a candidate whose checked score falls back to our bars", () => {
+    const handle = settledOnUk();
+    step(
+      handle,
+      statusFor({ uk: makeChecked("uk", 40), usa: makeEligible("usa", 70) }),
+    );
+    expect(handle.model.quickProbe).toBe("usa");
+
+    step(
+      handle,
+      statusFor({ uk: makeChecked("uk", 40), usa: makeChecked("usa", 50) }),
     );
 
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
