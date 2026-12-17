@@ -6,7 +6,6 @@ import {
   type DestinationState,
 } from "@src/services/vpnService.ts";
 import {
-  AUTO_SEARCH_INTERVAL_MS,
   autoCandidate,
   cardPhase,
   createDestinationMode,
@@ -185,13 +184,12 @@ function pick(handle: DestinationModeHandle, id: string): void {
   input(handle, { type: "listClosed", picked: id });
 }
 
-/** Lets the card's exit settle for a search interval, then shows the checked better `candidate`. */
+/** Shows `candidate` checked, so auto arms toward it. */
 function armSearch(
   handle: DestinationModeHandle,
   destinations: Record<string, DestinationState>,
   candidate: string,
 ): void {
-  vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
   const checked = makeChecked(
     candidate,
     destinations[candidate].route_health?.quality?.score,
@@ -509,7 +507,6 @@ describe("auto — arming", () => {
   it("never arms toward an exit without a score", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
 
     step(
       handle,
@@ -576,7 +573,7 @@ describe("auto — arming", () => {
 });
 
 describe("auto — committing", () => {
-  it("commits the due candidate, then waits a full interval before searching again", () => {
+  it("commits the due candidate, then arms at once toward an even better checked exit", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
     armSearch(handle, UK_USA, "usa");
@@ -590,8 +587,13 @@ describe("auto — committing", () => {
     step(handle, statusFor(withFr));
 
     expect(handle.model.active).toBe("usa");
-    expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
-    expect(handle.model.quickProbe).toBe(null);
+    expect(handle.model.mode).toEqual({
+      mode: "auto",
+      pending: {
+        candidateId: "fr",
+        countdownEndsAt: Date.now() + SWITCH_COUNTDOWN_MS,
+      },
+    });
   });
 });
 
@@ -623,26 +625,28 @@ describe("auto — disarming", () => {
 });
 
 describe("auto — search", () => {
-  /** On uk for a full interval, so auto may look again. */
   function settledOnUk(): DestinationModeHandle {
     const handle = setup();
     step(handle, statusFor({ uk: makeChecked("uk", 40) }));
-    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
     return handle;
   }
 
-  it("waits a full interval on the card's exit before looking", () => {
+  it("arms on the very next status after landing, with no dwell", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeChecked("uk", 40) }));
 
-    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS - 1);
     step(
       handle,
       statusFor({ uk: makeChecked("uk", 40), usa: makeChecked("usa", 90) }),
     );
 
-    expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
-    expect(handle.model.quickProbe).toBe(null);
+    expect(handle.model.mode).toEqual({
+      mode: "auto",
+      pending: {
+        candidateId: "usa",
+        countdownEndsAt: Date.now() + SWITCH_COUNTDOWN_MS,
+      },
+    });
   });
 
   it("arms toward a checked exit the daemon scores higher", () => {

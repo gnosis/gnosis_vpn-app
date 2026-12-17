@@ -43,7 +43,6 @@ interface DestinationMode {
   preferredLocation: string | null; // one shot, spent when it becomes active
   resumeLastSession: boolean; // the first cold start resumes status.recent[0]
   quickProbe: string | null; // the better exit auto wants checked
-  nextSearchAt: number | null; // active + AUTO_SEARCH_INTERVAL_MS, reset on every change of active
 }
 ```
 
@@ -56,7 +55,6 @@ cannot cover.
 | constant                      | value | owner                                             |
 | ----------------------------- | ----- | ------------------------------------------------- |
 | `SWITCH_COUNTDOWN_MS`         | 5000  | model — the card's visible countdown (a ring)     |
-| `AUTO_SEARCH_INTERVAL_MS`     | 10000 | model — time on an exit before auto looks again   |
 | `STATUS_POLL_MS`              | ~2300 | service (`src-tauri/src/commands.rs`)             |
 | `STATUS_POLL_FAST_MS`         | 500   | service — cap while the list is open              |
 | `QUICK_PROBE_LIST_REPROBE_MS` | 60000 | probing — the list does not redo a younger result |
@@ -261,8 +259,7 @@ Arming sets `countdownEndsAt = now + SWITCH_COUNTDOWN_MS`.
 
 ### Auto search
 
-Once `active` has stayed for `AUTO_SEARCH_INTERVAL_MS` (`now >= nextSearchAt`),
-every status response asks whether the daemon ranks a better exit:
+Every status response asks whether the daemon ranks a better exit:
 
 ```
 better = ranked.find(d => d.id !== active && isSelectable(d)
@@ -281,9 +278,10 @@ live checks, so the comparison is between two measured exits once the candidate
 is checked. A failed check takes the candidate's score away, which ends its
 candidacy without any bookkeeping in the app.
 
-`nextSearchAt` restarts whenever `active` changes, so every exit auto lands on
-stays at least one interval. `quickProbe` is recomputed on every status response
-and cleared by going live, `listOpened`, `confirmOpened` and `connectIssued`.
+There is no dwell: the countdown starts on the first status response that shows
+the better exit checked, usually the one right after its quick probe succeeds.
+`quickProbe` is recomputed on every status response and cleared by going live,
+`listOpened`, `confirmOpened` and `connectIssued`.
 
 ### Cold start
 
@@ -499,8 +497,8 @@ live tunnel still switches.
 - **The model owns no animation.** It publishes state and deadlines; the view
   decides how to show them — the card's ring reads `countdownEndsAt`.
 - **Flapping is fixed in the model, never in the order.** If auto switches too
-  eagerly, tighten arming (countdown, search interval) here. The daemon's order
-  stays as it is: it also drives cold start and the quick-probe queue.
+  eagerly, tighten arming (countdown, a dwell) here. The daemon's order stays as
+  it is: it also drives cold start and the quick-probe queue.
 
 ## Appendix: daemon semantics
 

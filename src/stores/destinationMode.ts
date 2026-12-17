@@ -20,8 +20,6 @@ import {
 
 // Countdown before auto switches the card to a better destination
 export const SWITCH_COUNTDOWN_MS = 5_000;
-// How long the card's exit stays before auto looks for a better one
-export const AUTO_SEARCH_INTERVAL_MS = 10_000;
 // Service poll cadence (src-tauri/src/commands.rs); bounds how late a deadline may be honoured.
 export const STATUS_POLL_MS = 2_300;
 
@@ -61,8 +59,6 @@ export interface DestinationMode {
   resumeLastSession: boolean;
   // The better exit auto wants checked; appStore issues its quick probe.
   quickProbe: string | null;
-  // When auto next searches; restarts whenever the card's exit changes.
-  nextSearchAt: number | null;
 }
 
 /** The slice of AppState a status update carries. */
@@ -110,7 +106,6 @@ function initialModel(settings: DestinationModeSettings): DestinationMode {
     preferredLocation: settings.preferredLocation,
     resumeLastSession: true,
     quickProbe: null,
-    nextSearchAt: null,
   };
 }
 
@@ -120,9 +115,6 @@ function liveIdOf(status: ModeAppState): string | null {
 
 /** The only way a destination becomes active, so the preferred shot can never be missed. */
 function makeActive(draft: DestinationMode, id: string): void {
-  if (draft.active !== id) {
-    draft.nextSearchAt = Date.now() + AUTO_SEARCH_INTERVAL_MS;
-  }
   draft.active = id;
   if (draft.preferredLocation === id) draft.preferredLocation = null;
 }
@@ -285,16 +277,13 @@ export function createDestinationMode(
     search(draft, status, draft.active, context);
   }
 
-  /** Once the card's exit has stayed an interval: arm toward a checked better exit, or ask for its quick probe. */
+  /** Arm toward a checked better exit, or ask for its quick probe. */
   function search(
     draft: DestinationMode,
     status: ModeAppState,
     activeId: string,
     context: RankContext,
   ): void {
-    const isDue = draft.nextSearchAt !== null &&
-      Date.now() >= draft.nextSearchAt;
-    if (!isDue) return;
     const better = betterExit(status, activeId, context);
     if (better === null) return;
     if (isChecked(status.destinations[better])) {

@@ -201,7 +201,6 @@ function initialState(): AppState {
       preferredLocation: null,
       resumeLastSession: true,
       quickProbe: null,
-      nextSearchAt: null,
     },
   };
 }

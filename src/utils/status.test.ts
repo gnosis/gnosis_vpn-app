@@ -124,7 +124,6 @@ const BASE_APP_STATE: AppState = {
     preferredLocation: null,
     resumeLastSession: true,
     quickProbe: null,
-    nextSearchAt: null,
   },
 };
 
