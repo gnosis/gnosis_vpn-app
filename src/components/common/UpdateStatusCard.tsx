@@ -65,10 +65,12 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
     }
   };
 
+  // Tighter padding with a percent: at 100% the wider label would wrap the title.
+  const showsPercent = () =>
+    props.installPhase === "downloading" && props.downloadPercent != null;
+
   const buttonLabel = () => {
-    if (props.installPhase === "downloading" && props.downloadPercent != null) {
-      return `Downloading ${props.downloadPercent}%`;
-    }
+    if (showsPercent()) return `Downloading ${props.downloadPercent}%`;
     if (props.installPhase) return INSTALL_LABELS[props.installPhase];
     if (updateAvailable()) return "Install";
     return props.loading ? "Checking…" : "Check now";
@@ -145,7 +147,10 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
           when={props.installError}
           fallback={
             <span class="mt-auto text-xs text-text-secondary">
-              Last checked: {props.lastChecked ?? "Never"}
+              Last checked:{" "}
+              <span class="whitespace-nowrap">
+                {props.lastChecked ?? "Never"}
+              </span>
             </span>
           }
         >
@@ -179,7 +184,9 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
         </Show>
         <button
           type="button"
-          class={`mt-auto h-8 px-3 text-sm tabular-nums rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:enabled:cursor-pointer ${
+          class={`mt-auto h-8 ${
+            showsPercent() ? "px-1.5" : "px-3"
+          } text-sm tabular-nums rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:enabled:cursor-pointer ${
             updateAvailable()
               ? "bg-green-100 border-green-300 text-green-800 hover:enabled:bg-green-200 dark:bg-green-500/15 dark:border-green-500/40 dark:text-green-300 dark:hover:enabled:bg-green-500/25"
               : "border-border bg-transparent text-text-primary hover:enabled:bg-darken"
