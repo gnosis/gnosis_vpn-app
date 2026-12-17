@@ -749,6 +749,48 @@ describe("auto — search", () => {
       .toBe(null);
   });
 
+  it("quick-probes an unchecked exit with a higher score, even within our bars", () => {
+    const handle = settledOnUk();
+
+    step(
+      handle,
+      statusFor({ uk: makeChecked("uk", 40), usa: makeEligible("usa", 45) }),
+    );
+
+    expect(handle.model.quickProbe).toBe("usa");
+    expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
+  });
+
+  it("arms toward a checked exit a bar above, past an unchecked one scoring higher", () => {
+    const handle = settledOnUk();
+
+    step(
+      handle,
+      statusInOrder([
+        makeEligible("usa", 95),
+        makeChecked("fr", 65),
+        makeChecked("uk", 40),
+      ]),
+    );
+
+    expect(handle.model.mode).toMatchObject({
+      pending: { candidateId: "fr" },
+    });
+    expect(handle.model.quickProbe).toBe(null);
+  });
+
+  it("asks nothing of a checked exit that scores higher but sits within our bars", () => {
+    const handle = settledOnUk();
+
+    step(
+      handle,
+      statusFor({ uk: makeChecked("uk", 40), usa: makeChecked("usa", 55) }),
+    );
+
+    expect(handle.model.quickProbe).toBe(null);
+    expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
+  });
+
   it("drops a candidate whose checked score falls back to our bars", () => {
     const handle = settledOnUk();
     step(

@@ -261,32 +261,33 @@ Arming sets `countdownEndsAt = now + SWITCH_COUNTDOWN_MS`.
 
 ### Auto search
 
-Every status response asks whether the daemon ranks a better exit:
+Every status response asks two separate questions:
 
 ```
-better = ranked.find(d => d.id !== active && isSelectable(d)
-                          && bars(d) > bars(active))   // unscored: 0 bars
+armTo   = ranked.find(d => d.id !== active && isSelectable(d) && checked(d)
+                           && bars(d) > bars(active))     // unscored: 0 bars
+probeTo = ranked.find(d => d.id !== active && isSelectable(d)
+                           && score(d) > (score(active) ?? 0))
 ```
 
-- no `better` → nothing.
-- `checked(better)` and its verdict is `clear` → arm the countdown to it.
-- not checked → `quickProbe = better`. `appStore.ts` issues
-  `quick_probe(better)` unless the daemon already reports `quick_probing_since`
-  on it; the model never issues it itself. The next status response decides
-  again with the result in the score, so the countdown starts only if the
-  checked score still has more bars than ours.
+- `armTo` → arm the countdown to it.
+- otherwise `probeTo` not checked → `quickProbe = probeTo`. `appStore.ts` issues
+  `quick_probe(probeTo)` unless the daemon already reports `quick_probing_since`
+  on it; the model never issues it itself. A checked `probeTo` asks nothing:
+  `checked` lapses in the daemon, and then it is probed again.
+- otherwise nothing.
 
-More bars wins; a higher score within the same bar count never moves the card,
-which also keeps two close exits from trading places. The list's Auto row is
-different: it names `sortHead`, the top score. The card's score includes its
-user probe's live checks, so the comparison is between two measured exits once
-the candidate is checked. A failed check takes the candidate's score away, which
-ends its candidacy without any bookkeeping in the app.
+A higher score only earns a check; a switch needs a checked exit a bar above
+ours, so a few points never move the card and two close exits never trade
+places. The list's Auto row is different: it names `sortHead`, the top score.
+The card's score includes its user probe's live checks, so the comparison is
+between two measured exits. A failed check takes the candidate's score away,
+which ends its candidacy without any bookkeeping in the app.
 
 There is no dwell: the countdown starts on the first status response that shows
-the better exit checked, usually the one right after its quick probe succeeds.
-`quickProbe` is recomputed on every status response and cleared by going live,
-`listOpened`, `confirmOpened` and `connectIssued`.
+an exit checked a bar above ours, usually the one right after its quick probe
+succeeds. `quickProbe` is recomputed on every status response and cleared by
+going live, `listOpened`, `confirmOpened` and `connectIssued`.
 
 ### Cold start
 

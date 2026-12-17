@@ -174,23 +174,26 @@ export function autoCandidate(
   return bestExit(status);
 }
 
-/** Bars, not raw scores, so a few points inside one bar never move the card; unscored is zero bars. */
+/** Unscored counts as zero, so any scored exit beats it. */
+function scoreOf(state: DestinationState | undefined): number {
+  return exitQuality(state)?.score ?? 0;
+}
+
 function barsOf(state: DestinationState | undefined): number {
   const score = exitQuality(state)?.score ?? null;
   return score === null ? 0 : barsFor(score);
 }
 
-/** The daemon's first selectable exit with more bars than the card's. */
-function betterExit(
+/** The daemon's first other selectable exit that passes `beatsOurs`. */
+function firstBetter(
   status: ModeAppState,
   activeId: string,
   context: RankContext,
+  beatsOurs: (state: DestinationState) => boolean,
 ): string | null {
-  const ours = barsOf(status.destinations[activeId]);
   const better = rankedStates(status).find((state) => {
     const isOther = state.destination.id !== activeId;
-    const beatsOurs = barsOf(state) > ours;
-    return isOther && beatsOurs && isSelectable(state, context);
+    return isOther && beatsOurs(state) && isSelectable(state, context);
   });
   return better?.destination.id ?? null;
 }
@@ -287,20 +290,35 @@ export function createDestinationMode(
     search(draft, status, draft.active, context);
   }
 
-  /** Arm toward a checked better exit, or ask for its quick probe. */
+  /** Arm toward a checked exit a bar above, else ask for a check of a higher-scoring one. */
   function search(
     draft: DestinationMode,
     status: ModeAppState,
     activeId: string,
     context: RankContext,
   ): void {
-    const better = betterExit(status, activeId, context);
-    if (better === null) return;
-    if (isChecked(status.destinations[better])) {
-      arm(draft, better);
+    const ours = status.destinations[activeId];
+    // a switch needs a checked exit a whole bar above, so a few points never move the card
+    const armTo = firstBetter(
+      status,
+      activeId,
+      context,
+      (state) => isChecked(state) && barsOf(state) > barsOf(ours),
+    );
+    if (armTo !== null) {
+      arm(draft, armTo);
       return;
     }
-    draft.quickProbe = better;
+    // a higher score only earns a check
+    const probeTo = firstBetter(
+      status,
+      activeId,
+      context,
+      (state) => scoreOf(state) > scoreOf(ours),
+    );
+    if (probeTo !== null && !isChecked(status.destinations[probeTo])) {
+      draft.quickProbe = probeTo;
+    }
   }
 
   function applyStatusUpdate(status: ModeAppState): void {
