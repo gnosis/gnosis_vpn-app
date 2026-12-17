@@ -200,7 +200,7 @@ function initialState(): AppState {
       confirming: false,
       preferredLocation: null,
       resumeLastSession: true,
-      search: null,
+      quickProbe: null,
       nextSearchAt: null,
     },
   };
@@ -487,7 +487,7 @@ export function createAppStore(): AppStoreTuple {
     maybeReconnectAfterModeSwitch(response.mode, pendingModeAppState);
     reconcileProbe(pendingModeAppState);
     runQuickProbes(pendingModeAppState);
-    runAutoSearch();
+    runAutoSearch(pendingModeAppState);
     stopWhenUnfunded(response.connection);
   };
 
@@ -563,17 +563,13 @@ export function createAppStore(): AppStoreTuple {
       });
   };
 
-  let autoSearchIssued: { id: string; startedAt: number } | null = null;
-
-  /** Auto's search asks for one quick probe per round; the model reads the result from status. */
-  const runAutoSearch = () => {
-    const search = destinationMode?.model.search ?? null;
-    if (search === null) return;
-    const alreadyIssued = autoSearchIssued?.id === search.candidateId &&
-      autoSearchIssued.startedAt === search.startedAt;
-    if (alreadyIssued) return;
-    autoSearchIssued = { id: search.candidateId, startedAt: search.startedAt };
-    const id = search.candidateId;
+  /** Auto asks for a better exit's check; the daemon's running check is the only dedup, the score carries the result. */
+  const runAutoSearch = (status: ModeAppState) => {
+    const id = destinationMode?.model.quickProbe ?? null;
+    if (id === null) return;
+    const checkingSince =
+      status.destinations[id]?.route_health?.quick_probing_since ?? null;
+    if (checkingSince !== null) return;
     VPNService.quickProbe(id)
       .then((response) =>
         logInfo(`Auto search quick probe ${id}: ${response.type}`)
@@ -593,7 +589,7 @@ export function createAppStore(): AppStoreTuple {
     const target = modeSwitchReconnectTarget(
       modeSwitchReconnect,
       statusMode,
-      status.destinations,
+      status,
       rankContext(status),
     );
     if (target === null) return;
@@ -615,7 +611,7 @@ export function createAppStore(): AppStoreTuple {
       return;
     }
     const target = pickStartupTarget(
-      status.destinations,
+      status,
       settings.preferredLocation,
       status.recent[0] ?? null,
       rankContext(status),
@@ -895,11 +891,7 @@ export function createAppStore(): AppStoreTuple {
           log(`Connect refused, another VPN is active on ${interfaces}`);
         }
         if (response.type === "unable_to_connect") {
-          const reason = formatRouteHealthPhase(
-            response.route_health,
-            null,
-            null,
-          );
+          const reason = formatRouteHealthPhase(response.route_health, null);
           const name = selected ? destinationLabel(selected) : targetId;
           logWarn(`Connect refused for ${name}: ${reason}`);
           setState("error", `Cannot connect to ${name}: ${reason}`);

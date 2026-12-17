@@ -2,6 +2,7 @@ import type {
   Destination,
   ExitQuality,
   ProbeView,
+  QualityInput,
   QuickProbeCheck,
   QuickProbeState,
   RouteHealthView,
@@ -53,26 +54,49 @@ export function makeDestination(
   };
 }
 
+function measuredInput(
+  kind: QualityInput["kind"],
+  weight: number,
+  value: number,
+  points: number,
+): QualityInput {
+  return {
+    kind,
+    weight,
+    value,
+    points,
+    measured_points: points,
+    measured_at: null,
+  };
+}
+
+/** Unmeasured: the score counts the input's missing value. */
+function missingInput(
+  kind: QualityInput["kind"],
+  weight: number,
+): QualityInput {
+  return {
+    kind,
+    weight,
+    value: null,
+    points: 50,
+    measured_points: null,
+    measured_at: null,
+  };
+}
+
 /** The daemon's score; `checked` says whether a probe or quick probe measured the exit's round trip. */
 export function exitQuality(score = 80, checked = false): ExitQuality {
   return {
     score,
     confidence: checked ? 60 : 36,
     inputs: [
-      { kind: "path_value", weight: 36, value: 0.5, points: score },
-      {
-        kind: "status_rtt_ms",
-        weight: 24,
-        value: checked ? 180 : null,
-        points: checked ? score : null,
-      },
-      {
-        kind: "last_session_mib_per_sec",
-        weight: 40,
-        value: null,
-        points: null,
-      },
-      { kind: "free_slots_share", weight: 0, value: null, points: null },
+      measuredInput("path_value", 36, 0.5, score),
+      checked
+        ? measuredInput("status_rtt_ms", 24, 180, score)
+        : missingInput("status_rtt_ms", 24),
+      missingInput("last_session_mib_per_sec", 40),
+      missingInput("free_slots_share", 0),
     ],
   };
 }

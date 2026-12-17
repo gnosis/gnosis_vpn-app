@@ -10,12 +10,7 @@ import {
   warmupProgress,
 } from "@src/services/vpnService.ts";
 import type { AppState } from "@src/stores/appStore.ts";
-import {
-  exitDisplayName,
-  getExitData,
-  isConnectRefused,
-  isVpnActive,
-} from "@src/utils/destinations.ts";
+import { exitDisplayName, isVpnActive } from "@src/utils/destinations.ts";
 import { formatExitHealthStatus } from "@src/utils/exitHealth.ts";
 
 /** The service refuses a first connect while another VPN is up; a live tunnel still switches. */
@@ -144,9 +139,11 @@ export function waitingForRouteMessage(
     ? exitDisplayName(destState.destination)
     : destinationId;
   const health = destState?.route_health;
-  if (destState && health && isConnectRefused(health.state)) {
-    const exit = getExitData(destState, state.probes);
-    return `Route to ${label}: ${formatExitHealthStatus(health, exit)}`;
+  // a phase without a score blocks the connect; only the missing route is worth waiting out silently
+  const isUnscored = health !== null && health !== undefined &&
+    health.quality === null;
+  if (isUnscored && health.state.type !== "no_route") {
+    return `Route to ${label}: ${formatExitHealthStatus(health)}`;
   }
   return `Waiting for route to ${label}`;
 }

@@ -1009,7 +1009,7 @@ describe("preferred location", () => {
       usa: makeEligible("usa", 100),
       fr: makeUnavailable("fr"),
     };
-    armSearch(handle, withoutFr, "uk", "usa");
+    armSearch(handle, withoutFr, "usa");
     const armed = handle.model.mode;
 
     vi.setSystemTime(Date.now() + 1_000);

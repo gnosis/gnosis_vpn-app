@@ -300,7 +300,10 @@ export const QualityInputSchema = z.object({
   kind: QualityInputKindSchema,
   weight: z.number(),
   value: z.number().nullable(),
-  points: z.number().nullable(),
+  // what counted toward the score; measured_points is the curve value before an old last session fades
+  points: z.number(),
+  measured_points: z.number().nullable(),
+  measured_at: z.number().nullable(),
 });
 export type QualityInput = z.infer<typeof QualityInputSchema>;
 

@@ -116,13 +116,12 @@ describe("isSelectable — what the user may pick", () => {
   });
 
   it("rejects a kept failed, incompatible or full check, which carries no score", () => {
-    for (
-      const phase of [
-        { type: "check_failed", error: "timeout" },
-        { type: "incompatible", offered: ["v0"] },
-        { type: "full" },
-      ] as const
-    ) {
+    const phases: RouteHealthView["state"][] = [
+      { type: "check_failed", error: "timeout" },
+      { type: "incompatible", offered: ["v0"] },
+      { type: "full" },
+    ];
+    for (const phase of phases) {
       expect(isSelectable(makeGated("a", phase), NO_CONTEXT)).toBe(false);
     }
   });
@@ -182,11 +181,8 @@ describe("isChecked — the score includes a measured round trip", () => {
   });
 });
 
-function gradeOf(
-  state: DestinationState,
-  context: RankContext = NO_CONTEXT,
-): RouteGrade {
-  return routeGrades({ [state.destination.id]: state }, context)[
+function gradeOf(state: DestinationState): RouteGrade {
+  return routeGrades({ [state.destination.id]: state })[
     state.destination.id
   ];
 }
@@ -220,11 +216,11 @@ describe("routeGrades — the daemon's score as bars", () => {
   });
 
   it("does not move one exit's bars when another exit appears", () => {
-    const alone = routeGrades({ a: makeMeasured("a", 70) }, NO_CONTEXT);
-    const withFaster = routeGrades(
-      { a: makeMeasured("a", 70, 900), b: makeMeasured("b", 95, 20) },
-      NO_CONTEXT,
-    );
+    const alone = routeGrades({ a: makeMeasured("a", 70) });
+    const withFaster = routeGrades({
+      a: makeMeasured("a", 70, 900),
+      b: makeMeasured("b", 95, 20),
+    });
     expect(barsOf(withFaster.a)).toBe(barsOf(alone.a));
   });
 
@@ -237,8 +233,8 @@ describe("routeGrades — the daemon's score as bars", () => {
     expect(gradeOf(makeUnavailable("a"))).toEqual({ kind: "blocked" });
   });
 
-  it("blocks our own full exit too: it has no score to draw", () => {
-    expect(gradeOf(makeGated("a", { type: "full" }), liveOn("a"))).toEqual({
+  it("blocks a full exit, ours included: it has no score to draw", () => {
+    expect(gradeOf(makeGated("a", { type: "full" }))).toEqual({
       kind: "blocked",
     });
   });

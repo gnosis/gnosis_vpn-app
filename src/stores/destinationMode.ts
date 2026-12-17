@@ -10,22 +10,18 @@ import {
 } from "@src/services/vpnService.ts";
 import {
   type CardPhase,
-  isReady,
+  exitQuality,
+  isChecked,
   isSelectable,
-  probeFor,
-  quickProbeVerdict,
   type RankContext,
   rankContext,
-  sortByPath,
+  rankedStates,
 } from "@src/utils/destinations.ts";
-import { QUICK_PROBE_TIMEOUT_MS } from "./quickProbeScheduler.ts";
 
 // Countdown before auto switches the card to a better destination
 export const SWITCH_COUNTDOWN_MS = 5_000;
-// How long the card's exit stays before auto looks for a faster one
+// How long the card's exit stays before auto looks for a better one
 export const AUTO_SEARCH_INTERVAL_MS = 10_000;
-// Auto search takes a candidate's result younger than this as the round's answer
-export const QUICK_PROBE_FRESH_MS = 30_000;
 // Service poll cadence (src-tauri/src/commands.rs); bounds how late a deadline may be honoured.
 export const STATUS_POLL_MS = 2_300;
 
@@ -52,12 +48,6 @@ export type LiveMode = {
 };
 export type Mode = AutoMode | SelectedMode | LiveMode;
 
-// One round of auto's search: the exit whose quick probe it waits on.
-export interface AutoSearch {
-  candidateId: string;
-  startedAt: number;
-}
-
 export interface DestinationMode {
   active: string | null;
   mode: Mode;
@@ -69,8 +59,8 @@ export interface DestinationMode {
   preferredLocation: string | null;
   // The first cold start of a launch resumes the service's most recent exit.
   resumeLastSession: boolean;
-  // Auto's running search round; appStore issues its quick probe.
-  search: AutoSearch | null;
+  // The better exit auto wants checked; appStore issues its quick probe.
+  quickProbe: string | null;
   // When auto next searches; restarts whenever the card's exit changes.
   nextSearchAt: number | null;
 }
@@ -119,7 +109,7 @@ function initialModel(settings: DestinationModeSettings): DestinationMode {
     confirming: false,
     preferredLocation: settings.preferredLocation,
     resumeLastSession: true,
-    search: null,
+    quickProbe: null,
     nextSearchAt: null,
   };
 }
@@ -131,7 +121,6 @@ function liveIdOf(status: ModeAppState): string | null {
 /** The only way a destination becomes active, so the preferred shot can never be missed. */
 function makeActive(draft: DestinationMode, id: string): void {
   if (draft.active !== id) {
-    draft.search = null;
     draft.nextSearchAt = Date.now() + AUTO_SEARCH_INTERVAL_MS;
   }
   draft.active = id;
@@ -146,49 +135,6 @@ function arm(draft: DestinationMode, candidateId: string): void {
       countdownEndsAt: Date.now() + SWITCH_COUNTDOWN_MS,
     },
   };
-}
-
-/** Exits worth a quick probe: connectable, with a path at least as good as the card's. */
-function searchPool(
-  status: ModeAppState,
-  activeId: string,
-  context: RankContext,
-): string[] {
-  const ours = status.destinations[activeId]?.route_health?.percent_of_best ??
-    0;
-  return status.availableDestinations
-    .map((d) => d.id)
-    .filter((id) => {
-      const state = status.destinations[id];
-      const percent = state?.route_health?.percent_of_best ?? null;
-      const scoresAtLeastOurs = percent !== null && percent >= ours;
-      return id !== activeId && scoresAtLeastOurs &&
-        isSelectable(state, context);
-    });
-}
-
-type SearchOutcome = "waiting" | "faster" | "not_faster";
-
-/** Quick-probe time against the card probe's ping; a result older than the round only counts while fresh. */
-function searchOutcome(
-  status: ModeAppState,
-  search: AutoSearch,
-  cardPingRtt: number,
-  context: RankContext,
-  now: number,
-): SearchOutcome {
-  const state = status.destinations[search.candidateId];
-  const quick = state?.route_health?.quick_probe ?? null;
-  const timedOut = now - search.startedAt >= QUICK_PROBE_TIMEOUT_MS;
-  if (quick === null || quick.type === "checking") {
-    return timedOut ? "not_faster" : "waiting";
-  }
-  const isFresh = now - quick.checked_at < QUICK_PROBE_FRESH_MS;
-  if (!isFresh) return timedOut ? "not_faster" : "waiting";
-  if (quick.type === "failed") return "not_faster";
-  const isClear = quickProbeVerdict(state, context, now).kind === "clear";
-  const isFaster = quick.status_rtt < cardPingRtt;
-  return isClear && isFaster ? "faster" : "not_faster";
 }
 
 const SELECTED: SelectedMode = { mode: "selected" };
@@ -213,7 +159,7 @@ function commitDuePending(draft: DestinationMode): void {
   draft.mode = AUTO_IDLE;
 }
 
-/** Auto's pick: preferred outranks the sort head while unspent and ready — it is an input, not a transition. */
+/** Auto's pick: preferred outranks the daemon's best while unspent and selectable — it is an input, not a transition. */
 export function autoCandidate(
   status: ModeAppState,
   preferredLocation: string | null,
@@ -221,17 +167,32 @@ export function autoCandidate(
   const context = rankContext(status);
   if (
     preferredLocation !== null &&
-    isReady(status.destinations[preferredLocation], context)
+    isSelectable(status.destinations[preferredLocation], context)
   ) {
     return preferredLocation;
   }
-  return sortByPath(status.destinations, context)[0]?.id ?? null;
+  const best = rankedStates(status).find((s) => isSelectable(s, context));
+  return best?.destination.id ?? null;
 }
 
-/** `random` picks among equally scored exits; tests pass a fixed one. */
+/** The daemon's first selectable exit scoring above the card's; an unscored card counts as zero. */
+function betterExit(
+  status: ModeAppState,
+  activeId: string,
+  context: RankContext,
+): string | null {
+  const ours = exitQuality(status.destinations[activeId])?.score ?? 0;
+  const better = rankedStates(status).find((state) => {
+    const score = exitQuality(state)?.score ?? null;
+    const isOther = state.destination.id !== activeId;
+    const beatsOurs = score !== null && score > ours;
+    return isOther && beatsOurs && isSelectable(state, context);
+  });
+  return better?.destination.id ?? null;
+}
+
 export function createDestinationMode(
   settings: DestinationModeSettings,
-  random: () => number = Math.random,
 ): DestinationModeHandle {
   const [model, setModel] = createStore<DestinationMode>(
     initialModel(settings),
@@ -316,7 +277,7 @@ export function createDestinationMode(
     const preferred = draft.preferredLocation;
     const preferredIsWaiting = preferred !== null &&
       preferred !== draft.active &&
-      isReady(status.destinations[preferred], context);
+      isSelectable(status.destinations[preferred], context);
     if (preferredIsWaiting) {
       arm(draft, preferred);
       return;
@@ -324,52 +285,29 @@ export function createDestinationMode(
     search(draft, status, draft.active, context);
   }
 
-  /** One round every AUTO_SEARCH_INTERVAL_MS: a random exit scoring at least ours, switched to if its quick probe beats our probe's ping. */
+  /** Once the card's exit has stayed an interval: arm toward a checked better exit, or ask for its quick probe. */
   function search(
     draft: DestinationMode,
     status: ModeAppState,
     activeId: string,
     context: RankContext,
   ): void {
-    const now = Date.now();
-    const isDue = draft.nextSearchAt !== null && now >= draft.nextSearchAt;
-    if (draft.search === null && !isDue) return;
-    const endRound = () => {
-      draft.search = null;
-      draft.nextSearchAt = now + AUTO_SEARCH_INTERVAL_MS;
-    };
-    const cardProbe = probeFor(status.probes, activeId);
-    const cardPingRtt = cardProbe?.state === "ready"
-      ? cardProbe.ping_rtt
-      : null;
-    if (cardPingRtt === null) {
-      endRound();
+    const isDue = draft.nextSearchAt !== null &&
+      Date.now() >= draft.nextSearchAt;
+    if (!isDue) return;
+    const better = betterExit(status, activeId, context);
+    if (better === null) return;
+    if (isChecked(status.destinations[better])) {
+      arm(draft, better);
       return;
     }
-    if (draft.search === null) {
-      const pool = searchPool(status, activeId, context);
-      if (pool.length === 0) {
-        endRound();
-        return;
-      }
-      const candidateId = pool[Math.floor(random() * pool.length)];
-      draft.search = { candidateId, startedAt: now };
-    }
-    const outcome = searchOutcome(
-      status,
-      draft.search,
-      cardPingRtt,
-      context,
-      now,
-    );
-    if (outcome === "waiting") return;
-    const candidateId = draft.search.candidateId;
-    endRound();
-    if (outcome === "faster") arm(draft, candidateId);
+    draft.quickProbe = better;
   }
 
   function applyStatusUpdate(status: ModeAppState): void {
     const draft = draftOf();
+    // recomputed on every status, so a request never outlives the state that made it
+    draft.quickProbe = null;
     const offered = new Set(status.availableDestinations.map((d) => d.id));
 
     if (draft.active !== null && !offered.has(draft.active)) {
@@ -384,7 +322,6 @@ export function createDestinationMode(
       // only a connection that surprises us closes the list; one opened over live stays
       if (enteringLive) draft.listOpen = false;
       draft.confirming = false;
-      draft.search = null;
       commit(draft);
       return;
     }
@@ -433,13 +370,13 @@ export function createDestinationMode(
     switch (event.type) {
       case "listOpened":
         draft.listOpen = true;
-        draft.search = null;
+        draft.quickProbe = null;
         commitDuePending(draft);
         if (draft.mode.mode === "auto") draft.mode = AUTO_IDLE;
         break;
       case "confirmOpened":
         draft.confirming = true;
-        draft.search = null;
+        draft.quickProbe = null;
         commitDuePending(draft);
         if (draft.mode.mode === "auto") draft.mode = AUTO_IDLE;
         break;
@@ -470,7 +407,7 @@ export function createDestinationMode(
           autoCandidate(status, draft.preferredLocation);
         if (
           candidate &&
-          isReady(status.destinations[candidate], rankContext(status))
+          isSelectable(status.destinations[candidate], rankContext(status))
         ) {
           makeActive(draft, candidate);
         }
@@ -479,7 +416,7 @@ export function createDestinationMode(
       case "connectIssued":
         // we are ahead of the service; the next status response is expected to confirm
         draft.confirming = false;
-        draft.search = null;
+        draft.quickProbe = null;
         draft.mode = event.auto === undefined
           ? liveFrom(draft.mode)
           : { mode: "live", auto: event.auto };

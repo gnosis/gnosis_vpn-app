@@ -4,12 +4,9 @@ import {
   formatRouteHealthPhase,
 } from "@src/utils/destinations.ts";
 
-/** Single status label for the exit's route health, with exit data tightening a connectable one. */
-export function formatExitHealthStatus(
-  rhv: RouteHealthView,
-  exit: ExitData | null,
-): string {
-  return formatRouteHealthPhase(rhv.state, rhv.walked_at, exit);
+/** Single status label for the exit's route health. */
+export function formatExitHealthStatus(rhv: RouteHealthView): string {
+  return formatRouteHealthPhase(rhv.state, rhv.walked_at);
 }
 
 /** One-way latency in whole ms, as displayed; the tunnel's own sample wins once it exists. */

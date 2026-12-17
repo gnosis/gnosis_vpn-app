@@ -123,7 +123,7 @@ const BASE_APP_STATE: AppState = {
     confirming: false,
     preferredLocation: null,
     resumeLastSession: true,
-    search: null,
+    quickProbe: null,
     nextSearchAt: null,
   },
 };
@@ -327,7 +327,7 @@ describe("waitingForRouteMessage", () => {
     );
   });
 
-  it("names the reason once the service refuses the exit", () => {
+  it("names the reason while the exit's phase blocks a connect", () => {
     const state = appStateWithRouteHealth(
       routeHealth({ type: "incompatible", offered: ["v9"] }),
     );
