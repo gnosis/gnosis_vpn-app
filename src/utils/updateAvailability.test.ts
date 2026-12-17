@@ -6,6 +6,7 @@ import type {
 } from "@src/stores/settingsStore.ts";
 import {
   endOfLifeMessage,
+  installFailure,
   isStaleOutcome,
   resolveChannelResync,
   resolveEndOfLife,
@@ -315,5 +316,27 @@ describe("resolveUpdateBlocker", () => {
           ?.kind,
       ).toBe(status);
     }
+  });
+});
+
+describe("installFailure", () => {
+  it("names a failed download and keeps the raw detail", () => {
+    expect(installFailure("Download", "connection lost")).toEqual({
+      title: "Download failed",
+      detail: "Download: connection lost",
+    });
+  });
+
+  it("calls every other stage an update failure", () => {
+    for (const stage of ["Check", "Verify", "Install", "Spawn", "Process"]) {
+      expect(installFailure(stage, "boom").title).toBe("Update failed");
+    }
+  });
+
+  it("covers a run that never started", () => {
+    expect(installFailure(null, "ToolkitMissing")).toEqual({
+      title: "Update failed",
+      detail: "ToolkitMissing",
+    });
   });
 });

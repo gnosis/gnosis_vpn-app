@@ -392,7 +392,7 @@ fn write_log_section<W: Write>(
 // boundary gets the bundle rejected; an ASCII preamble keeps user text and logs past it.
 const LOG_BUNDLE_PREAMBLE: &str = "===== Gnosis VPN log bundle =====\n\
     Sections: system info, gnosis_vpn-app logs, gnosisvpn daemon logs, \
-    gnosisvpn worker logs.\n\n";
+    gnosisvpn worker logs, gnosisvpn updater logs.\n\n";
 
 struct LogBundleSources {
     system: SystemInfo,
@@ -402,6 +402,8 @@ struct LogBundleSources {
     daemon_logs: Vec<PathBuf>,
     /// Newest first; empty for a non-owner, whom the daemon tells no log dir.
     worker_logs: Vec<PathBuf>,
+    /// Empty off macOS and before the first driven update.
+    updater_logs: Vec<PathBuf>,
 }
 
 fn write_log_bundle<W: Write>(writer: W, sources: &LogBundleSources) -> Result<W, String> {
@@ -440,9 +442,28 @@ fn write_log_bundle<W: Write>(writer: W, sources: &LogBundleSources) -> Result<W
     for path in &sources.worker_logs {
         write_log_section(&mut encoder, "gnosisvpn worker log", path)?;
     }
+    for path in &sources.updater_logs {
+        write_log_section(&mut encoder, "gnosisvpn updater log", path)?;
+    }
     encoder
         .finish()
         .map_err(|e| format!("Failed to finalize compression: {e}"))
+}
+
+/// `gnosis_vpn-update update` runs as root and logs here; the pkg kills the app mid-install, so its stderr never reaches us.
+#[cfg(target_os = "macos")]
+fn updater_log_files() -> Vec<PathBuf> {
+    let live = Path::new("/Library/Logs/GnosisVPN/updates.log");
+    if live.exists() {
+        daemon_log_files(live)
+    } else {
+        Vec::new()
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn updater_log_files() -> Vec<PathBuf> {
+    Vec::new()
 }
 
 /// The daily-rolled `worker.log.YYYY-MM-DD` files, newest first, capped like the app's own logs.
@@ -523,6 +544,7 @@ async fn collect_log_sources(app: &AppHandle) -> LogBundleSources {
     let worker_logs = worker_log_dir
         .map(|dir| worker_log_files(&dir))
         .unwrap_or_default();
+    let updater_logs = updater_log_files();
     // Toolkit first, daemon as fallback: the order the frontend resolves the package version in.
     let package_version = toolkit::version()
         .await
@@ -534,6 +556,7 @@ async fn collect_log_sources(app: &AppHandle) -> LogBundleSources {
         app_log_files = app_logs.len(),
         daemon_log_files = daemon_logs.len(),
         worker_log_files = worker_logs.len(),
+        updater_log_files = updater_logs.len(),
         "collected log sources",
     );
     LogBundleSources {
@@ -542,6 +565,7 @@ async fn collect_log_sources(app: &AppHandle) -> LogBundleSources {
         app_logs,
         daemon_logs,
         worker_logs,
+        updater_logs,
     }
 }
 
@@ -1403,6 +1427,7 @@ mod tests {
             app_logs: Vec::new(),
             daemon_logs: Vec::new(),
             worker_logs: Vec::new(),
+            updater_logs: Vec::new(),
         }
     }
 
@@ -1415,9 +1440,13 @@ mod tests {
         let worker_log = dir.join("worker.log.2026-09-28");
         std::fs::write(&worker_log, "worker line\n").unwrap();
 
+        let updater_log = dir.join("updates.log");
+        std::fs::write(&updater_log, "updater line\n").unwrap();
+
         let sources = LogBundleSources {
             app_logs: vec![source],
             worker_logs: vec![worker_log],
+            updater_logs: vec![updater_log],
             ..test_bundle_sources()
         };
         let bytes = write_log_bundle(Vec::new(), &sources).unwrap();
@@ -1439,6 +1468,7 @@ mod tests {
             )
         );
         assert!(!text.contains("worker log (unavailable)"));
+        assert!(text.contains("===== gnosisvpn updater log (updates.log) =====\nupdater line\n"));
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -7,6 +7,7 @@ import { Markdown } from "./Markdown.tsx";
 import HowToUpdateModal from "./HowToUpdateModal.tsx";
 import { useAppStore } from "@src/stores/appStore.ts";
 import { getPlatform } from "@src/utils/platform.ts";
+import type { InstallFailure } from "@src/utils/updateAvailability.ts";
 
 // A driven install's phases (macOS), mapped by useUpdates.ts; "installing" holds through Completed as the installer restarts the app.
 export type InstallPhase = "downloading" | "installing";
@@ -27,7 +28,9 @@ interface UpdateStatusCardProps {
   // how-to-update instructions instead).
   onInstall?: () => void;
   installPhase?: InstallPhase | null;
-  installError?: string | null;
+  // Absent until the updater reports one; an older updater never does.
+  downloadPercent?: number | null;
+  installError?: InstallFailure | null;
 }
 
 export default function UpdateStatusCard(props: UpdateStatusCardProps) {
@@ -63,6 +66,9 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
   };
 
   const buttonLabel = () => {
+    if (props.installPhase === "downloading" && props.downloadPercent != null) {
+      return `Downloading ${props.downloadPercent}%`;
+    }
     if (props.installPhase) return INSTALL_LABELS[props.installPhase];
     if (updateAvailable()) return "Install";
     return props.loading ? "Checking…" : "Check now";
@@ -145,9 +151,9 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
         >
           <span
             class="mt-auto text-xs text-red-500 truncate"
-            title={props.installError ?? undefined}
+            title={props.installError?.detail}
           >
-            Update failed — {props.installError}
+            {props.installError?.title}
           </span>
         </Show>
       </div>
@@ -173,7 +179,7 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
         </Show>
         <button
           type="button"
-          class={`mt-auto h-8 px-3 text-sm rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:enabled:cursor-pointer ${
+          class={`mt-auto h-8 px-3 text-sm tabular-nums rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:enabled:cursor-pointer ${
             updateAvailable()
               ? "bg-green-100 border-green-300 text-green-800 hover:enabled:bg-green-200 dark:bg-green-500/15 dark:border-green-500/40 dark:text-green-300 dark:hover:enabled:bg-green-500/25"
               : "border-border bg-transparent text-text-primary hover:enabled:bg-darken"

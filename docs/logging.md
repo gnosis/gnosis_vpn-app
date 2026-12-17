@@ -51,8 +51,8 @@ Everything goes through `src/utils/appLog.ts`:
 ## Export bundle
 
 `export_logs` (`src-tauri/src/commands.rs`) concatenates system info, the app
-logs, the daemon logs (rotated `.gz` files decompressed) and the worker logs
-into one file. The uploader accepts only this shape:
+logs, the daemon logs (rotated `.gz` files decompressed), the worker logs and
+the updater logs into one file. The uploader accepts only this shape:
 
 - **One zstd frame of plain UTF-8 text.** No tar, zip or other archive: the
   uploader rejects archive signatures and NUL-heavy payloads, so `tar.zst` fails
@@ -66,3 +66,12 @@ into one file. The uploader accepts only this shape:
 - Source files are named without their absolute path; bundles get shared.
 
 Changing the export format means changing the uploader in the same step.
+
+## Updater logs
+
+- A driven install (`gnosis_vpn-update update`, macOS) runs as root and writes
+  its own log to `/Library/Logs/GnosisVPN/updates.log`; the bundle reads that
+  file. The app cannot capture it: the pkg kills the app mid-install.
+- `check-update` and `version` run unprivileged and cannot write there, so a
+  failed run leaves its stderr tail in the app log (`target: "toolkit"`).
+- Download progress events are not logged; only phase changes are.

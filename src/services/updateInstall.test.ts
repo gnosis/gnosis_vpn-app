@@ -8,6 +8,7 @@ import { InstallStatusSchema } from "./updateInstall.ts";
 // then fails, update InstallStatusSchema to match the new wire format.
 import checking from "./fixtures/install_status_checking.json";
 import downloading from "./fixtures/install_status_downloading.json";
+import downloadingProgress from "./fixtures/install_status_downloading_progress.json";
 import installing from "./fixtures/install_status_installing.json";
 import completed from "./fixtures/install_status_completed.json";
 import failed from "./fixtures/install_status_failed.json";
@@ -18,6 +19,17 @@ describe("InstallStatusSchema fixtures", () => {
       const parsed = InstallStatusSchema.safeParse(fixture);
       expect(parsed.success).toBe(true);
     }
+  });
+
+  it("reads the percent only when the updater reported one", () => {
+    const bare = InstallStatusSchema.parse(downloading);
+    expect(bare.kind === "Downloading" && bare.percent).toBe(undefined);
+    const progress = InstallStatusSchema.parse(downloadingProgress);
+    expect(progress.kind === "Downloading" && progress.percent).toBe(34);
+    expect(
+      InstallStatusSchema.safeParse({ kind: "Downloading", percent: 101 })
+        .success,
+    ).toBe(false);
   });
 
   it("parses the terminal fixtures with payloads", () => {

@@ -253,6 +253,9 @@ async fn run(args: &[&str]) -> Result<String, ToolkitError> {
             _ => ToolkitError::Failed(e.to_string()),
         })?;
 
+    if !output.status.success() {
+        log_failed_run(args, &output);
+    }
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     if stdout.trim().is_empty() {
         // Nothing on the protocol channel: the only time stderr is worth quoting.
@@ -265,6 +268,18 @@ async fn run(args: &[&str]) -> Result<String, ToolkitError> {
         )));
     }
     Ok(stdout)
+}
+
+/// These runs are unprivileged and cannot write the updater's own log file, so a failed one leaves its stderr tail here.
+fn log_failed_run(args: &[&str], output: &std::process::Output) {
+    const STDERR_TAIL_LINES: usize = 20;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let lines: Vec<&str> = stderr.lines().collect();
+    let command = args.first().copied().unwrap_or_default();
+    tracing::warn!(target: "toolkit", command, status = %output.status, "updater run failed");
+    for line in &lines[lines.len().saturating_sub(STDERR_TAIL_LINES)..] {
+        tracing::warn!(target: "toolkit", command, "updater: {line}");
+    }
 }
 
 /// The protocol is one JSON value per line; take the last, tolerating stray blank lines.
