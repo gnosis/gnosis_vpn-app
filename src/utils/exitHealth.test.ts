@@ -10,9 +10,10 @@ import {
 import type { ExitData } from "./destinations.ts";
 import {
   eligibleRouteHealth,
-  gradedRouteHealth,
   noPathRouteHealth,
   notAllowedRouteHealth,
+  scoredRouteHealth,
+  unscoredRouteHealth,
 } from "@src/testing/destinations.ts";
 
 function measured(
@@ -131,42 +132,41 @@ describe("getLatencyLevel", () => {
 });
 
 describe("formatExitHealthStatus — one label per route state", () => {
-  it("names any graded route ready, whatever its percent of best", () => {
-    expect(formatExitHealthStatus(eligibleRouteHealth(), null)).toBe(
+  it("names any scored route ready, whatever its score", () => {
+    expect(formatExitHealthStatus(eligibleRouteHealth())).toBe(
       "Ready to connect",
     );
-    expect(formatExitHealthStatus(gradedRouteHealth(10), null)).toBe(
+    expect(formatExitHealthStatus(scoredRouteHealth(10))).toBe(
       "Ready to connect",
     );
   });
 
-  it("calls a measured exit with no free slot full", () => {
-    expect(formatExitHealthStatus(eligibleRouteHealth(), measured(0, 4))).toBe(
-      "Full",
-    );
+  it("leaves fullness to the daemon's phase", () => {
+    expect(formatExitHealthStatus(unscoredRouteHealth({ type: "full" })))
+      .toBe("Full");
   });
 
   it("names the missing route and the unrecoverable reason", () => {
-    expect(formatExitHealthStatus(noPathRouteHealth(), null)).toBe("No route");
-    expect(formatExitHealthStatus(notAllowedRouteHealth(), null)).toBe(
+    expect(formatExitHealthStatus(noPathRouteHealth())).toBe("No route");
+    expect(formatExitHealthStatus(notAllowedRouteHealth())).toBe(
       "Connection not allowed",
     );
     const incompatible = {
       ...notAllowedRouteHealth(),
       state: { type: "incompatible" as const, offered: ["v9"] },
     };
-    expect(formatExitHealthStatus(incompatible, null)).toBe(
+    expect(formatExitHealthStatus(incompatible)).toBe(
       "Incompatible server version",
     );
   });
 
   it("is still checking before the first walk", () => {
     expect(
-      formatExitHealthStatus({ ...noPathRouteHealth(), walked_at: null }, null),
+      formatExitHealthStatus({ ...noPathRouteHealth(), walked_at: null }),
     ).toBe("Checking…");
   });
 
   it("says no route only once a walk came back empty", () => {
-    expect(formatExitHealthStatus(noPathRouteHealth(), null)).toBe("No route");
+    expect(formatExitHealthStatus(noPathRouteHealth())).toBe("No route");
   });
 });

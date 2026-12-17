@@ -210,8 +210,9 @@ function routeHealth(state: RouteHealthView["state"]): RouteHealthView {
     state,
     last_error: null,
     walked_at: null,
-    percent_of_best: null,
+    quality: null,
     quick_probe: null,
+    quick_probing_since: null,
   };
 }
 

@@ -13,23 +13,35 @@ import {
 } from "./quickProbeScheduler.ts";
 import {
   checkedQuickProbe,
-  checkingQuickProbe,
-  gradedRouteHealth,
   makeDestination,
   noPathRouteHealth,
   probeViewFor,
+  scoredRouteHealth,
 } from "@src/testing/destinations.ts";
 
 const SLOTS = { total: 8, available: 6, connected: 2 };
 
 function dest(
   id: string,
-  percentOfBest: number,
+  score: number,
   quick_probe: QuickProbeState | null = null,
 ): DestinationState {
   return {
     destination: makeDestination({ id }),
-    route_health: { ...gradedRouteHealth(percentOfBest), quick_probe },
+    route_health: { ...scoredRouteHealth(score), quick_probe },
+  };
+}
+
+/** A quick probe the daemon runs on `id` right now, since `since`. */
+function quickProbing(
+  id: string,
+  score: number,
+  since: number,
+): DestinationState {
+  const base = dest(id, score);
+  return {
+    ...base,
+    route_health: { ...base.route_health!, quick_probing_since: since },
   };
 }
 
@@ -73,25 +85,22 @@ describe("nextQuickProbe — which exit to check next", () => {
     expect(schedule.inFlight).toEqual({ id: "good", issuedAt: 0 });
   });
 
-  it("walks by path, so an exit nothing checked comes before re-checking a weaker confirmed one", () => {
-    const status = statusFor({
-      weak: dest("weak", 30, checkedQuickProbe(SLOTS, 50, 0)),
-      strong: dest("strong", 100),
-    });
+  it("walks in the daemon's order, not by score or the record's key order", () => {
+    const first = dest("first", 30);
+    const second = dest("second", 90);
+    const status = {
+      ...statusFor({ first, second }),
+      destinations: { second, first },
+    };
 
-    const { issue } = nextQuickProbe(
-      IDLE_SCHEDULE,
-      status,
-      null,
-      QUICK_PROBE_LIST_REPROBE_MS,
+    expect(nextQuickProbe(IDLE_SCHEDULE, status, null, 0).issue).toBe(
+      "first",
     );
-
-    expect(issue).toBe("strong");
   });
 
   it("skips destinations the daemon would refuse: no route, or a check already running", () => {
     const status = statusFor({
-      best: dest("best", 100, checkingQuickProbe(null, 0)),
+      best: quickProbing("best", 100, 0),
       nowhere: noRoute("nowhere"),
       ok: dest("ok", 10),
     });
@@ -119,7 +128,7 @@ describe("nextQuickProbe — which exit to check next", () => {
   it("waits while the check in flight has no result yet", () => {
     const inFlight = { inFlight: { id: "a", issuedAt: 100 } };
     const status = statusFor({
-      a: dest("a", 40, checkingQuickProbe(null, 100)),
+      a: quickProbing("a", 40, 100),
       b: dest("b", 10),
     });
 
@@ -132,7 +141,7 @@ describe("nextQuickProbe — which exit to check next", () => {
   it("stops waiting once the exit in flight is picked or probed", () => {
     const inFlight = { inFlight: { id: "a", issuedAt: 100 } };
     const status = statusFor({
-      a: dest("a", 40, checkingQuickProbe(null, 100)),
+      a: quickProbing("a", 40, 100),
       b: dest("b", 10),
     });
     const probed = { ...status, probes: [probeViewFor("a", SLOTS)] };
@@ -182,7 +191,7 @@ describe("nextQuickProbe — which exit to check next", () => {
   it("abandons a check by the clock when its result never arrives", () => {
     const inFlight = { inFlight: { id: "a", issuedAt: 100 } };
     const status = statusFor({
-      a: dest("a", 40, checkingQuickProbe(null, 100)),
+      a: quickProbing("a", 40, 100),
       b: dest("b", 10),
     });
 

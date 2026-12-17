@@ -19,12 +19,10 @@ import {
   SWITCH_COUNTDOWN_MS,
   type UserInputEvent,
 } from "./destinationMode.ts";
-import { QUICK_PROBE_TIMEOUT_MS } from "./quickProbeScheduler.ts";
 import {
-  checkedQuickProbe,
-  gradedRouteHealth,
   makeDestination,
-  probeViewFor,
+  scoredRouteHealth,
+  unscoredRouteHealth,
 } from "@src/testing/destinations.ts";
 
 // Derived from docs/destinationMode.md — where spec and implementation disagree, the spec wins and the case is expected to fail.
@@ -35,18 +33,27 @@ const BASE_DESTINATION: Destination = makeDestination({
   geo: { country: "de", source: { type: "announced_ip" } },
 });
 
-function makeEligible(id: string, percentOfBest = 100): DestinationState {
+/** Scored by the daemon, not checked yet. */
+function makeEligible(id: string, score = 80): DestinationState {
   return {
     destination: { ...BASE_DESTINATION, id },
-    route_health: gradedRouteHealth(percentOfBest),
+    route_health: scoredRouteHealth(score),
   };
 }
 
-/** Routable but not yet graded by the daemon — not ready, per the spec's eligibility rule. */
-function makeUngraded(id: string): DestinationState {
+/** Scored, and the score includes a check of the exit. */
+function makeChecked(id: string, score = 80): DestinationState {
   return {
     destination: { ...BASE_DESTINATION, id },
-    route_health: { ...gradedRouteHealth(), percent_of_best: null },
+    route_health: scoredRouteHealth(score, true),
+  };
+}
+
+/** Its last check failed, so the daemon gives it no score. */
+function makeUnscored(id: string): DestinationState {
+  return {
+    destination: { ...BASE_DESTINATION, id },
+    route_health: unscoredRouteHealth({ type: "check_failed", error: "x" }),
   };
 }
 
@@ -54,14 +61,29 @@ function makeUnavailable(id: string): DestinationState {
   return { destination: { ...BASE_DESTINATION, id }, route_health: null };
 }
 
+const scoreOf = (d: DestinationState) => d.route_health?.quality?.score ?? -1;
+
+/** Offered best first, as the daemon lists them. */
 function statusFor(
   destinations: Record<string, DestinationState>,
   recent: string[] = [],
 ): ModeAppState {
+  const ranked = Object.values(destinations).sort((a, b) =>
+    scoreOf(b) - scoreOf(a)
+  );
+  return statusInOrder(ranked, recent);
+}
+
+/** Offered in exactly this order, whatever the scores say. */
+function statusInOrder(
+  ranked: DestinationState[],
+  recent: string[] = [],
+): ModeAppState {
+  const destinations = Object.fromEntries(
+    ranked.map((d) => [d.destination.id, d]),
+  );
   return {
-    availableDestinations: Object.values(destinations).map((d) =>
-      d.destination
-    ),
+    availableDestinations: ranked.map((d) => d.destination),
     destinations,
     connection: { type: "disconnected" },
     probes: [],
@@ -163,44 +185,23 @@ function pick(handle: DestinationModeHandle, id: string): void {
   input(handle, { type: "listClosed", picked: id });
 }
 
-const OPEN_SLOTS = { total: 4, available: 2, connected: 2 };
-
-/** The card's probe on `active` pings in `cardRtt`; `candidate` has a fresh quick probe of `candidateRtt`. */
-function searchStatus(
-  destinations: Record<string, DestinationState>,
-  active: string,
-  candidate: string,
-  candidateRtt = 50,
-  cardRtt = 200,
-): ModeAppState {
-  const measured = destinations[candidate];
-  const withQuickProbe: DestinationState = {
-    ...measured,
-    route_health: {
-      ...measured.route_health!,
-      quick_probe: checkedQuickProbe(OPEN_SLOTS, candidateRtt, Date.now()),
-    },
-  };
-  return {
-    ...statusFor({ ...destinations, [candidate]: withQuickProbe }),
-    probes: [probeViewFor(active, OPEN_SLOTS, cardRtt)],
-  };
-}
-
-/** Lets the card's exit settle for a search interval, then has the search find `candidate` faster. */
+/** Lets the card's exit settle for a search interval, then shows the checked better `candidate`. */
 function armSearch(
   handle: DestinationModeHandle,
   destinations: Record<string, DestinationState>,
-  active: string,
   candidate: string,
 ): void {
   vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
-  step(handle, searchStatus(destinations, active, candidate));
+  const checked = makeChecked(
+    candidate,
+    destinations[candidate].route_health?.quality?.score,
+  );
+  step(handle, statusFor({ ...destinations, [candidate]: checked }));
 }
 
 const UK_USA = {
   uk: makeEligible("uk", 40),
-  usa: makeEligible("usa", 100),
+  usa: makeEligible("usa", 90),
 };
 
 beforeEach(() => {
@@ -215,7 +216,7 @@ describe("effectiveActive — the one reader of what we are on", () => {
   it("stays on the active destination until the countdown ends", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     expect(handle.model.active).toBe("uk");
     expect(effectiveActive(handle.model, Date.now())).toBe("uk");
@@ -226,7 +227,7 @@ describe("effectiveActive — the one reader of what we are on", () => {
   it("reports the candidate from the deadline, before the commit timer has run", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     const deadline = Date.now() + SWITCH_COUNTDOWN_MS;
     expect(effectiveActive(handle.model, deadline)).toBe("usa");
@@ -236,7 +237,7 @@ describe("effectiveActive — the one reader of what we are on", () => {
   it("falls back to active for a pending gone stale by more than one poll", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     const wayPast = Date.now() + SWITCH_COUNTDOWN_MS + STATUS_POLL_MS + 1;
     expect(effectiveActive(handle.model, wayPast)).toBe("uk");
@@ -257,7 +258,7 @@ describe("statusUpdate — baseline", () => {
   it("disarms a candidate that is no longer offered", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     vi.setSystemTime(Date.now() + 1_000);
     step(
@@ -277,7 +278,7 @@ describe("statusUpdate — live", () => {
   it("takes priority over an armed countdown", async () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
     expect(handle.model.mode).toMatchObject({
       pending: { candidateId: "usa" },
     });
@@ -384,7 +385,7 @@ describe("statusUpdate — leaving live", () => {
     expect(handle.model.active, "it starts from where we were").toBe("uk");
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
 
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
     expect(handle.model.mode, "and auto may move on from there")
       .toMatchObject({ pending: { candidateId: "usa" } });
   });
@@ -493,7 +494,7 @@ describe("auto — arming", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
 
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     expect(handle.model.active).toBe("uk");
     expect(handle.model.mode).toEqual({
@@ -505,20 +506,17 @@ describe("auto — arming", () => {
     });
   });
 
-  // The sort already sinks ungraded routes, so isolating the eligibility rule needs every destination ungraded.
-  it("never arms toward a destination the daemon has not graded", () => {
+  it("never arms toward an exit without a score", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
+    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
 
     step(
       handle,
-      statusFor({ uk: makeUngraded("uk"), usa: makeUngraded("usa") }),
+      statusFor({ uk: makeUnscored("uk"), usa: makeUnscored("usa") }),
     );
 
-    expect(
-      handle.model.active,
-      "we stay put rather than chase an ungraded route",
-    )
+    expect(handle.model.active, "we stay put rather than chase a failed exit")
       .toBe("uk");
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
   });
@@ -526,7 +524,7 @@ describe("auto — arming", () => {
   it("commits when the countdown ends, staying in auto", async () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     await vi.advanceTimersByTimeAsync(SWITCH_COUNTDOWN_MS);
 
@@ -538,7 +536,7 @@ describe("auto — arming", () => {
   it("commits from the clock when the timer was never allowed to fire", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
     expect(handle.model.mode).toMatchObject({
       pending: { candidateId: "usa" },
     });
@@ -552,7 +550,7 @@ describe("auto — arming", () => {
   it("discards a pending slept past by more than one poll instead of committing it", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     vi.setSystemTime(Date.now() + SWITCH_COUNTDOWN_MS + STATUS_POLL_MS + 1);
     step(handle, statusFor(UK_USA));
@@ -565,7 +563,7 @@ describe("auto — arming", () => {
   it("discards a pending its own timer slept through", async () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     // the clock jumps with the pending timer, so it fires this late
     vi.setSystemTime(Date.now() + STATUS_POLL_MS + 1);
@@ -581,19 +579,19 @@ describe("auto — committing", () => {
   it("commits the due candidate, then waits a full interval before searching again", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     vi.setSystemTime(Date.now() + SWITCH_COUNTDOWN_MS);
     const withFr = {
       uk: makeEligible("uk", 40),
-      usa: makeEligible("usa", 75),
-      fr: makeEligible("fr", 100),
+      usa: makeChecked("usa", 75),
+      fr: makeChecked("fr", 100),
     };
-    step(handle, searchStatus(withFr, "usa", "fr"));
+    step(handle, statusFor(withFr));
 
     expect(handle.model.active).toBe("usa");
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
-    expect(handle.model.search).toBe(null);
+    expect(handle.model.quickProbe).toBe(null);
   });
 });
 
@@ -601,16 +599,9 @@ describe("auto — disarming", () => {
   it("drops the pending when its candidate stops being connectable", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
-    const usaRefused: DestinationState = {
-      ...UK_USA.usa,
-      route_health: {
-        ...UK_USA.usa.route_health!,
-        state: { type: "not_allowed" },
-      },
-    };
-    step(handle, statusFor({ uk: UK_USA.uk, usa: usaRefused }));
+    step(handle, statusFor({ uk: UK_USA.uk, usa: makeUnscored("usa") }));
 
     expect(handle.model.active).toBe("uk");
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
@@ -619,7 +610,7 @@ describe("auto — disarming", () => {
   it("disarms when health data disappears entirely", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     step(
       handle,
@@ -632,138 +623,199 @@ describe("auto — disarming", () => {
 });
 
 describe("auto — search", () => {
-  it("waits a full interval on the card's exit before searching", () => {
+  /** On uk for a full interval, so auto may look again. */
+  function settledOnUk(): DestinationModeHandle {
     const handle = setup();
-    step(handle, statusFor({ uk: makeEligible("uk", 40) }));
+    step(handle, statusFor({ uk: makeChecked("uk", 40) }));
+    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
+    return handle;
+  }
+
+  it("waits a full interval on the card's exit before looking", () => {
+    const handle = setup();
+    step(handle, statusFor({ uk: makeChecked("uk", 40) }));
 
     vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS - 1);
-    step(handle, searchStatus(UK_USA, "uk", "usa"));
+    step(
+      handle,
+      statusFor({ uk: makeChecked("uk", 40), usa: makeChecked("usa", 90) }),
+    );
 
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
-    expect(handle.model.search).toBe(null);
+    expect(handle.model.quickProbe).toBe(null);
   });
 
-  it("asks for a quick probe when the candidate has no fresh result, then decides on it", () => {
-    const handle = setup();
-    step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
-    const cardProbe = [probeViewFor("uk", OPEN_SLOTS, 200)];
-    step(handle, { ...statusFor(UK_USA), probes: cardProbe });
+  it("arms toward a checked exit the daemon scores higher", () => {
+    const handle = settledOnUk();
 
-    expect(handle.model.search).toEqual({
-      candidateId: "usa",
-      startedAt: Date.now(),
+    step(
+      handle,
+      statusFor({ uk: makeChecked("uk", 40), usa: makeChecked("usa", 90) }),
+    );
+
+    expect(handle.model.mode).toMatchObject({
+      pending: { candidateId: "usa" },
     });
+    expect(handle.model.quickProbe).toBe(null);
+  });
+
+  it("asks for a quick probe of an unchecked better exit, then arms once its score includes the check", () => {
+    const handle = settledOnUk();
+
+    step(
+      handle,
+      statusFor({ uk: makeChecked("uk", 40), usa: makeEligible("usa", 90) }),
+    );
+    expect(handle.model.quickProbe).toBe("usa");
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
 
-    vi.setSystemTime(Date.now() + 3_000);
-    step(handle, searchStatus(UK_USA, "uk", "usa"));
-
-    expect(handle.model.search).toBe(null);
+    step(
+      handle,
+      statusFor({ uk: makeChecked("uk", 40), usa: makeChecked("usa", 70) }),
+    );
+    expect(handle.model.quickProbe).toBe(null);
     expect(handle.model.mode).toMatchObject({
       pending: { candidateId: "usa" },
     });
   });
 
-  it("skips exits scoring below ours, so no quick probe is asked for", () => {
-    const handle = setup();
-    const better = {
-      uk: makeEligible("uk", 100),
-      usa: makeEligible("usa", 40),
+  it("keeps asking for the same exit while its quick probe runs", () => {
+    const handle = settledOnUk();
+    const probing: DestinationState = {
+      ...makeEligible("usa", 90),
+      route_health: { ...scoredRouteHealth(90), quick_probing_since: 1 },
     };
-    step(handle, statusFor(better));
-    expect(handle.model.active).toBe("uk");
 
-    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
-    step(handle, searchStatus(better, "uk", "usa"));
+    step(handle, statusFor({ uk: makeChecked("uk", 40), usa: probing }));
 
-    expect(handle.model.search).toBe(null);
+    expect(handle.model.quickProbe).toBe("usa");
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
   });
 
-  it("takes an exit scoring the same as ours", () => {
-    const handle = setup();
-    const even = { uk: makeEligible("uk", 75), usa: makeEligible("usa", 75) };
-    step(handle, statusFor(even));
-    const active = handle.model.active!;
-    const other = active === "uk" ? "usa" : "uk";
+  it("takes the daemon's first better exit, not the highest score further down", () => {
+    const handle = settledOnUk();
 
-    armSearch(handle, even, active, other);
+    step(
+      handle,
+      statusInOrder([
+        makeChecked("fr", 60),
+        makeChecked("uk", 40),
+        makeChecked("usa", 95),
+      ]),
+    );
 
     expect(handle.model.mode).toMatchObject({
-      pending: { candidateId: other },
+      pending: { candidateId: "fr" },
     });
   });
 
-  it("stays when the candidate's quick probe is not faster than our probe's ping", () => {
-    const handle = setup();
-    step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
+  it("skips exits ahead of it that cannot be picked", () => {
+    const handle = settledOnUk();
 
-    step(handle, searchStatus(UK_USA, "uk", "usa", 200, 200));
-
-    expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
-    expect(handle.model.search).toBe(null);
-  });
-
-  it("skips the round while the card's probe has no ping yet", () => {
-    const handle = setup();
-    step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
-
-    step(handle, { ...searchStatus(UK_USA, "uk", "usa"), probes: [] });
-
-    expect(handle.model.search).toBe(null);
-    expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
-  });
-
-  it("picks among equally eligible exits by the random source", () => {
-    const pickLast = createDestinationMode(
-      { preferredLocation: null },
-      () => 0.99,
+    step(
+      handle,
+      statusInOrder([
+        makeUnscored("fr"),
+        makeUnavailable("de"),
+        makeChecked("usa", 70),
+        makeChecked("uk", 40),
+      ]),
     );
-    const three = {
-      uk: makeEligible("uk", 40),
-      fr: makeEligible("fr", 100),
-      usa: makeEligible("usa", 100),
-    };
-    step(pickLast, statusFor({ uk: makeEligible("uk", 40) }));
-    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
-    step(pickLast, {
-      ...statusFor(three),
-      probes: [probeViewFor("uk", OPEN_SLOTS, 200)],
-    });
 
-    expect(pickLast.model.search?.candidateId).toBe("usa");
+    expect(handle.model.mode).toMatchObject({
+      pending: { candidateId: "usa" },
+    });
   });
 
-  it("gives up on a quick probe that never answers", () => {
-    const handle = setup();
-    step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
-    const cardProbe = [probeViewFor("uk", OPEN_SLOTS, 200)];
-    step(handle, { ...statusFor(UK_USA), probes: cardProbe });
-    expect(handle.model.search).not.toBe(null);
+  it("stays when no exit scores higher, an equal score included", () => {
+    const handle = settledOnUk();
 
-    vi.setSystemTime(Date.now() + QUICK_PROBE_TIMEOUT_MS);
-    step(handle, { ...statusFor(UK_USA), probes: cardProbe });
+    step(
+      handle,
+      statusFor({
+        uk: makeChecked("uk", 40),
+        usa: makeChecked("usa", 40),
+        fr: makeChecked("fr", 10),
+      }),
+    );
 
-    expect(handle.model.search).toBe(null);
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
+    expect(handle.model.quickProbe).toBe(null);
   });
 
-  it("ends a running round when the list opens", () => {
-    const handle = setup();
-    step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    vi.setSystemTime(Date.now() + AUTO_SEARCH_INTERVAL_MS);
-    step(handle, {
-      ...statusFor(UK_USA),
-      probes: [probeViewFor("uk", OPEN_SLOTS, 200)],
+  it("counts an unscored card exit as zero, so any scored exit beats it", () => {
+    const handle = settledOnUk();
+
+    step(
+      handle,
+      statusFor({ uk: makeUnscored("uk"), usa: makeChecked("usa", 5) }),
+    );
+
+    expect(handle.model.mode).toMatchObject({
+      pending: { candidateId: "usa" },
     });
+  });
+
+  it("drops a candidate whose check failed and asks for the next one", () => {
+    const handle = settledOnUk();
+    step(
+      handle,
+      statusFor({
+        uk: makeChecked("uk", 40),
+        usa: makeEligible("usa", 90),
+        fr: makeEligible("fr", 60),
+      }),
+    );
+    expect(handle.model.quickProbe).toBe("usa");
+
+    step(
+      handle,
+      statusFor({
+        uk: makeChecked("uk", 40),
+        usa: makeUnscored("usa"),
+        fr: makeEligible("fr", 60),
+      }),
+    );
+
+    expect(handle.model.quickProbe).toBe("fr");
+  });
+
+  it("forgets its quick-probe request when the list opens", () => {
+    const handle = settledOnUk();
+    step(
+      handle,
+      statusFor({ uk: makeChecked("uk", 40), usa: makeEligible("usa", 90) }),
+    );
 
     input(handle, { type: "listOpened" });
 
-    expect(handle.model.search).toBe(null);
+    expect(handle.model.quickProbe).toBe(null);
+  });
+
+  it("forgets its quick-probe request when a connect is issued", () => {
+    const handle = settledOnUk();
+    step(
+      handle,
+      statusFor({ uk: makeChecked("uk", 40), usa: makeEligible("usa", 90) }),
+    );
+
+    input(handle, { type: "connectIssued", id: "uk" });
+
+    expect(handle.model.quickProbe).toBe(null);
+  });
+
+  it("never looks while live", () => {
+    const handle = settledOnUk();
+
+    step(
+      handle,
+      connectedTo("uk", {
+        uk: makeChecked("uk", 40),
+        usa: makeEligible("usa", 90),
+      }),
+    );
+
+    expect(handle.model.quickProbe).toBe(null);
   });
 });
 
@@ -883,7 +935,7 @@ describe("cold start", () => {
   it("discards an armed pending and promotes directly when the active is pruned", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
     expect(handle.model.mode).toMatchObject({
       pending: { candidateId: "usa" },
     });
@@ -1034,13 +1086,13 @@ describe("preferred location", () => {
     expect(handle.model.preferredLocation).toBe("fr");
   });
 
-  it("needs a graded path, not just a routable state", () => {
+  it("needs a score, not just a route", () => {
     const handle = setup({ preferredLocation: "fr" });
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
 
     step(
       handle,
-      statusFor({ uk: makeEligible("uk", 40), fr: makeUngraded("fr") }),
+      statusFor({ uk: makeEligible("uk", 40), fr: makeUnscored("fr") }),
     );
 
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
@@ -1052,7 +1104,7 @@ describe("listOpened", () => {
   it("clears an armed pending", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     input(handle, { type: "listOpened" });
 
@@ -1076,7 +1128,7 @@ describe("confirmOpened and confirmClosed — the exit cost view", () => {
   it("drops an armed pending and holds auto while the cost shows", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     input(handle, { type: "confirmOpened" });
 
@@ -1093,7 +1145,7 @@ describe("confirmOpened and confirmClosed — the exit cost view", () => {
   it("commits a due pending first, the exit Connect already resolved", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
     vi.setSystemTime(Date.now() + SWITCH_COUNTDOWN_MS);
 
     input(handle, { type: "confirmOpened" });
@@ -1109,7 +1161,7 @@ describe("confirmOpened and confirmClosed — the exit cost view", () => {
     step(handle, statusFor(UK_USA));
 
     input(handle, { type: "confirmClosed" });
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     expect(handle.model.confirming).toBe(false);
     expect(handle.model.mode).toMatchObject({
@@ -1144,7 +1196,7 @@ describe("listClosed — cancelled", () => {
   it("resumes auto from a clean slate", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
     input(handle, { type: "listOpened" });
 
     input(handle, { type: "listClosed", picked: null });
@@ -1152,7 +1204,7 @@ describe("listClosed — cancelled", () => {
     expect(handle.model.listOpen).toBe(false);
     expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
 
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
     expect(handle.model.mode).toMatchObject({
       pending: { candidateId: "usa" },
     });
@@ -1203,12 +1255,12 @@ describe("autoResumed", () => {
 
   it("keeps the active destination when nothing is ready", () => {
     const handle = setup();
-    step(handle, statusFor({ uk: makeUngraded("uk") }));
+    step(handle, statusFor({ uk: makeUnscored("uk") }));
     pick(handle, "uk");
 
     input(handle, {
       type: "autoResumed",
-      status: statusFor({ uk: makeUngraded("uk"), usa: makeUngraded("usa") }),
+      status: statusFor({ uk: makeUnscored("uk"), usa: makeUnscored("usa") }),
     });
 
     expect(handle.model.active).toBe("uk");
@@ -1310,7 +1362,7 @@ describe("a due pending is committed, not discarded", () => {
   /** uk active with a pending on usa, the clock already past its deadline but the timer never fired. */
   function duePending(handle: DestinationModeHandle, pastDeadline = 0): void {
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
     vi.setSystemTime(Date.now() + SWITCH_COUNTDOWN_MS + pastDeadline);
   }
 
@@ -1396,7 +1448,7 @@ describe("connectIssued", () => {
   it("clears an armed pending, so nothing counts down during the attempt", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
     expect(handle.model.mode).toMatchObject({
       pending: { candidateId: "usa" },
     });
@@ -1415,7 +1467,7 @@ describe("connectIssued", () => {
     const handle = setup();
     step(
       handle,
-      statusFor({ uk: makeUngraded("uk"), usa: makeEligible("usa", 100) }, [
+      statusFor({ uk: makeUnscored("uk"), usa: makeEligible("usa", 100) }, [
         "uk",
       ]),
     );
@@ -1467,7 +1519,7 @@ describe("cardPhase — which label the card wears", () => {
   it("drops auto's label once a candidate is armed", () => {
     const handle = setup();
     step(handle, statusFor({ uk: makeEligible("uk", 40) }));
-    armSearch(handle, UK_USA, "uk", "usa");
+    armSearch(handle, UK_USA, "usa");
 
     expect(cardPhase(handle.model), "no longer provably best")
       .toBe("selected");
@@ -1517,7 +1569,7 @@ describe("invariants hold under randomized traffic", () => {
   };
 
   const IDS = ["a", "b", "c", "d"];
-  const PERCENTS_OF_BEST = [100, 75, 40, 10];
+  const SCORES = [100, 75, 40, 10];
 
   /** A selection outlives everything but its destination disappearing. */
   function expectSelectionKept(
@@ -1549,10 +1601,10 @@ describe("invariants hold under randomized traffic", () => {
           destinations[id] = roll < 0.15
             ? makeUnavailable(id)
             : roll < 0.3
-            ? makeUngraded(id)
+            ? makeUnscored(id)
             : makeEligible(
               id,
-              PERCENTS_OF_BEST[Math.floor(random() * PERCENTS_OF_BEST.length)],
+              SCORES[Math.floor(random() * SCORES.length)],
             );
         }
 
