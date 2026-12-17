@@ -86,7 +86,7 @@ function missingInput(
 }
 
 /** The daemon's score; `checked` says whether a probe or quick probe measured the exit's round trip. */
-export function exitQuality(score = 80, checked = false): ExitQuality {
+export function qualityFixture(score = 80, checked = false): ExitQuality {
   return {
     score,
     confidence: checked ? 60 : 36,
@@ -110,7 +110,7 @@ export function scoredRouteHealth(
     state: { type: "routable" },
     last_error: null,
     walked_at: 0,
-    quality: exitQuality(score, checked),
+    quality: qualityFixture(score, checked),
     quick_probe: null,
     quick_probing_since: null,
   };

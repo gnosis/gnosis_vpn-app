@@ -7,7 +7,6 @@ import {
 } from "@src/services/vpnService.ts";
 import {
   autoCandidate,
-  bestExit,
   cardPhase,
   createDestinationMode,
   type DestinationMode,
@@ -19,6 +18,7 @@ import {
   SWITCH_COUNTDOWN_MS,
   type UserInputEvent,
 } from "./destinationMode.ts";
+import { bestExit, rankContext } from "@src/utils/destinations.ts";
 import {
   makeDestination,
   scoredRouteHealth,
@@ -1396,12 +1396,15 @@ describe("autoResumed — the Auto row's exit", () => {
 });
 
 describe("bestExit", () => {
+  const bestOf = (status: ModeAppState) =>
+    bestExit(status, rankContext(status));
+
   it("is the daemon's first selectable exit, whatever is preferred or active", () => {
-    expect(bestExit(statusFor(UK_USA))).toBe("usa");
+    expect(bestOf(statusFor(UK_USA))).toBe("usa");
     expect(
-      bestExit(statusInOrder([makeUnscored("fr"), makeChecked("uk", 40)])),
+      bestOf(statusInOrder([makeUnscored("fr"), makeChecked("uk", 40)])),
     ).toBe("uk");
-    expect(bestExit(statusFor({ fr: makeUnscored("fr") }))).toBe(null);
+    expect(bestOf(statusFor({ fr: makeUnscored("fr") }))).toBe(null);
   });
 });
 

@@ -15,12 +15,12 @@ import {
   type DestinationState,
 } from "@src/services/vpnService.ts";
 import { useAppStore } from "@src/stores/appStore.ts";
-import { bestExit } from "@src/stores/destinationMode.ts";
 import { requestConnect } from "@src/stores/exitCost.ts";
 import { HOVER_WARM_MS } from "@src/stores/userProbe.ts";
 import { useSettingsStore } from "@src/stores/settingsStore.ts";
 import { connectButtonLook, isBlockedByOtherVpn } from "@src/utils/status.ts";
 import {
+  bestExit,
   exitDisplayName,
   exitShortId,
   isSelectable,
@@ -173,7 +173,7 @@ export default function ExitNodeList(props: {
 
   // live, not held under the pointer: Auto always names the best exit, never the one auto is on
   const autoPick = (): Destination | null => {
-    const id = bestExit(appState);
+    const id = bestExit(appState, rankContext(appState));
     return id === null ? null : appState.destinations[id].destination;
   };
 

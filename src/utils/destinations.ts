@@ -313,6 +313,15 @@ export function rankedStates(status: RankedStatus): DestinationState[] {
     .filter((state) => state !== undefined);
 }
 
+/** The daemon's first selectable exit; the list's Auto row names it. */
+export function bestExit(
+  status: RankedStatus,
+  context: RankContext,
+): string | null {
+  const best = rankedStates(status).find((s) => isSelectable(s, context));
+  return best?.destination.id ?? null;
+}
+
 /** The exit list's name for an exit: a configured exit's id, else its country, else its title. */
 export function exitDisplayName(d: Destination): string {
   return d.names.display_name;
@@ -406,8 +415,7 @@ export function pickStartupTarget(
     id !== null && isSelectable(status.destinations[id], context);
   if (isPickable(mostRecent)) return mostRecent;
   if (isPickable(preferred)) return preferred;
-  const best = rankedStates(status).find((s) => isSelectable(s, context));
-  return best?.destination.id ?? null;
+  return bestExit(status, context);
 }
 
 /** Whether a VPN session is live enough that switching destinations should

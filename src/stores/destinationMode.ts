@@ -10,6 +10,7 @@ import {
 } from "@src/services/vpnService.ts";
 import {
   barsFor,
+  bestExit,
   type CardPhase,
   exitQuality,
   isChecked,
@@ -152,13 +153,6 @@ function commitDuePending(draft: DestinationMode): void {
   draft.mode = AUTO_IDLE;
 }
 
-/** The daemon's first selectable exit; the list's Auto row names it. */
-export function bestExit(status: ModeAppState): string | null {
-  const context = rankContext(status);
-  const best = rankedStates(status).find((s) => isSelectable(s, context));
-  return best?.destination.id ?? null;
-}
-
 /** Auto's pick: preferred outranks the daemon's best while unspent and selectable — it is an input, not a transition. */
 export function autoCandidate(
   status: ModeAppState,
@@ -171,7 +165,7 @@ export function autoCandidate(
   ) {
     return preferredLocation;
   }
-  return bestExit(status);
+  return bestExit(status, context);
 }
 
 /** Unscored counts as zero, so any scored exit beats it. */
@@ -420,7 +414,7 @@ export function createDestinationMode(
         // the row named the best exit, so the user chose it over the preferred one
         draft.preferredLocation = null;
         // the user asked for auto's pick, so it needs no countdown
-        const best = bestExit(status);
+        const best = bestExit(status, rankContext(status));
         if (best !== null) makeActive(draft, best);
         break;
       }

@@ -11,6 +11,7 @@ import {
   destinationLabel,
   destinationSearchText,
   exitSecondaryCountry,
+  formatRouteHealthPhase,
   freeSlots,
   getExitData,
   isChecked,
@@ -33,11 +34,12 @@ import {
 } from "./destinations.ts";
 import {
   checkedQuickProbe,
-  exitQuality,
+  eligibleRouteHealth,
   makeDestination,
   noPathRouteHealth,
   notAllowedRouteHealth,
   probeViewFor,
+  qualityFixture,
   scoredRouteHealth,
   unscoredRouteHealth,
 } from "@src/testing/destinations.ts";
@@ -206,12 +208,12 @@ describe("routeGrades — the daemon's score as bars", () => {
     expect(gradeOf(makeMeasured("a", 65))).toEqual({
       kind: "confirmed",
       bars: 3,
-      quality: exitQuality(65, true),
+      quality: qualityFixture(65, true),
     });
     expect(gradeOf(makeEligible("a", 65))).toEqual({
       kind: "unconfirmed",
       bars: 3,
-      quality: exitQuality(65, false),
+      quality: qualityFixture(65, false),
     });
   });
 
@@ -404,7 +406,7 @@ describe("isSortedByGrade — whether the open list must re-sort", () => {
   const scored = (bars: 1 | 2 | 3 | 4, checked = true): RouteGrade => ({
     kind: checked ? "confirmed" : "unconfirmed",
     bars,
-    quality: exitQuality(bars * 20, checked),
+    quality: qualityFixture(bars * 20, checked),
   });
 
   it("holds an order that still falls by bars, blocked last", () => {
@@ -882,5 +884,48 @@ describe("cardConnectBlocker — the card's Connect", () => {
     const ready = { probes: [probeViewFor("a", OPEN_SLOTS)], liveId: null };
     expect(cardConnectBlocker(withRouteHealth("a", noPathRouteHealth()), ready))
       .toBe("No route");
+  });
+});
+
+describe("formatRouteHealthPhase — one label per route state", () => {
+  const label = (health: RouteHealthView) =>
+    formatRouteHealthPhase(health.state, health.walked_at);
+
+  it("names any scored route ready, whatever its score", () => {
+    expect(label(eligibleRouteHealth())).toBe(
+      "Ready to connect",
+    );
+    expect(label(scoredRouteHealth(10))).toBe(
+      "Ready to connect",
+    );
+  });
+
+  it("leaves fullness to the daemon's phase", () => {
+    expect(label(unscoredRouteHealth({ type: "full" })))
+      .toBe("Full");
+  });
+
+  it("names the missing route and the unrecoverable reason", () => {
+    expect(label(noPathRouteHealth())).toBe("No route");
+    expect(label(notAllowedRouteHealth())).toBe(
+      "Connection not allowed",
+    );
+    const incompatible = {
+      ...notAllowedRouteHealth(),
+      state: { type: "incompatible" as const, offered: ["v9"] },
+    };
+    expect(label(incompatible)).toBe(
+      "Incompatible server version",
+    );
+  });
+
+  it("is still checking before the first walk", () => {
+    expect(
+      label({ ...noPathRouteHealth(), walked_at: null }),
+    ).toBe("Checking…");
+  });
+
+  it("says no route only once a walk came back empty", () => {
+    expect(label(noPathRouteHealth())).toBe("No route");
   });
 });
