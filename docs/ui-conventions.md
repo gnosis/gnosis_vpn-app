@@ -53,7 +53,8 @@ in TypeScript.
 - **Route quality is signal bars, never stars** (`SignalBars.tsx`). Bars say
   link quality; stars imply reviews and false precision. Filled count and colour
   agree so the grade reads without colour; outlined bars mean "not checked yet",
-  not zero.
+  not zero. Bar counts come from the daemon's quality score; the app computes no
+  grade of its own.
 - **Anything hoverable inside a `role="button"` card goes through
   `CardTooltip.tsx`** (or `ConfigPill`), which swallows click and Enter/Space so
   the card doesn't connect.
