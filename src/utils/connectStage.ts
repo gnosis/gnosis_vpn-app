@@ -1,5 +1,6 @@
 import {
   CONNECT_STEPS,
+  type Connection,
   type ConnectIssue,
   type ConnectStep,
 } from "@src/services/vpnService.ts";
@@ -66,6 +67,12 @@ const ISSUE_TEXT: Record<
   // A fault on this host the user cannot act on, so only say it is slow.
   internal: (exit) => `Connecting to ${exit} takes longer than usual`,
 };
+
+/** The attempt can't go on without a top-up, so retrying it is pointless. */
+export function isUnfunded(connection: Connection): boolean {
+  return "issue" in connection &&
+    connection.issue?.kind.type === "insufficient_funds";
+}
 
 /** The daemon retries every issue in place, so the caption counts the retries. */
 export function issueCaption(issue: ConnectIssue, exitName: string): string {

@@ -37,12 +37,14 @@ function makeExitFunds(
   bytes_from_exits = 0,
   total_bytes_at_pix_price = 0,
   price_per_byte = 0n,
+  kept_from_data = 0n,
 ): ExitTrafficFunds {
   return {
     stake,
     byte_capacity,
     bytes_from_exits,
     total_bytes_at_pix_price,
+    kept_from_data,
     price_per_byte,
   };
 }
@@ -183,6 +185,32 @@ describe("creditBreakdown", () => {
         ["PIX pool", null, 10000n, 50000n, "part"],
         ["Total", null, 11442n, 57210n, "sum"],
       ]);
+  });
+
+  it("ends with the reserved activation fee and the total left for data", () => {
+    const allocations = makeAllocations({
+      safe: makeCapacity(20, 200n),
+      exit_traffic: makeExitFunds(5000, 50000n, 10000, 10030, 5n, 50n),
+    });
+    const lines = creditBreakdown(makeBalance(allocations))!;
+    expect(
+      lines.slice(-3).map((
+        l,
+      ) => [l.label, l.bytes, l.pixBytes, l.stake, l.kind]),
+    ).toEqual([
+      ["PIX pool", null, 10000n, 50000n, "part"],
+      ["Reserved", null, 10n, 50n, "minus"],
+      ["Total", null, 10030n, 50150n, "sum"],
+    ]);
+  });
+
+  it("shows funds under the fee as a negative total with no data left", () => {
+    const allocations = makeAllocations({
+      safe: makeCapacity(20, 200n),
+      exit_traffic: makeExitFunds(5000, 100n, 10000, 0, 5n, 500n),
+    });
+    const total = creditBreakdown(makeBalance(allocations))!.slice(-1)[0];
+    expect([total.pixBytes, total.stake]).toEqual([0n, -200n]);
   });
 
   it("has no PIX-price figures without a PIX price", () => {

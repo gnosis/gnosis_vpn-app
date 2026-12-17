@@ -443,6 +443,7 @@ fn generate_fixtures() {
                 topup_headroom: Balance::zero(),
                 pix_top_up: Balance::zero(),
                 pix_min_available: Balance::zero(),
+                kept_from_data: Balance::zero(),
             })),
         }),
     );
@@ -866,6 +867,7 @@ fn generate_fixtures() {
                 topup_headroom: Balance::zero(),
                 pix_top_up: Balance::zero(),
                 pix_min_available: Balance::zero(),
+                kept_from_data: Balance::zero(),
             }),
             funding_status: Some(FundingStatus {
                 traffic: FundingLevel::Low,
@@ -921,7 +923,8 @@ fn generate_fixtures() {
             stake: Balance::from_wei(1_000_000_000_000_000_000), // 1 wxHOPR
             byte_capacity: 524_288,
             bytes_from_exits: 1_000_000_000, // at 1 Gwei per byte
-            total_bytes_at_pix_price: 3_750_000_000, // all 3.75 wxHOPR
+            total_bytes_at_pix_price: 3_250_000_000, // the 3.75 wxHOPR less the 0.5 kept
+            kept_from_data: Balance::from_wei(500_000_000_000_000_000),
             price_per_byte: Balance::from_wei(1_000_000_000),
         },
     };

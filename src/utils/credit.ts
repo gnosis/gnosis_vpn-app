@@ -91,7 +91,7 @@ export function computeEffectiveCredit(balance: BalanceResponse): bigint {
   );
 }
 
-/** One line of {@link creditBreakdown}: an allocation or a sum of the lines above it. */
+/** One line of {@link creditBreakdown}: an allocation, a sum of the lines above it, or an amount taken off them. */
 export interface CreditLine {
   label: string;
   /** At the relay rate; null for lines holding the PIX pool, which never pays relays. */
@@ -99,10 +99,12 @@ export interface CreditLine {
   /** At the PIX price; null without one. */
   pixBytes: bigint | null;
   stake: bigint;
-  kind: "part" | "sum";
+  kind: "part" | "sum" | "minus";
+  /** A part whose label stands out like a sum's. */
+  boldLabel?: boolean;
 }
 
-/** Each allocation with the totals without and with the PIX pool; null before allocations arrive. */
+/** Each allocation, the total without the PIX pool, the reserved activation fee and the total left for data; null before allocations arrive. */
 export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
   const caps = balance.capacity_allocations;
   if (!caps) return null;
@@ -126,13 +128,34 @@ export function creditBreakdown(balance: BalanceResponse): CreditLine[] | null {
   };
   const channels = Object.values(caps.peer_allocations);
   const held = [caps.node, caps.safe, ...channels];
-  return [
+  const all = line("Total", [...held, exit], "sum");
+  const lines = [
     line("EOA", [caps.node]),
     line("Safe", [caps.safe]),
     line("Channels", channels),
     line("Without PIX pool", held, "sum"),
-    line("PIX pool", [exit]),
-    line("Total", [...held, exit], "sum"),
+    { ...line("PIX pool", [exit]), boldLabel: true },
+  ];
+  const reserved = exit.kept_from_data;
+  if (reserved === 0n) return [...lines, all];
+  return [
+    ...lines,
+    {
+      label: "Reserved",
+      bytes: null,
+      pixBytes: price > 0n ? reserved / price : null,
+      stake: reserved,
+      kind: "minus",
+      boldLabel: true,
+    },
+    {
+      label: "Total",
+      bytes: null,
+      pixBytes: price > 0n ? BigInt(exit.total_bytes_at_pix_price) : null,
+      // Negative while the funds are under the fee; the data left stops at zero.
+      stake: all.stake - reserved,
+      kind: "sum",
+    },
   ];
 }
 

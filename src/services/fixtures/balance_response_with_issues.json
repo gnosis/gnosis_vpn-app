@@ -28,7 +28,8 @@
     "xdai_fee_per_tx": "50000000000000000",
     "topup_headroom": "0",
     "pix_top_up": "0",
-    "pix_min_available": "0"
+    "pix_min_available": "0",
+    "kept_from_data": "0"
   },
   "capacity_allocations": null
 }

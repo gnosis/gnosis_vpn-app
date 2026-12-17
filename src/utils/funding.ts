@@ -34,6 +34,16 @@ export function deriveTrafficStatus(
   return status ? toStatusText(status.traffic) : "Sufficient";
 }
 
+/** The data left can't pay for one PIX chunk; false while the balance or the PIX price is unknown. */
+export function cannotPayToConnect(
+  balance: BalanceResponse | null,
+  chunkBytes: number | null,
+): boolean {
+  const exit = balance?.capacity_allocations?.exit_traffic;
+  if (!exit || exit.price_per_byte <= 0n) return false;
+  return exit.total_bytes_at_pix_price < Math.max(chunkBytes ?? 0, 1);
+}
+
 /** Rounds `amount` up to the next multiple of `step`. */
 export function roundUpToStep(amount: bigint, step: bigint): bigint {
   return ((amount + step - 1n) / step) * step;
@@ -49,6 +59,25 @@ export function dataToSend(
     (wxhopr + pricePerByte - 1n) / pricePerByte,
     BYTES_PER_GB,
   );
+}
+
+/** The amount to start with: {@link dataToSend} rounded up to the next 10 GB. */
+export function dataToStart(
+  wxhopr: bigint,
+  pricePerByte: bigint,
+): bigint | null {
+  const bytes = dataToSend(wxhopr, pricePerByte);
+  return bytes === null ? null : roundUpToStep(bytes, 10n * BYTES_PER_GB);
+}
+
+/** `wxhopr` as data at the PIX `pricePerByte`, to the closest whole GB; null without a price. */
+export function dataToNearestGb(
+  wxhopr: bigint,
+  pricePerByte: bigint,
+): bigint | null {
+  if (pricePerByte <= 0n) return null;
+  const bytes = wxhopr / pricePerByte;
+  return (bytes + BYTES_PER_GB / 2n) / BYTES_PER_GB * BYTES_PER_GB;
 }
 
 /** A {@link dataToSend} amount, always whole GB. */
@@ -73,7 +102,6 @@ export function balanceWarning(
     : `Add ${formatDataToSend(toAdd)} of data`;
   return {
     status,
-    text:
-      `Balance ${status.toLowerCase()}, as all data is currently allocated. ${ask} to stay connected`,
+    text: `Balance ${status.toLowerCase()}. ${ask} to stay connected`,
   };
 }
