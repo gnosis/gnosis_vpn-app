@@ -341,25 +341,33 @@ export default function ExitNodeList(props: {
 
   const autoTarget = () => autoPick()?.id ?? null;
 
-  // connects to the pick on screen; the tunnel is auto's, so it hands back to auto once it ends
-  const connectAuto = () => {
+  // The Auto row's body and button make the named exit auto's; only the button also connects from disconnected.
+  const chooseAuto = (connect: boolean) => {
     const target = autoTarget();
-    if (target === null || isBlockedByOtherVpn(appState)) return;
-    // already on auto's pick: the tunnel only becomes auto's
-    if (liveOrLeaving(target)) {
+    // already on the named exit: the tunnel only becomes auto's
+    if (target !== null && liveOrLeaving(target)) {
       appActions.autoResumed();
       return;
     }
-    if (!isUsable(target)) return;
     if (connectedNow()) {
+      const canSwitch = target !== null && isUsable(target) &&
+        !isBlockedByOtherVpn(appState);
+      if (!canSwitch) return;
       props.onClose(null);
       requestConnect(target, { switching: true, auto: true });
       return;
     }
     appActions.autoResumed();
+    if (!connect || isBlockedByOtherVpn(appState)) return;
     // autoResumed lands on the row's exit unless a newer status ranked another first
     const picked = appState.mode.active;
     if (picked !== null && isUsable(picked)) requestConnect(picked);
+  };
+  // connected to the named exit as auto's tunnel, there is nothing left to switch to
+  const autoSettled = () => {
+    const target = autoTarget();
+    return view().connected && view().autoOn && target !== null &&
+      liveOrLeaving(target);
   };
 
   const sortOptions = [
@@ -432,15 +440,12 @@ export default function ExitNodeList(props: {
               <Show when={showAuto()}>
                 <ListRow
                   selectLabel="Use automatic location"
-                  // like the exit rows: disconnected, the row's body selects
-                  onSelect={view().connected || view().autoOn
-                    ? undefined
-                    : () => appActions.autoResumed()}
+                  onSelect={() => chooseAuto(false)}
                   action={
-                    // Disconnected, Auto keeps its Connect even while it is the choice; a tunnel already auto's needs no Switch
+                    // Disconnected, Auto keeps its Connect even while it is the choice; only a tunnel already on its exit needs no Switch
 
 
-                      <Show when={!(view().autoOn && view().connected)}>
+                      <Show when={!autoSettled()}>
                         <Show
                           when={!isBlockedByOtherVpn(appState)}
                           fallback={
@@ -457,7 +462,7 @@ export default function ExitNodeList(props: {
                             } to automatic location`}
                             disabled={appState.isLoading ||
                               autoTarget() === null}
-                            onClick={connectAuto}
+                            onClick={() => chooseAuto(true)}
                           >
                             {view().connected ? "Switch" : "Connect"}
                           </button>

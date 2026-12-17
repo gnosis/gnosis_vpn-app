@@ -373,14 +373,16 @@ already active selects it, taking it from auto.
 ## autoResumed(status)
 
 `listOpen = false`. A live tunnel is never switched: `live.auto = true`, so auto
-resumes once it ends. Connected, the Auto row fires it only when the tunnel is
-already on auto's pick; a switch to another exit goes through the cost view and
-a connect carrying `auto = true` instead. Otherwise `auto` with no pending, the
-preferred location is spent, and `sortHead` over `status` — the last status
-`appStore.ts` saw — becomes `active` at once when there is one. The user asked
-for auto's pick, so there is no countdown to it, and the card reads "Current
-Best Location" straight away. With nothing ready, `active` stays; auto arms on a
-later poll as usual.
+resumes once it ends. The Auto row is always clickable and makes the exit it
+names auto's. Connected, it fires `autoResumed` only when the tunnel is already
+on that exit; otherwise both its body and its Switch go through the cost view to
+a connect carrying `auto = true`. Disconnected, the body only lands on the exit;
+its Connect also connects. Otherwise `auto` with no pending, the preferred
+location is spent, and `sortHead` over `status` — the last status `appStore.ts`
+saw — becomes `active` at once when there is one. The user asked for auto's
+pick, so there is no countdown to it, and the card reads "Current Best Location"
+straight away. With nothing ready, `active` stays; auto arms on a later poll as
+usual.
 
 ## connectIssued(id, auto?)
 
