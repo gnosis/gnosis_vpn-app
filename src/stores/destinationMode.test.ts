@@ -836,20 +836,21 @@ describe("cold start", () => {
     );
 
     expect(handle.model.active).toBe("uk");
-    // where the last session left off is the user's choice, not auto's proposal
-    expect(handle.model.mode).toEqual({ mode: "selected" });
+    expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
     expect(handle.model.resumeLastSession).toBe(false);
   });
 
-  it("holds the most recent exit like any selection, past any number of polls", async () => {
+  it("starts in auto on the most recent exit, so a better checked exit takes over", () => {
     const handle = setup();
     step(handle, statusFor(UK_USA, ["uk"]));
 
-    await vi.advanceTimersByTimeAsync(60_000);
-    step(handle, statusFor(UK_USA, ["uk"]));
+    step(handle, statusFor({ ...UK_USA, usa: makeChecked("usa", 90) }, ["uk"]));
 
     expect(handle.model.active).toBe("uk");
-    expect(handle.model.mode).toEqual({ mode: "selected" });
+    expect(handle.model.mode).toMatchObject({
+      mode: "auto",
+      pending: { candidateId: "usa" },
+    });
   });
 
   it("stays in auto when the promotion is merely the best destination", () => {
@@ -885,7 +886,7 @@ describe("cold start", () => {
     expect(handle.model.active).toBe("uk");
     expect(
       handle.model.preferredLocation,
-      "unspent: auto's input once auto is on again",
+      "unspent: auto arms toward it next",
     )
       .toBe("fr");
   });
@@ -1482,9 +1483,9 @@ describe("connectIssued", () => {
     expect(handle.model.active).toBe("usa");
     expect(
       handle.model.mode,
-      "it left a selection, so the tunnel is the user's",
+      "a launch starts in auto, so the tunnel is auto's",
     )
-      .toEqual({ mode: "live", auto: false });
+      .toEqual({ mode: "live", auto: true });
   });
 
   it("leaves a failed attempt on a selection parked there", () => {

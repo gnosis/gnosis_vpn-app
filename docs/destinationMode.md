@@ -305,12 +305,8 @@ candidate to arm either. The view hides the card behind its no-exits notice
 while nothing is live and no destination `isSelectable`; `active` survives
 underneath, so a selection outlives a route outage.
 
-**The promotion is a selection when the user made it.** `selected` if the
-promoted id is `status.recent[0]`, otherwise `auto`. Where the last session left
-off is the user's choice, not auto's proposal, so it holds like any selection
-until the user picks again or chooses Auto.
-
-A promotion onto `preferred` or the sort head stays in `auto`: the preferred
+**Every launch starts in `auto`.** The most recent exit is only where the card
+starts; auto moves on as soon as it finds a better checked exit. The preferred
 location is an [input to the candidate](#the-preferred-location), never a
 selection of its own. A startup connect needs no hold of its own: if auto arms
 toward something in the meantime, the connect makes us live and clears it.

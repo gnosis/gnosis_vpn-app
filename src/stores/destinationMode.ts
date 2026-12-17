@@ -241,8 +241,6 @@ export function createDestinationMode(
     const promoted = offered ? last : candidate;
     if (promoted === null) return;
     makeActive(draft, promoted);
-    // where we left off is the user's last choice, so auto may not switch it away
-    if (offered) draft.mode = SELECTED;
   }
 
   function applyAuto(draft: DestinationMode, status: ModeAppState): void {
