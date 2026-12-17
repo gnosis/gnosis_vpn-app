@@ -1,4 +1,5 @@
 import type { ModeAppState } from "./destinationMode.ts";
+import type { RouteHealthView } from "@src/services/vpnService.ts";
 import {
   hasRoute,
   isConnectRefused,
@@ -64,7 +65,17 @@ function isCandidate(status: ModeAppState, id: string, now: number): boolean {
   if (!health) return false;
   const canCheck = hasRoute(health.state) && !isConnectRefused(health.state);
   if (!canCheck || health.quick_probing_since !== null) return false;
-  const probe = health.quick_probe;
-  if (probe === null) return true;
-  return now - probe.checked_at >= QUICK_PROBE_LIST_REPROBE_MS;
+  const checkedAt = lastCheckedAt(health);
+  if (checkedAt === null) return true;
+  return now - checkedAt >= QUICK_PROBE_LIST_REPROBE_MS;
+}
+
+/** A probe's ping lands in the score too, so an exit just warmed by hover counts as fresh. */
+function lastCheckedAt(health: RouteHealthView): number | null {
+  const rtt = health.quality?.inputs.find((i) => i.kind === "status_rtt_ms");
+  const byScore = rtt?.measured_at ?? null;
+  const byQuickProbe = health.quick_probe?.checked_at ?? null;
+  if (byScore === null) return byQuickProbe;
+  if (byQuickProbe === null) return byScore;
+  return Math.max(byScore, byQuickProbe);
 }

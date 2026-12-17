@@ -904,6 +904,21 @@ export class VPNService {
     }
   }
 
+  /** Closes the daemon's user probe; the connection's own probe stays. */
+  static async unprobe(): Promise<UnprobeResponse> {
+    let rawRes;
+    try {
+      rawRes = await invoke("unprobe");
+      return UnprobeResponseSchema.parse(rawRes);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        console.error("Issues with UnprobeResponseSchema", rawRes);
+        VPNService.logZodIssues("unprobe response", error);
+      }
+      throw new Error(`Unprobe error: ${error}`);
+    }
+  }
+
   /** What the "service not running" screen shows: OS-specific paths, commands and whether a button can start it. */
   static async serviceNotRunningInfo(): Promise<ServiceNotRunningInfo> {
     let rawRes;

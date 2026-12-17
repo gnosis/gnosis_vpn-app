@@ -47,6 +47,7 @@ import {
   nextQuickProbe,
   quickProbeAnswered,
 } from "@src/stores/quickProbeScheduler.ts";
+import { nextProbeCommand, type ProbeCommand } from "@src/stores/userProbe.ts";
 import {
   logError,
   logInfo,
@@ -143,6 +144,8 @@ type AppActions = {
   // Switches the service's mode and, if a session was up, reconnects with Auto in the new one.
   setBootstrapMode: (on: boolean) => Promise<void>;
   destinationListOpened: () => void;
+  // The pointer rested on this exit's row in the list long enough to warm it.
+  exitWarmed: (id: string) => void;
   destinationListClosed: (picked: string | null) => void;
   autoResumed: () => void;
   exitCostOpened: () => void;
@@ -484,7 +487,7 @@ export function createAppStore(): AppStoreTuple {
     destinationMode?.applyStatusUpdate(pendingModeAppState);
     maybeConnectOnStartup(pendingModeAppState);
     maybeReconnectAfterModeSwitch(response.mode, pendingModeAppState);
-    reconcileProbe(pendingModeAppState);
+    syncProbe(pendingModeAppState);
     runQuickProbes(pendingModeAppState);
     runAutoSearch(pendingModeAppState);
     stopWhenUnfunded(response.connection);
@@ -503,41 +506,42 @@ export function createAppStore(): AppStoreTuple {
     void actions.disconnect();
   };
 
-  // Retry cadence when the daemon could not open the probe yet, e.g. its edge client is still starting.
-  const PROBE_RETRY_MS = 5_000;
-  let lastProbe: { id: string; at: number } | null = null;
+  // The exit the pointer last rested on in the list; see docs/destinationMode.md, Probing.
+  let warm: string | null = null;
+  let lastProbeCommand: { command: ProbeCommand; at: number } | null = null;
 
-  /** The probe follows the active destination; while live the connection already holds it. */
-  const ensureProbe = (id: string, now: number) => {
-    const sameRecently = lastProbe?.id === id &&
-      now - lastProbe.at < PROBE_RETRY_MS;
-    if (sameRecently) return;
-    lastProbe = { id, at: now };
+  const syncProbe = (status: ModeAppState | undefined) => {
+    const mode = destinationMode?.model;
+    if (!mode || !status) return;
+    const now = Date.now();
+    const command = nextProbeCommand({
+      mode,
+      warm,
+      status,
+      last: lastProbeCommand,
+      now,
+    });
+    if (command === null) return;
+    lastProbeCommand = { command, at: now };
+    if (command.type === "unprobe") {
+      VPNService.unprobe()
+        .then((response) => logInfo(`Unprobe: ${response.type}`))
+        .catch((error) => logWarn(`Unprobe failed: ${error}`));
+      return;
+    }
+    const id = command.id;
     VPNService.probe(id)
       .then((response) => logInfo(`Probe ${id}: ${response.type}`))
       .catch((error) => logWarn(`Probe ${id} failed: ${error}`));
   };
 
-  const probeTarget = (): string | null => {
-    const mode = destinationMode?.model;
-    if (!mode || mode.mode.mode === "live") return null;
-    return effectiveActive(mode, Date.now());
-  };
-
   createEffect(() => {
-    // Tracks the mirrored mode so a pick or an auto commit re-points the probe.
+    // Tracks the mirrored mode so a pick, an auto commit or the list closing re-points the probe.
     effectiveActive(state.mode, Date.now());
-    const id = probeTarget();
-    if (id !== null) ensureProbe(id, Date.now());
+    void state.mode.listOpen;
+    void state.mode.mode.mode;
+    syncProbe(pendingModeAppState);
   });
-
-  /** A status whose probe is elsewhere means the daemon lost or refused ours: ask again. */
-  const reconcileProbe = (status: ModeAppState) => {
-    const id = probeTarget();
-    const probed = status.probes.some((p) => p.destination === id);
-    if (id === null || probed) return;
-    ensureProbe(id, Date.now());
-  };
 
   let quickProbes = IDLE_SCHEDULE;
 
@@ -949,6 +953,7 @@ export function createAppStore(): AppStoreTuple {
     },
 
     destinationListOpened: () => {
+      warm = null;
       destinationMode?.applyUserInput({ type: "listOpened" });
       VPNService.setStatusPollFast(true).catch((error) => logWarn(`${error}`));
       if (pendingModeAppState) runQuickProbes(pendingModeAppState);
@@ -957,6 +962,10 @@ export function createAppStore(): AppStoreTuple {
       destinationMode?.applyUserInput({ type: "listClosed", picked });
       VPNService.setStatusPollFast(false).catch((error) => logWarn(`${error}`));
       quickProbes = IDLE_SCHEDULE;
+    },
+    exitWarmed: (id: string) => {
+      warm = id;
+      syncProbe(pendingModeAppState);
     },
     // Closes the list like destinationListClosed; the last status lets auto choose now, not at the next poll.
     autoResumed: () => {

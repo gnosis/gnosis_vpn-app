@@ -172,6 +172,16 @@ pub async fn probe(id: String) -> Result<ipc::ProbeResponse, String> {
         })
 }
 
+/// Closes the daemon's user probe; the connection's own probe stays.
+#[tauri::command]
+pub async fn unprobe() -> Result<ipc::UnprobeResponse, String> {
+    tracing::info!(target: "status", "unprobe requested");
+    on_socket(ipc::unprobe).await.map_err(|e| {
+        tracing::warn!(target: "status", error = %e, "unprobe failed");
+        e.to_string()
+    })
+}
+
 /// One-shot check of `id`; the daemon answers at once and reports the result under the destination.
 #[tauri::command]
 pub async fn quick_probe(id: String) -> Result<ipc::QuickProbeResponse, String> {
