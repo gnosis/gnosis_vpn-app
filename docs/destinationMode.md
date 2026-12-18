@@ -52,15 +52,16 @@ cannot cover.
 
 ## Timing
 
-| constant                      | value | owner                                             |
-| ----------------------------- | ----- | ------------------------------------------------- |
-| `SWITCH_COUNTDOWN_MS`         | 5000  | model — the card's visible countdown (a ring)     |
-| `STATUS_POLL_MS`              | ~2300 | service (`src-tauri/src/commands.rs`)             |
-| `STATUS_POLL_FAST_MS`         | 500   | service — cap while the list is open              |
-| `QUICK_PROBE_LIST_REPROBE_MS` | 60000 | probing — the list does not redo a younger result |
-| `QUICK_PROBE_TIMEOUT_MS`      | 35000 | probing — daemon budget is 30 s                   |
-| `HOVER_REST_MS`               | 300   | probing — rest on a row before it is quick-probed |
-| `PROBE_RETRY_MS`              | 5000  | probing — pace of a repeated probe or unprobe     |
+| constant                      | value  | owner                                              |
+| ----------------------------- | ------ | -------------------------------------------------- |
+| `SWITCH_COUNTDOWN_MS`         | 5000   | model — the card's visible countdown (a ring)      |
+| `STATUS_POLL_MS`              | ~2300  | service (`src-tauri/src/commands.rs`)              |
+| `STATUS_POLL_FAST_MS`         | 500    | service — cap while the list is open               |
+| `QUICK_PROBE_LIST_REPROBE_MS` | 60000  | probing — the list does not redo a younger result  |
+| `QUICK_PROBE_TIMEOUT_MS`      | 35000  | probing — daemon budget is 30 s                    |
+| `BLOCKED_RECHECK_MS`          | 900000 | auto — a failed or full check is redone after this |
+| `HOVER_REST_MS`               | 300    | probing — rest on a row before it is quick-probed  |
+| `PROBE_RETRY_MS`              | 5000   | probing — pace of a repeated probe or unprobe      |
 
 **Deadlines are truth; timers are an optimisation.** Every deadline is an
 absolute timestamp re-checked on each `statusUpdate`. A timer that is throttled,
@@ -268,14 +269,22 @@ armTo   = ranked.find(d => d.id !== active && isSelectable(d) && checked(d)
                            && bars(d) > bars(active))     // unscored: 0 bars
 probeTo = ranked.find(d => d.id !== active && isSelectable(d) && !checked(d)
                            && score(d) > (score(active) ?? 0))
+recheck = ranked.find(d => d.id !== active && no probe on d
+                           && phase(d) is check_failed or full
+                           && now - quick_probe.checked_at >= BLOCKED_RECHECK_MS)
 ```
 
 - `armTo` → arm the countdown to it.
-- otherwise `quickProbe = probeTo`. `appStore.ts` issues `quick_probe(probeTo)`
-  unless the daemon already reports `quick_probing_since` on it; the model never
-  issues it itself. Checked exits are passed over, so auto walks the unchecked
-  exits above ours one quick probe at a time; `checked` lapses in the daemon,
-  and then an exit is probed again.
+- otherwise `quickProbe = probeTo ?? recheck`. `appStore.ts` issues
+  `quick_probe(probeTo)` unless the daemon already reports `quick_probing_since`
+  on it; the model never issues it itself. Checked exits are passed over, so
+  auto walks the unchecked exits above ours one quick probe at a time; `checked`
+  lapses in the daemon, and then an exit is probed again.
+
+The daemon keeps a failed or full check until the next one, and such an exit has
+no score, so without `recheck` it would leave auto's pool for good while the
+list stays closed. `incompatible` is not re-checked: a server version does not
+change in minutes.
 
 A higher score only earns a check; a switch needs a checked exit a bar above
 ours, so a few points never move the card and two close exits never trade
