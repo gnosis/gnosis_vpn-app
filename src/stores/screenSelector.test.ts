@@ -24,10 +24,11 @@ import {
   MAXIMUM_DELAY_TIME,
 } from "./screenSelector.ts";
 import {
-  checkedQuickProbe,
   eligibleRouteHealth,
   makeDestination,
   noPathRouteHealth,
+  scoredRouteHealth,
+  unscoredRouteHealth,
 } from "@src/testing/destinations.ts";
 
 const RUNNING: RunMode = {
@@ -197,18 +198,13 @@ describe("createScreenSelector", () => {
     }
   });
 
-  it("reaches main once a route is connectable, graded or not", () => {
-    const ungraded = { ...eligibleRouteHealth(), percent_of_best: null };
-    expect(screenOf(status(RUNNING, [destination(ungraded)]))).toBe(
-      AppScreen.Main,
-    );
+  it("reaches main once the daemon scores an exit, checked or not", () => {
+    expect(screenOf(status(RUNNING, [destination(scoredRouteHealth(5))])))
+      .toBe(AppScreen.Main);
   });
 
-  it("keeps waiting while the only route leads to a full exit", () => {
-    const full = {
-      ...eligibleRouteHealth(),
-      quick_probe: checkedQuickProbe({ total: 4, available: 0, connected: 4 }),
-    };
+  it("keeps waiting while the only exit's last check found it full", () => {
+    const full = unscoredRouteHealth({ type: "full" });
     expect(screenOf(status(RUNNING, [destination(full)]))).toBe(
       AppScreen.Synchronization,
     );

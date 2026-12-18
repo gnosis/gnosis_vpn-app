@@ -272,21 +272,31 @@ describe("StatusResponseSchema", () => {
     const parsed = StatusResponseSchema.safeParse(statusRouteHealthVariants);
     expect(parsed.success).toBe(true);
     const health = parsed.data?.destinations.map((d) => d.route_health) ?? [];
-    expect(health.map((h) => h?.percent_of_best ?? null)).toEqual([
-      100,
+    // only routable, probing and ready carry a score
+    expect(health.map((h) => h?.quality?.score ?? null)).toEqual([
+      92,
       75,
       null,
       null,
       null,
       null,
-      60,
-      90,
+      null,
+      null,
       80,
       null,
       null,
       40,
       10,
     ]);
+    expect(health[0]?.quality?.inputs.map((i) => i.kind)).toEqual([
+      "path_value",
+      "status_rtt_ms",
+      "last_session_mib_per_sec",
+      "free_slots_share",
+      "load_per_core",
+      "exit_channels",
+    ]);
+    expect(health[12]?.quality?.inputs[1]?.value, "not checked").toBe(null);
     expect(health.map((h) => h?.state.type ?? null)).toEqual([
       "ready",
       "routable",
@@ -313,10 +323,12 @@ describe("StatusResponseSchema", () => {
       error: "opening session failed",
     });
     expect(health[9]).toBe(null);
-    const rechecking = health[11]?.quick_probe;
-    expect(rechecking?.type).toBe("checking");
-    const carried = rechecking?.type === "checking" ? rechecking.last : null;
-    expect(carried?.status_rtt).toBe(42);
+    expect(health[1]?.quick_probing_since, "a first check runs").toBe(0);
+    expect(health[1]?.quick_probe).toBe(null);
+    expect(health[11]?.quick_probing_since, "a re-check runs").toBe(0);
+    const carried = health[11]?.quick_probe;
+    expect(carried?.type === "checked" ? carried.status_rtt : null).toBe(42);
+    expect(health[0]?.quick_probing_since).toBe(null);
   });
 
   it("gives each destination the names the backend sent for it", () => {

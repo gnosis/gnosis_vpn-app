@@ -6,11 +6,12 @@ use gnosis_vpn_app_lib::update_install::InstallStatus;
 use gnosis_vpn_ipc as ipc;
 use gnosis_vpn_ipc::{
     Address, ApiVersion, Balance, BalanceRecommendation, Balances, Capacity, CapacityAllocations,
-    ChannelMaintenance, Connection, Destination, DestinationSource, DestinationStatus,
+    ChannelMaintenance, Connection, Destination, DestinationSource, DestinationStatus, ExitQuality,
     ExitTrafficFunds, ExitVersions, FundingLevel, FundingStatus, Geo, GeoSource, Health, Hops,
-    LoadAvg, Meta, Overrides, ProbeResponse, ProbeState, ProbeView, QuickProbeCheck,
-    QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView, RunMode, Slots,
-    StartupIssue, StartupIssueKind, Status, UnprobeResponse, WarmupStage, WxHopr, XDai,
+    LoadAvg, Meta, Overrides, ProbeResponse, ProbeState, ProbeView, QualityInput, QualityInputKind,
+    QuickProbeCheck, QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView,
+    RunMode, Slots, StartupIssue, StartupIssueKind, Status, UnprobeResponse, WarmupStage, WxHopr,
+    XDai,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -191,16 +192,41 @@ fn free_pix() -> ipc::PixChunkStats {
 fn route_health_view(
     state: RouteHealthState,
     walked_at: Option<SystemTime>,
-    percent_of_best: Option<u8>,
+    quality: Option<ExitQuality>,
     quick_probe: Option<QuickProbeState>,
 ) -> RouteHealthView {
     RouteHealthView {
         state,
         last_error: None,
         walked_at,
-        percent_of_best,
+        quality,
         quick_probe,
+        quick_probing_since: None,
     }
+}
+
+/// Every input kind in the client's order; `checked` says whether the round trip was measured.
+fn quality(score: u8, checked: bool) -> Option<ExitQuality> {
+    let input = |kind, weight, value: Option<f64>| QualityInput {
+        kind,
+        weight,
+        value,
+        points: if value.is_some() { score } else { 50 },
+        measured_points: value.map(|_| score),
+        measured_at: None,
+    };
+    Some(ExitQuality {
+        score,
+        confidence: if checked { 60 } else { 36 },
+        inputs: vec![
+            input(QualityInputKind::PathValue, 36, Some(0.5)),
+            input(QualityInputKind::StatusRttMs, 24, checked.then_some(180.0)),
+            input(QualityInputKind::LastSessionMibPerSec, 40, None),
+            input(QualityInputKind::FreeSlotsShare, 0, None),
+            input(QualityInputKind::LoadPerCore, 0, None),
+            input(QualityInputKind::ExitChannels, 0, None),
+        ],
+    })
 }
 
 fn dest_state(route_health: Option<RouteHealthView>) -> DestinationStatus {
@@ -575,18 +601,19 @@ fn generate_fixtures() {
         dest_state(Some(route_health_view(
             RouteHealthState::Ready,
             Some(SystemTime::UNIX_EPOCH),
-            Some(100),
+            quality(92, true),
             Some(checked_probe()),
         ))),
-        dest_state(Some(route_health_view(
-            RouteHealthState::Routable,
-            Some(SystemTime::UNIX_EPOCH),
-            Some(75),
-            Some(QuickProbeState::Checking {
-                since: SystemTime::UNIX_EPOCH,
-                last: None,
-            }),
-        ))),
+        // A first quick probe runs.
+        dest_state(Some(RouteHealthView {
+            quick_probing_since: Some(SystemTime::UNIX_EPOCH),
+            ..route_health_view(
+                RouteHealthState::Routable,
+                Some(SystemTime::UNIX_EPOCH),
+                quality(75, false),
+                None,
+            )
+        })),
         dest_state(Some(walk_timed_out)),
         // Not walked yet.
         dest_state(Some(route_health_view(
@@ -617,19 +644,19 @@ fn generate_fixtures() {
                 error: "opening session failed".to_string(),
             },
             Some(SystemTime::UNIX_EPOCH),
-            Some(60),
+            None,
             None,
         ))),
         dest_state(Some(route_health_view(
             RouteHealthState::Full,
             Some(SystemTime::UNIX_EPOCH),
-            Some(90),
+            None,
             None,
         ))),
         dest_state(Some(route_health_view(
             RouteHealthState::Probing,
             Some(SystemTime::UNIX_EPOCH),
-            Some(80),
+            quality(80, false),
             None,
         ))),
         dest_state(None),
@@ -638,19 +665,19 @@ fn generate_fixtures() {
             route_health: None,
         },
         // A re-check keeps what the previous one measured.
+        dest_state(Some(RouteHealthView {
+            quick_probing_since: Some(SystemTime::UNIX_EPOCH),
+            ..route_health_view(
+                RouteHealthState::Routable,
+                Some(SystemTime::UNIX_EPOCH),
+                quality(40, true),
+                Some(QuickProbeState::Checked(quick_check())),
+            )
+        })),
         dest_state(Some(route_health_view(
             RouteHealthState::Routable,
             Some(SystemTime::UNIX_EPOCH),
-            Some(40),
-            Some(QuickProbeState::Checking {
-                since: SystemTime::UNIX_EPOCH,
-                last: Some(quick_check()),
-            }),
-        ))),
-        dest_state(Some(route_health_view(
-            RouteHealthState::Routable,
-            Some(SystemTime::UNIX_EPOCH),
-            Some(10),
+            quality(10, false),
             None,
         ))),
     ];

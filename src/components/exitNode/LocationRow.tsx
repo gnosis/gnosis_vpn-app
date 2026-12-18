@@ -6,7 +6,6 @@ import {
   exitShortId,
   type QuickProbeVerdict,
   type RouteGrade,
-  routeGradeLabel,
 } from "@src/utils/destinations.ts";
 import Flag from "../Flag.tsx";
 import SignalBars from "./SignalBars.tsx";
@@ -93,8 +92,7 @@ export default function LocationRow(props: {
 
   return (
     <ListRow
-      selectLabel={[`Select ${name()} #${shortId()}`, routeGradeLabel(grade())]
-        .filter(Boolean).join(", ")}
+      selectLabel={`Select ${name()} #${shortId()}`}
       onSelect={props.onSelect}
       disabled={props.disabled}
       current={props.status !== undefined || cancels()}
@@ -193,7 +191,6 @@ export default function LocationRow(props: {
             {(country) => <span class="truncate">{country()}</span>}
           </Show>
           <SignalBars grade={grade()} bare={props.onSelect !== undefined} />
-          {routeGradeLabel(grade())}
         </span>
       </span>
     </ListRow>

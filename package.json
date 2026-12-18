@@ -1,6 +1,6 @@
 {
   "name": "gnosis-vpn-ui-app",
-  "version": "1.4.3",
+  "version": "1.5.1",
   "description": "UI component for Gnosis VPN",
   "type": "module",
   "scripts": {

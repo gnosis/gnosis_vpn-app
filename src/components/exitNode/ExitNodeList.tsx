@@ -15,15 +15,14 @@ import {
   type DestinationState,
 } from "@src/services/vpnService.ts";
 import { useAppStore } from "@src/stores/appStore.ts";
-import { autoCandidate } from "@src/stores/destinationMode.ts";
 import { requestConnect } from "@src/stores/exitCost.ts";
+import { HOVER_REST_MS } from "@src/stores/quickProbeScheduler.ts";
 import { useSettingsStore } from "@src/stores/settingsStore.ts";
 import { connectButtonLook, isBlockedByOtherVpn } from "@src/utils/status.ts";
 import {
+  bestExit,
   exitDisplayName,
   exitShortId,
-  isReady,
-  isReadyForDisplay,
   isSelectable,
   isSortedByGrade,
   isVpnActive,
@@ -35,7 +34,6 @@ import {
   type RouteGrade,
   routeGrades,
   sortAlphaDestinations,
-  sortByGrade,
 } from "@src/utils/destinations.ts";
 import GnosisMark from "../common/GnosisMark.tsx";
 import PageHeader from "../common/PageHeader.tsx";
@@ -52,7 +50,6 @@ interface ListView {
   // ids, so <For> keeps a row, and a focused button, when only its grade changes
   rows: string[];
   exits: Record<string, Destination>;
-  autoPick: Destination | null;
   autoOn: boolean;
   connected: boolean;
   current: { id: string; status: "Connected" | "Connecting" } | null;
@@ -74,7 +71,7 @@ export default function ExitNodeList(props: {
   ): QuickProbeVerdict =>
     isBlockedByOtherVpn(appState)
       ? { kind: "blocked", reason: OTHER_VPN_REASON }
-      : quickProbeVerdict(state, context, Date.now());
+      : quickProbeVerdict(state, context);
 
   const [query, setQuery] = createSignal("");
   // exit rows that fit below the list's top without scrolling; null until laid out
@@ -120,8 +117,8 @@ export default function ExitNodeList(props: {
 
   const sortedDestinations = createMemo(() => {
     const context = rankContext(appState);
-    const byQuality = () =>
-      sortByGrade(appState.destinations, context, Date.now());
+    // the daemon lists destinations best first
+    const byQuality = () => appState.availableDestinations;
     switch (settings.exitNodeSortOrder) {
       case "alpha":
         return sortAlphaDestinations(
@@ -140,9 +137,7 @@ export default function ExitNodeList(props: {
     }
   });
 
-  const grades = createMemo(() =>
-    routeGrades(appState.destinations, rankContext(appState), Date.now())
-  );
+  const grades = createMemo(() => routeGrades(appState.destinations));
 
   // Re-sorts only on membership, Recent's reorders, Quality's bars or a tab switch, so rows don't churn.
   const [frozenList, setFrozenList] = createSignal(sortedDestinations());
@@ -164,7 +159,7 @@ export default function ExitNodeList(props: {
     // the history's order is connections, not health, so it moves only when one is made
     const historyReordered = settings.exitNodeSortOrder === "recent" &&
       !query().trim() && next.some((d, i) => d.id !== prev[i]?.id);
-    // Quality follows the bars, but percent or latency within one bar count moves nothing
+    // Quality follows the bars, but score changes within one bar count move nothing
     const barsOutOfOrder = settings.exitNodeSortOrder === "best" &&
       !query().trim() && !isSortedByGrade(prev.map((d) => d.id), grades());
     if (membershipChanged || historyReordered || barsOutOfOrder) {
@@ -176,13 +171,10 @@ export default function ExitNodeList(props: {
     isSelectable(appState.destinations[id], rankContext(appState)) &&
     appState.availableDestinations.some((d) => d.id === id);
 
-  const liveAutoPick = () => {
-    const id = autoCandidate(appState, appState.mode.preferredLocation);
-    const state = id === null ? undefined : appState.destinations[id];
-    // with nothing ready the candidate is only the sort head, a cold-start card's fallback
-    return state && isReadyForDisplay(state, rankContext(appState))
-      ? state.destination
-      : null;
+  // live, not held under the pointer: Auto always names the best exit, never the one auto is on
+  const autoPick = (): Destination | null => {
+    const id = bestExit(appState, rankContext(appState));
+    return id === null ? null : appState.destinations[id].destination;
   };
 
   // the exit of an attempt in flight, while the main screen's button cancels it
@@ -220,13 +212,11 @@ export default function ExitNodeList(props: {
       isUsable,
       limit: rowLimit(current !== undefined),
     });
-    const autoPick = liveAutoPick();
     const exits: ListView["exits"] = {};
     for (const destination of rows) exits[destination.id] = destination;
     return {
       rows: rows.map((destination) => destination.id),
       exits,
-      autoPick,
       // connected, "On" means auto was on when this tunnel came up
       autoOn: connectedId === null
         ? appState.mode.mode.mode === "auto"
@@ -350,34 +340,50 @@ export default function ExitNodeList(props: {
     if (liveOrLeaving(id) || isUsable(id)) props.onClose(id);
   };
 
-  // the pick on screen, while the live status still has it ready
-  const autoTarget = () => {
-    const pick = view().autoPick;
-    return pick &&
-        isReady(appState.destinations[pick.id], rankContext(appState))
-      ? pick.id
-      : null;
-  };
+  const autoTarget = () => autoPick()?.id ?? null;
 
-  // connects to the pick on screen; the tunnel is auto's, so it hands back to auto once it ends
-  const connectAuto = () => {
+  // Only a rest counts as hover, so sweeping the pointer across rows checks nothing.
+  let restTimer: ReturnType<typeof setTimeout> | undefined;
+  const restOn = (exitId: () => string | null) => {
+    clearTimeout(restTimer);
+    restTimer = setTimeout(
+      () => appActions.exitHovered(exitId()),
+      HOVER_REST_MS,
+    );
+  };
+  const leaveRow = () => {
+    clearTimeout(restTimer);
+    appActions.exitHovered(null);
+  };
+  onCleanup(() => clearTimeout(restTimer));
+
+  // The Auto row's body and button make the named exit auto's; only the button also connects from disconnected.
+  const chooseAuto = (connect: boolean) => {
     const target = autoTarget();
-    if (target === null || isBlockedByOtherVpn(appState)) return;
-    // already on auto's pick: the tunnel only becomes auto's
-    if (liveOrLeaving(target)) {
+    // already on the named exit: the tunnel only becomes auto's
+    if (target !== null && liveOrLeaving(target)) {
       appActions.autoResumed();
       return;
     }
-    if (!isUsable(target)) return;
     if (connectedNow()) {
+      const canSwitch = target !== null && isUsable(target) &&
+        !isBlockedByOtherVpn(appState);
+      if (!canSwitch) return;
       props.onClose(null);
       requestConnect(target, { switching: true, auto: true });
       return;
     }
     appActions.autoResumed();
-    // auto picks from the latest status, which may rank past the row frozen under the pointer
+    if (!connect || isBlockedByOtherVpn(appState)) return;
+    // autoResumed lands on the row's exit unless a newer status ranked another first
     const picked = appState.mode.active;
     if (picked !== null && isUsable(picked)) requestConnect(picked);
+  };
+  // connected to the named exit as auto's tunnel, there is nothing left to switch to
+  const autoSettled = () => {
+    const target = autoTarget();
+    return view().connected && view().autoOn && target !== null &&
+      liveOrLeaving(target);
   };
 
   const sortOptions = [
@@ -448,64 +454,67 @@ export default function ExitNodeList(props: {
               class="flex flex-col gap-0.5 rounded-xl bg-bg-list p-1.5"
             >
               <Show when={showAuto()}>
-                <ListRow
-                  selectLabel="Use automatic location"
-                  // like the exit rows: disconnected, the row's body selects
-                  onSelect={view().connected || view().autoOn
-                    ? undefined
-                    : () => appActions.autoResumed()}
-                  action={
-                    // Disconnected, Auto keeps its Connect even while it is the choice; a tunnel already auto's needs no Switch
-
-
-                      <Show when={!(view().autoOn && view().connected)}>
-                        <Show
-                          when={!isBlockedByOtherVpn(appState)}
-                          fallback={
-                            <span class="shrink-0 text-xs text-text-subtle">
-                              {OTHER_VPN_REASON}
-                            </span>
-                          }
-                        >
-                          <button
-                            type="button"
-                            class={ACTION_BUTTON}
-                            aria-label={`${
-                              view().connected ? "Switch" : "Connect"
-                            } to automatic location`}
-                            disabled={appState.isLoading ||
-                              autoTarget() === null}
-                            onClick={connectAuto}
-                          >
-                            {view().connected ? "Switch" : "Connect"}
-                          </button>
-                        </Show>
-                      </Show>
-
-                  }
+                <div
+                  // the Auto row hovers the exit it names, read when the rest ends
+                  onPointerEnter={() => restOn(autoTarget)}
+                  onPointerLeave={leaveRow}
                 >
-                  {/* In the colors of auto's "Current Best Location" pill */}
-                  <span class="flex h-5.25 w-7.5 shrink-0 items-center justify-center rounded bg-pill-auto text-ok-ink">
-                    <GnosisMark class="size-3.5" />
-                  </span>
-                  <span class="flex min-w-0 flex-1 flex-col gap-1">
-                    <span class="text-sm leading-[1.2] font-bold">Auto</span>
-                    <span class="text-xs text-text-subtle">
-                      Picks the best for you
+                  <ListRow
+                    selectLabel="Use automatic location"
+                    onSelect={() => chooseAuto(false)}
+                    action={
+                      // Disconnected, Auto keeps its Connect even while it is the choice; only a tunnel already on its exit needs no Switch
+
+
+                        <Show when={!autoSettled()}>
+                          <Show
+                            when={!isBlockedByOtherVpn(appState)}
+                            fallback={
+                              <span class="shrink-0 text-xs text-text-subtle">
+                                {OTHER_VPN_REASON}
+                              </span>
+                            }
+                          >
+                            <button
+                              type="button"
+                              class={ACTION_BUTTON}
+                              aria-label={`${
+                                view().connected ? "Switch" : "Connect"
+                              } to automatic location`}
+                              disabled={appState.isLoading ||
+                                autoTarget() === null}
+                              onClick={() => chooseAuto(true)}
+                            >
+                              {view().connected ? "Switch" : "Connect"}
+                            </button>
+                          </Show>
+                        </Show>
+
+                    }
+                  >
+                    {/* In the colors of auto's "Current Best Location" pill */}
+                    <span class="flex h-5.25 w-7.5 shrink-0 items-center justify-center rounded bg-pill-auto text-ok-ink">
+                      <GnosisMark class="size-3.5" />
                     </span>
-                    <Show when={view().autoPick}>
-                      {(pick) => (
-                        <span class="truncate text-xs text-text-subtle">
-                          {exitDisplayName(pick())}
-                          <ShortId id={exitShortId(pick())} />
-                        </span>
-                      )}
+                    <span class="flex min-w-0 flex-1 flex-col gap-1">
+                      <span class="text-sm leading-[1.2] font-bold">Auto</span>
+                      <span class="text-xs text-text-subtle">
+                        Picks the best for you
+                      </span>
+                      <Show when={autoPick()}>
+                        {(pick) => (
+                          <span class="truncate text-xs text-text-subtle">
+                            {exitDisplayName(pick())}
+                            <ShortId id={exitShortId(pick())} />
+                          </span>
+                        )}
+                      </Show>
+                    </span>
+                    <Show when={view().autoOn}>
+                      <span class={STATUS_PILL}>On</span>
                     </Show>
-                  </span>
-                  <Show when={view().autoOn}>
-                    <span class={STATUS_PILL}>On</span>
-                  </Show>
-                </ListRow>
+                  </ListRow>
+                </div>
               </Show>
 
               <For each={view().rows}>
@@ -523,7 +532,11 @@ export default function ExitNodeList(props: {
                     };
                   });
                   return (
-                    <div ref={(el) => rowEls.set(id, el)}>
+                    <div
+                      ref={(el) => rowEls.set(id, el)}
+                      onPointerEnter={() => restOn(() => id)}
+                      onPointerLeave={leaveRow}
+                    >
                       <LocationRow
                         destination={view().exits[id]}
                         grade={health().grade}
@@ -537,8 +550,9 @@ export default function ExitNodeList(props: {
                         verdict={health().verdict}
                         onAction={() =>
                           cancels() ? cancelAttempt(id) : connectTo(id)}
-                        onSelect={view().connected ? undefined : () =>
-                          select(id)}
+                        onSelect={view().connected
+                          ? undefined
+                          : () => select(id)}
                         status={!cancels() && view().current?.id === id
                           ? view().current?.status
                           : undefined}

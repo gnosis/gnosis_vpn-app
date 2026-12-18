@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  formatExitHealthStatus,
   formatLatency,
   getLatencyLevel,
   getLatencyMs,
@@ -8,12 +7,6 @@ import {
   getSlotLoadLevel,
 } from "./exitHealth.ts";
 import type { ExitData } from "./destinations.ts";
-import {
-  eligibleRouteHealth,
-  gradedRouteHealth,
-  noPathRouteHealth,
-  notAllowedRouteHealth,
-} from "@src/testing/destinations.ts";
 
 function measured(
   available: number,
@@ -127,46 +120,5 @@ describe("getLatencyLevel", () => {
 
   it("is high above 1100 ms", () => {
     expect(getLatencyLevel(1101)).toBe("high");
-  });
-});
-
-describe("formatExitHealthStatus — one label per route state", () => {
-  it("names any graded route ready, whatever its percent of best", () => {
-    expect(formatExitHealthStatus(eligibleRouteHealth(), null)).toBe(
-      "Ready to connect",
-    );
-    expect(formatExitHealthStatus(gradedRouteHealth(10), null)).toBe(
-      "Ready to connect",
-    );
-  });
-
-  it("calls a measured exit with no free slot full", () => {
-    expect(formatExitHealthStatus(eligibleRouteHealth(), measured(0, 4))).toBe(
-      "Full",
-    );
-  });
-
-  it("names the missing route and the unrecoverable reason", () => {
-    expect(formatExitHealthStatus(noPathRouteHealth(), null)).toBe("No route");
-    expect(formatExitHealthStatus(notAllowedRouteHealth(), null)).toBe(
-      "Connection not allowed",
-    );
-    const incompatible = {
-      ...notAllowedRouteHealth(),
-      state: { type: "incompatible" as const, offered: ["v9"] },
-    };
-    expect(formatExitHealthStatus(incompatible, null)).toBe(
-      "Incompatible server version",
-    );
-  });
-
-  it("is still checking before the first walk", () => {
-    expect(
-      formatExitHealthStatus({ ...noPathRouteHealth(), walked_at: null }, null),
-    ).toBe("Checking…");
-  });
-
-  it("says no route only once a walk came back empty", () => {
-    expect(formatExitHealthStatus(noPathRouteHealth(), null)).toBe("No route");
   });
 });
