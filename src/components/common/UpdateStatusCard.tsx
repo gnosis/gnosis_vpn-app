@@ -65,12 +65,10 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
     }
   };
 
-  // Tighter padding with a percent: at 100% the wider label would wrap the title.
   const showsPercent = () =>
     props.installPhase === "downloading" && props.downloadPercent != null;
 
   const buttonLabel = () => {
-    if (showsPercent()) return `Downloading ${props.downloadPercent}%`;
     if (props.installPhase) return INSTALL_LABELS[props.installPhase];
     if (updateAvailable()) return "Install";
     return props.loading ? "Checking…" : "Check now";
@@ -85,7 +83,7 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
   };
 
   return (
-    <div class="flex min-h-24 shrink-0 gap-3 px-4 py-3.5 rounded-xl bg-bg-surface border border-border">
+    <div class="relative overflow-hidden flex min-h-24 shrink-0 gap-3 px-4 py-3.5 rounded-xl bg-bg-surface border border-border">
       <div class="relative shrink-0 self-center w-10 h-10">
         <img
           src={syncIcon}
@@ -182,11 +180,21 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
             />
           </button>
         </Show>
+        <Show when={showsPercent()}>
+          <span
+            class="h-8 w-10 flex items-center justify-center rounded-md border border-border text-xs tabular-nums text-text-primary"
+            role="progressbar"
+            aria-label="Download progress"
+            aria-valuenow={props.downloadPercent ?? undefined}
+          >
+            {props.downloadPercent}%
+          </span>
+        </Show>
         <button
           type="button"
           class={`mt-auto h-8 ${
-            showsPercent() ? "px-1.5" : "px-3"
-          } text-sm tabular-nums rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:enabled:cursor-pointer ${
+            installing() ? "px-2 text-xs" : "px-3 text-sm"
+          } rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:enabled:cursor-pointer ${
             updateAvailable()
               ? "bg-green-100 border-green-300 text-green-800 hover:enabled:bg-green-200 dark:bg-green-500/15 dark:border-green-500/40 dark:text-green-300 dark:hover:enabled:bg-green-500/25"
               : "border-border bg-transparent text-text-primary hover:enabled:bg-darken"
@@ -198,6 +206,14 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
           {buttonLabel()}
         </button>
       </div>
+      <Show when={showsPercent()}>
+        {/* A width set per percent, which no utility class can express */}
+        <div
+          class="absolute bottom-0 left-0 h-0.75 bg-control-tint transition-[width] duration-300"
+          aria-hidden="true"
+          style={{ width: `${props.downloadPercent}%` }}
+        />
+      </Show>
       <HowToUpdateModal
         open={showHowTo()}
         onClose={() => setShowHowTo(false)}
