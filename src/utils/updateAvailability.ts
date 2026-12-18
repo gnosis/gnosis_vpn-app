@@ -141,7 +141,7 @@ export function installFailure(
   error: string,
 ): InstallFailure {
   return {
-    title: stage === "Download" ? "Download failed" : "Update failed",
+    title: stage === "Download" ? "Download failed" : "Update install failed",
     detail: stage ? `${stage}: ${error}` : error,
   };
 }

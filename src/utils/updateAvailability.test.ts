@@ -329,13 +329,13 @@ describe("installFailure", () => {
 
   it("calls every other stage an update failure", () => {
     for (const stage of ["Check", "Verify", "Install", "Spawn", "Process"]) {
-      expect(installFailure(stage, "boom").title).toBe("Update failed");
+      expect(installFailure(stage, "boom").title).toBe("Update install failed");
     }
   });
 
   it("covers a run that never started", () => {
     expect(installFailure(null, "ToolkitMissing")).toEqual({
-      title: "Update failed",
+      title: "Update install failed",
       detail: "ToolkitMissing",
     });
   });

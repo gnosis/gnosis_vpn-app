@@ -70,7 +70,7 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
 
   const buttonLabel = () => {
     if (props.installPhase) return INSTALL_LABELS[props.installPhase];
-    if (updateAvailable()) return "Install";
+    if (updateAvailable()) return props.installError ? "Retry" : "Install";
     return props.loading ? "Checking…" : "Check now";
   };
 
