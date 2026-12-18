@@ -16,7 +16,7 @@ import {
 } from "@src/services/vpnService.ts";
 import { useAppStore } from "@src/stores/appStore.ts";
 import { requestConnect } from "@src/stores/exitCost.ts";
-import { HOVER_WARM_MS } from "@src/stores/userProbe.ts";
+import { HOVER_REST_MS } from "@src/stores/quickProbeScheduler.ts";
 import { useSettingsStore } from "@src/stores/settingsStore.ts";
 import { connectButtonLook, isBlockedByOtherVpn } from "@src/utils/status.ts";
 import {
@@ -342,18 +342,20 @@ export default function ExitNodeList(props: {
 
   const autoTarget = () => autoPick()?.id ?? null;
 
-  // Only a rest warms an exit, so sweeping the pointer across rows opens no sessions.
-  let warmTimer: ReturnType<typeof setTimeout> | undefined;
+  // Only a rest counts as hover, so sweeping the pointer across rows checks nothing.
+  let restTimer: ReturnType<typeof setTimeout> | undefined;
   const restOn = (exitId: () => string | null) => {
-    clearTimeout(warmTimer);
-    warmTimer = setTimeout(() => {
-      const id = exitId();
-      if (id !== null && isUsable(id)) appActions.exitWarmed(id);
-    }, HOVER_WARM_MS);
+    clearTimeout(restTimer);
+    restTimer = setTimeout(
+      () => appActions.exitHovered(exitId()),
+      HOVER_REST_MS,
+    );
   };
-  // the warm exit stays warm; only a rest still counting is dropped
-  const leaveRow = () => clearTimeout(warmTimer);
-  onCleanup(leaveRow);
+  const leaveRow = () => {
+    clearTimeout(restTimer);
+    appActions.exitHovered(null);
+  };
+  onCleanup(() => clearTimeout(restTimer));
 
   // The Auto row's body and button make the named exit auto's; only the button also connects from disconnected.
   const chooseAuto = (connect: boolean) => {
@@ -453,7 +455,7 @@ export default function ExitNodeList(props: {
             >
               <Show when={showAuto()}>
                 <div
-                  // the Auto row warms the exit it names, read when the rest ends
+                  // the Auto row hovers the exit it names, read when the rest ends
                   onPointerEnter={() => restOn(autoTarget)}
                   onPointerLeave={leaveRow}
                 >

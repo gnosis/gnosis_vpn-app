@@ -255,7 +255,11 @@ describe("hoverQuickProbe — the exit under the pointer", () => {
   });
 
   it("redoes a result that went stale under the pointer", () => {
-    const stale = checkedQuickProbe(SLOTS, 100, NOW - QUICK_PROBE_LIST_REPROBE_MS);
+    const stale = checkedQuickProbe(
+      SLOTS,
+      100,
+      NOW - QUICK_PROBE_LIST_REPROBE_MS,
+    );
     const status = statusFor({ a: dest("a", 40, stale) });
 
     expect(hoverQuickProbe(status, "a", null, NOW)).toBe("a");

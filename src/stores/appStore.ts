@@ -43,6 +43,7 @@ import {
   type ModeAppState,
 } from "@src/stores/destinationMode.ts";
 import {
+  hoverQuickProbe,
   IDLE_SCHEDULE,
   nextQuickProbe,
   quickProbeAnswered,
@@ -144,11 +145,12 @@ type AppActions = {
   // Switches the service's mode and, if a session was up, reconnects with Auto in the new one.
   setBootstrapMode: (on: boolean) => Promise<void>;
   destinationListOpened: () => void;
-  // The pointer rested on this exit's row in the list long enough to warm it.
-  exitWarmed: (id: string) => void;
+  // The pointer rests on this exit's row in the list, or left it (null).
+  exitHovered: (id: string | null) => void;
   destinationListClosed: (picked: string | null) => void;
   autoResumed: () => void;
-  exitCostOpened: () => void;
+  // `switchTo`: the exit a switch while connected would go to, previewed by the user probe
+  exitCostOpened: (switchTo: string | null) => void;
   exitCostClosed: () => void;
   refreshToolkit: () => Promise<void>;
 };
@@ -489,6 +491,7 @@ export function createAppStore(): AppStoreTuple {
     maybeReconnectAfterModeSwitch(response.mode, pendingModeAppState);
     syncProbe(pendingModeAppState);
     runQuickProbes(pendingModeAppState);
+    runHoverQuickProbe(pendingModeAppState);
     runAutoSearch(pendingModeAppState);
     stopWhenUnfunded(response.connection);
   };
@@ -506,8 +509,8 @@ export function createAppStore(): AppStoreTuple {
     void actions.disconnect();
   };
 
-  // The exit the pointer last rested on in the list; see docs/destinationMode.md, Probing.
-  let warm: string | null = null;
+  // The exit a switching cost view shows; see docs/destinationMode.md, Probing.
+  let switchPreview: string | null = null;
   let lastProbeCommand: { command: ProbeCommand; at: number } | null = null;
 
   const syncProbe = (status: ModeAppState | undefined) => {
@@ -516,7 +519,7 @@ export function createAppStore(): AppStoreTuple {
     const now = Date.now();
     const command = nextProbeCommand({
       mode,
-      warm,
+      switchPreview,
       status,
       last: lastProbeCommand,
       now,
@@ -536,9 +539,8 @@ export function createAppStore(): AppStoreTuple {
   };
 
   createEffect(() => {
-    // Tracks the mirrored mode so a pick, an auto commit or the list closing re-points the probe.
+    // Tracks the mirrored mode so a pick, an auto commit or a connect re-points the probe.
     effectiveActive(state.mode, Date.now());
-    void state.mode.listOpen;
     void state.mode.mode.mode;
     syncProbe(pendingModeAppState);
   });
@@ -564,6 +566,19 @@ export function createAppStore(): AppStoreTuple {
         quickProbes = quickProbeAnswered(quickProbes, id, false);
         logWarn(`Quick probe ${id} failed: ${error}`);
       });
+  };
+
+  let hovered: string | null = null;
+
+  const runHoverQuickProbe = (status: ModeAppState | undefined) => {
+    if (!status || !destinationMode?.model.listOpen) return;
+    const now = Date.now();
+    const activeId = effectiveActive(destinationMode.model, now);
+    const id = hoverQuickProbe(status, hovered, activeId, now);
+    if (id === null) return;
+    VPNService.quickProbe(id)
+      .then((response) => logInfo(`Hover quick probe ${id}: ${response.type}`))
+      .catch((error) => logWarn(`Hover quick probe ${id} failed: ${error}`));
   };
 
   /** Auto asks for a better exit's check; the daemon's running check is the only dedup, the score carries the result. */
@@ -953,7 +968,7 @@ export function createAppStore(): AppStoreTuple {
     },
 
     destinationListOpened: () => {
-      warm = null;
+      hovered = null;
       destinationMode?.applyUserInput({ type: "listOpened" });
       VPNService.setStatusPollFast(true).catch((error) => logWarn(`${error}`));
       if (pendingModeAppState) runQuickProbes(pendingModeAppState);
@@ -962,10 +977,11 @@ export function createAppStore(): AppStoreTuple {
       destinationMode?.applyUserInput({ type: "listClosed", picked });
       VPNService.setStatusPollFast(false).catch((error) => logWarn(`${error}`));
       quickProbes = IDLE_SCHEDULE;
+      hovered = null;
     },
-    exitWarmed: (id: string) => {
-      warm = id;
-      syncProbe(pendingModeAppState);
+    exitHovered: (id: string | null) => {
+      hovered = id;
+      runHoverQuickProbe(pendingModeAppState);
     },
     // Closes the list like destinationListClosed; the last status lets auto choose now, not at the next poll.
     autoResumed: () => {
@@ -977,10 +993,16 @@ export function createAppStore(): AppStoreTuple {
       quickProbes = IDLE_SCHEDULE;
     },
     // The cost view holds auto off the card it shows, like the list does.
-    exitCostOpened: () =>
-      destinationMode?.applyUserInput({ type: "confirmOpened" }),
-    exitCostClosed: () =>
-      destinationMode?.applyUserInput({ type: "confirmClosed" }),
+    exitCostOpened: (switchTo: string | null) => {
+      destinationMode?.applyUserInput({ type: "confirmOpened" });
+      switchPreview = switchTo;
+      syncProbe(pendingModeAppState);
+    },
+    exitCostClosed: () => {
+      destinationMode?.applyUserInput({ type: "confirmClosed" });
+      switchPreview = null;
+      syncProbe(pendingModeAppState);
+    },
     refreshToolkit,
   } as const;
 

@@ -9,6 +9,8 @@ import {
 export const QUICK_PROBE_LIST_REPROBE_MS = 60_000;
 /** Past the daemon's own 30 s budget: a lost result is abandoned by the clock. */
 export const QUICK_PROBE_TIMEOUT_MS = 35_000;
+/** Long enough that sweeping the pointer across rows sends nothing. */
+export const HOVER_REST_MS = 300;
 
 export interface QuickProbeSchedule {
   inFlight: { id: string; issuedAt: number } | null;
@@ -35,6 +37,19 @@ export function nextQuickProbe(
     .find((id) => !isProbed(id) && isCandidate(status, id, now));
   if (next === undefined) return { schedule: IDLE_SCHEDULE, issue: null };
   return { schedule: { inFlight: { id: next, issuedAt: now } }, issue: next };
+}
+
+/** The hovered exit's check, beside the sweep's slot; the daemon's running check is the only dedup. */
+export function hoverQuickProbe(
+  status: ModeAppState,
+  hovered: string | null,
+  activeId: string | null,
+  now: number,
+): string | null {
+  if (hovered === null || hovered === activeId) return null;
+  const isProbed = status.probes.some((p) => p.destination === hovered);
+  if (isProbed || !isCandidate(status, hovered, now)) return null;
+  return hovered;
 }
 
 /** The daemon's immediate reply: a refusal frees the slot, an acceptance waits for status. */
@@ -67,13 +82,4 @@ function isCandidate(status: ModeAppState, id: string, now: number): boolean {
   const probe = health.quick_probe;
   if (probe === null) return true;
   return now - probe.checked_at >= QUICK_PROBE_LIST_REPROBE_MS;
-}
-
-export function hoverQuickProbe(
-  _status: ModeAppState,
-  _hovered: string | null,
-  _activeId: string | null,
-  _now: number,
-): string | null {
-  return null;
 }
