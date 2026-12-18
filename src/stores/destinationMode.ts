@@ -194,6 +194,25 @@ function firstBetter(
   return better?.destination.id ?? null;
 }
 
+/** A failed or full exit has no score, so only a re-check brings it back into auto's pool. */
+function staleBlocked(
+  status: ModeAppState,
+  activeId: string,
+  now: number,
+): string | null {
+  const stale = rankedStates(status).find((state) => {
+    const id = state.destination.id;
+    const health = state.route_health;
+    if (id === activeId || !health || health.quick_probe === null) return false;
+    const isBlocked = health.state.type === "check_failed" ||
+      health.state.type === "full";
+    const isProbed = status.probes.some((p) => p.destination === id);
+    const age = now - health.quick_probe.checked_at;
+    return isBlocked && !isProbed && age >= BLOCKED_RECHECK_MS;
+  });
+  return stale?.destination.id ?? null;
+}
+
 export function createDestinationMode(
   settings: DestinationModeSettings,
 ): DestinationModeHandle {
@@ -306,12 +325,13 @@ export function createDestinationMode(
       return;
     }
     // a higher score only earns a check
-    draft.quickProbe = firstBetter(
+    const probeTo = firstBetter(
       status,
       activeId,
       context,
       (state) => !isChecked(state) && scoreOf(state) > scoreOf(ours),
     );
+    draft.quickProbe = probeTo ?? staleBlocked(status, activeId, Date.now());
   }
 
   function applyStatusUpdate(status: ModeAppState): void {

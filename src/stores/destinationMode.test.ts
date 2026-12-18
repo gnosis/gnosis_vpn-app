@@ -4,6 +4,7 @@ import {
   connectionDestination,
   type Destination,
   type DestinationState,
+  type RouteHealthState,
 } from "@src/services/vpnService.ts";
 import {
   autoCandidate,
@@ -74,11 +75,11 @@ function makeBlocked(
   checkedAt: number,
 ): DestinationState {
   const slots = { total: 8, available: 0, connected: 8 };
-  const states = {
+  const states: Record<typeof phase, RouteHealthState> = {
     check_failed: { type: "check_failed", error: "x" },
     full: { type: "full" },
     incompatible: { type: "incompatible", offered: ["v0"] },
-  } as const;
+  };
   const quickProbe = phase === "check_failed"
     ? { type: "failed" as const, checked_at: checkedAt, error: "x" }
     : checkedQuickProbe(slots, 100, checkedAt);
