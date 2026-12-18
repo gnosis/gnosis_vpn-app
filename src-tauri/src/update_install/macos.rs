@@ -3,8 +3,9 @@
 //!
 //! The updater prints NDJSON on stdout — one externally-tagged value per
 //! line: `"Checking"` → `"Downloading"` → `"Installing"` → a terminal
-//! `{"Completed":{...}}` or `{"Failed":{...}}` (contract documented in the
-//! gnosis_vpn-toolkit repo). stderr carries human logs only.
+//! `{"Completed":{...}}` or `{"Failed":{...}}`, with `{"DownloadProgress":{...}}`
+//! lines while downloading (contract documented in the gnosis_vpn-toolkit
+//! repo). stderr carries human logs only.
 
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -24,6 +25,7 @@ const INSTALL_STATUS_EVENT: &str = "update-install-status";
 enum UpdaterStatus {
     Checking,
     Downloading,
+    DownloadProgress { percent: u8 },
     Installing,
     Completed { new_version: String },
     Failed { stage: String, error: String },
@@ -33,7 +35,10 @@ impl From<UpdaterStatus> for InstallStatus {
     fn from(s: UpdaterStatus) -> Self {
         match s {
             UpdaterStatus::Checking => InstallStatus::Checking,
-            UpdaterStatus::Downloading => InstallStatus::Downloading,
+            UpdaterStatus::Downloading => InstallStatus::Downloading { percent: None },
+            UpdaterStatus::DownloadProgress { percent } => InstallStatus::Downloading {
+                percent: Some(percent.min(100)),
+            },
             UpdaterStatus::Installing => InstallStatus::Installing,
             UpdaterStatus::Completed { new_version } => InstallStatus::Completed { new_version },
             UpdaterStatus::Failed { stage, error } => InstallStatus::Failed { stage, error },
@@ -63,6 +68,8 @@ fn publish(app: &AppHandle, status: InstallStatus) {
         InstallStatus::Failed { stage, error } => {
             tracing::error!(target: "update_install", %stage, %error, "install failed")
         }
+        // A tick, not a state change: up to a hundred of them per download.
+        InstallStatus::Downloading { percent: Some(_) } => {}
         other => tracing::info!(target: "update_install", status = ?other, "install status"),
     }
     let state: State<UpdateInstallState> = app.state();
@@ -285,7 +292,11 @@ mod tests {
         ));
         assert!(matches!(
             parse_line("\"Downloading\""),
-            Some(InstallStatus::Downloading)
+            Some(InstallStatus::Downloading { percent: None })
+        ));
+        assert!(matches!(
+            parse_line(r#"{"DownloadProgress":{"percent":34}}"#),
+            Some(InstallStatus::Downloading { percent: Some(34) })
         ));
         assert!(matches!(
             parse_line("\"Installing\""),
@@ -318,7 +329,7 @@ mod tests {
     #[test]
     fn non_terminal_vs_terminal() {
         assert!(!InstallStatus::Checking.is_terminal());
-        assert!(!InstallStatus::Downloading.is_terminal());
+        assert!(!InstallStatus::Downloading { percent: None }.is_terminal());
         assert!(!InstallStatus::Installing.is_terminal());
         assert!(
             InstallStatus::Completed {

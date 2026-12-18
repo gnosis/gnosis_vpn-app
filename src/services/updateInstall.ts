@@ -15,7 +15,10 @@ export const UPDATE_INSTALL_STATUS_EVENT = "update-install-status";
 
 export const InstallStatusSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("Checking") }),
-  z.object({ kind: z.literal("Downloading") }),
+  z.object({
+    kind: z.literal("Downloading"),
+    percent: z.number().int().min(0).max(100).optional(),
+  }),
   z.object({ kind: z.literal("Installing") }),
   z.object({ kind: z.literal("Completed"), new_version: z.string() }),
   z.object({ kind: z.literal("Failed"), stage: z.string(), error: z.string() }),

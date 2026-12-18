@@ -7,6 +7,7 @@ import { Markdown } from "./Markdown.tsx";
 import HowToUpdateModal from "./HowToUpdateModal.tsx";
 import { useAppStore } from "@src/stores/appStore.ts";
 import { getPlatform } from "@src/utils/platform.ts";
+import type { InstallFailure } from "@src/utils/updateAvailability.ts";
 
 // A driven install's phases (macOS), mapped by useUpdates.ts; "installing" holds through Completed as the installer restarts the app.
 export type InstallPhase = "downloading" | "installing";
@@ -27,7 +28,9 @@ interface UpdateStatusCardProps {
   // how-to-update instructions instead).
   onInstall?: () => void;
   installPhase?: InstallPhase | null;
-  installError?: string | null;
+  // Absent until the updater reports one; an older updater never does.
+  downloadPercent?: number | null;
+  installError?: InstallFailure | null;
 }
 
 export default function UpdateStatusCard(props: UpdateStatusCardProps) {
@@ -62,9 +65,12 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
     }
   };
 
+  const showsPercent = () =>
+    props.installPhase === "downloading" && props.downloadPercent != null;
+
   const buttonLabel = () => {
     if (props.installPhase) return INSTALL_LABELS[props.installPhase];
-    if (updateAvailable()) return "Install";
+    if (updateAvailable()) return props.installError ? "Retry" : "Install";
     return props.loading ? "Checking…" : "Check now";
   };
 
@@ -77,7 +83,7 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
   };
 
   return (
-    <div class="flex min-h-24 shrink-0 gap-3 px-4 py-3.5 rounded-xl bg-bg-surface border border-border">
+    <div class="relative overflow-hidden flex min-h-24 shrink-0 gap-3 px-4 py-3.5 rounded-xl bg-bg-surface border border-border">
       <div class="relative shrink-0 self-center w-10 h-10">
         <img
           src={syncIcon}
@@ -139,15 +145,18 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
           when={props.installError}
           fallback={
             <span class="mt-auto text-xs text-text-secondary">
-              Last checked: {props.lastChecked ?? "Never"}
+              Last check:{" "}
+              <span class="whitespace-nowrap">
+                {props.lastChecked ?? "Never"}
+              </span>
             </span>
           }
         >
           <span
             class="mt-auto text-xs text-red-500 truncate"
-            title={props.installError ?? undefined}
+            title={props.installError?.detail}
           >
-            Update failed — {props.installError}
+            {props.installError?.title}
           </span>
         </Show>
       </div>
@@ -171,9 +180,21 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
             />
           </button>
         </Show>
+        <Show when={showsPercent()}>
+          <span
+            class="h-8 w-10 flex items-center justify-center rounded-md border border-border text-xs tabular-nums text-text-primary"
+            role="progressbar"
+            aria-label="Download progress"
+            aria-valuenow={props.downloadPercent ?? undefined}
+          >
+            {props.downloadPercent}%
+          </span>
+        </Show>
         <button
           type="button"
-          class={`mt-auto h-8 px-3 text-sm rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:enabled:cursor-pointer ${
+          class={`mt-auto h-8 ${
+            installing() ? "px-1.5 text-xs" : "px-3 text-sm"
+          } rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:enabled:cursor-pointer ${
             updateAvailable()
               ? "bg-green-100 border-green-300 text-green-800 hover:enabled:bg-green-200 dark:bg-green-500/15 dark:border-green-500/40 dark:text-green-300 dark:hover:enabled:bg-green-500/25"
               : "border-border bg-transparent text-text-primary hover:enabled:bg-darken"
@@ -185,6 +206,14 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
           {buttonLabel()}
         </button>
       </div>
+      <Show when={showsPercent()}>
+        {/* A width set per percent, which no utility class can express */}
+        <div
+          class="absolute bottom-0 left-0 h-0.75 bg-control-tint transition-[width] duration-300"
+          aria-hidden="true"
+          style={{ width: `${props.downloadPercent}%` }}
+        />
+      </Show>
       <HowToUpdateModal
         open={showHowTo()}
         onClose={() => setShowHowTo(false)}

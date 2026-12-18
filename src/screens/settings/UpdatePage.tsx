@@ -97,6 +97,7 @@ export default function UpdatePage(props: { onBack: () => void }) {
           lastChecked={updates.lastChecked() ?? undefined}
           onInstall={updates.install}
           installPhase={updates.installPhase()}
+          downloadPercent={updates.downloadPercent()}
           installError={updates.installError()}
         />
       </Show>

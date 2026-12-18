@@ -987,7 +987,12 @@ fn generate_fixtures() {
     write(
         &fixtures_dir,
         "install_status_downloading.json",
-        &InstallStatus::Downloading,
+        &InstallStatus::Downloading { percent: None },
+    );
+    write(
+        &fixtures_dir,
+        "install_status_downloading_progress.json",
+        &InstallStatus::Downloading { percent: Some(34) },
     );
     write(
         &fixtures_dir,

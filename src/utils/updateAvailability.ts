@@ -128,3 +128,20 @@ export function resolveUpdateBlocker(input: {
       return null;
   }
 }
+
+export interface InstallFailure {
+  title: string;
+  /** Raw stage and error, for the tooltip. */
+  detail: string;
+}
+
+/** What the update card says about a failed install; `stage` is null when the run never started. */
+export function installFailure(
+  stage: string | null,
+  error: string,
+): InstallFailure {
+  return {
+    title: stage === "Download" ? "Download failed" : "Update install failed",
+    detail: stage ? `${stage}: ${error}` : error,
+  };
+}

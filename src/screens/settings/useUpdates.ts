@@ -16,6 +16,8 @@ import {
 } from "@src/services/updateInstall.ts";
 import { effectiveChannel } from "@src/utils/version.ts";
 import {
+  type InstallFailure,
+  installFailure,
   resolveUpdateBlocker,
   resolveUpdateDecision,
   type UpdateBlocker,
@@ -41,7 +43,12 @@ function createUpdates() {
   const [installPhase, setInstallPhase] = createSignal<InstallPhase | null>(
     null,
   );
-  const [installError, setInstallError] = createSignal<string | null>(null);
+  const [downloadPercent, setDownloadPercent] = createSignal<number | null>(
+    null,
+  );
+  const [installError, setInstallError] = createSignal<InstallFailure | null>(
+    null,
+  );
   const [showHowTo, setShowHowTo] = createSignal(false);
   const [pendingConnectInstall, setPendingConnectInstall] = createSignal(false);
 
@@ -106,12 +113,15 @@ function createUpdates() {
     switch (s.kind) {
       case "Checking":
         setInstallError(null);
+        setDownloadPercent(null);
         setInstallPhase("downloading");
         break;
       case "Downloading":
+        setDownloadPercent(s.percent ?? null);
         setInstallPhase("downloading");
         break;
       case "Installing":
+        setDownloadPercent(null);
         setInstallPhase("installing");
         break;
       case "Completed":
@@ -122,9 +132,10 @@ function createUpdates() {
         break;
       case "Failed": {
         setInstallPhase(null);
+        setDownloadPercent(null);
         const cancelled = s.stage === "Authorization" &&
           s.error === "Cancelled";
-        if (!cancelled) setInstallError(`${s.stage}: ${s.error}`);
+        if (!cancelled) setInstallError(installFailure(s.stage, s.error));
         break;
       }
     }
@@ -140,12 +151,13 @@ function createUpdates() {
 
   const startInstall = (force: boolean) => {
     setInstallError(null);
+    setDownloadPercent(null);
     // Synchronous phase set: disables the button before the invoke resolves.
     setInstallPhase("downloading");
     installUpdate(channel(), force).catch((e) => {
       if (e === "InstallInProgress") return; // already streaming events
       setInstallPhase(null);
-      setInstallError(String(e));
+      setInstallError(installFailure(null, String(e)));
     });
   };
 
@@ -244,6 +256,7 @@ function createUpdates() {
     check,
     install,
     installPhase,
+    downloadPercent,
     installError,
     blocker,
     retrying,

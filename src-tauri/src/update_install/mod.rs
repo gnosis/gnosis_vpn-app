@@ -10,16 +10,25 @@ use tauri::State;
 
 use std::sync::Mutex;
 
-/// Normalized event payload for the frontend, e.g. `{"kind":"Downloading"}`
+/// Normalized event payload for the frontend, e.g. `{"kind":"Downloading","percent":34}`
 /// or `{"kind":"Completed","new_version":"0.78.0"}`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind")]
 pub enum InstallStatus {
     Checking,
-    Downloading,
+    /// `percent` stays absent until the updater reports one; an older updater never does.
+    Downloading {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        percent: Option<u8>,
+    },
     Installing,
-    Completed { new_version: String },
-    Failed { stage: String, error: String },
+    Completed {
+        new_version: String,
+    },
+    Failed {
+        stage: String,
+        error: String,
+    },
 }
 
 /// Last install status; `None` until the first install of this app run.
@@ -53,8 +62,10 @@ mod tests {
 
     #[test]
     fn serializes_kind_tagged_events() {
-        let v = serde_json::to_value(InstallStatus::Downloading).unwrap();
+        let v = serde_json::to_value(InstallStatus::Downloading { percent: None }).unwrap();
         assert_eq!(v, serde_json::json!({"kind": "Downloading"}));
+        let v = serde_json::to_value(InstallStatus::Downloading { percent: Some(34) }).unwrap();
+        assert_eq!(v, serde_json::json!({"kind": "Downloading", "percent": 34}));
         let v = serde_json::to_value(InstallStatus::Completed {
             new_version: "1.2.3".to_string(),
         })
