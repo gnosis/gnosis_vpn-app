@@ -295,9 +295,7 @@ mod tests {
             Some(InstallStatus::Downloading { percent: None })
         ));
         assert!(matches!(
-            parse_line(
-                r#"{"DownloadProgress":{"percent":34,"bytes_done":340,"total_bytes":1000}}"#
-            ),
+            parse_line(r#"{"DownloadProgress":{"percent":34}}"#),
             Some(InstallStatus::Downloading { percent: Some(34) })
         ));
         assert!(matches!(
