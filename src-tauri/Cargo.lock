@@ -5114,7 +5114,7 @@ dependencies = [
 
 [[package]]
 name = "gnosis_vpn-app"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "ashpd",
  "clap",
