@@ -27,12 +27,9 @@ export function requestConnect(
 ): void {
   const [settings] = useSettingsStore();
   if (settings.showExitCost) {
-    useAppStore()[1].exitCostOpened();
-    setExitCost({
-      id,
-      switching: options.switching ?? false,
-      auto: options.auto,
-    });
+    const switching = options.switching ?? false;
+    useAppStore()[1].exitCostOpened(switching ? id : null);
+    setExitCost({ id, switching, auto: options.auto });
     return;
   }
   void useAppStore()[1].connect(id, options.auto);
@@ -51,8 +48,9 @@ export function confirmExitCost(): void {
   const request = exitCost();
   if (request === null || !exitCostUsable()) return;
   setExitCost(null);
-  useAppStore()[1].exitCostClosed();
+  // connect first: `active` must move before the close re-syncs, or the preview's probe is unprobed
   void useAppStore()[1].connect(request.id, request.auto);
+  useAppStore()[1].exitCostClosed();
 }
 
 export function cancelExitCost(): void {

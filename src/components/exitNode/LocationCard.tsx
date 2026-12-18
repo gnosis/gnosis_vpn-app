@@ -6,11 +6,7 @@ import {
 import { useAppStore } from "@src/stores/appStore.ts";
 import { useSettingsStore } from "@src/stores/settingsStore.ts";
 import { formatCreditCompact } from "@src/utils/credit.ts";
-import {
-  exitShortId,
-  isConfigOnly,
-  routeGradeLabel,
-} from "@src/utils/destinations.ts";
+import { exitShortId, isConfigOnly } from "@src/utils/destinations.ts";
 import { getLatencyMs } from "@src/utils/exitHealth.ts";
 import Flag from "../Flag.tsx";
 import ChevronIcon from "../icons/ChevronIcon.tsx";
@@ -143,14 +139,7 @@ export default function LocationCard(props: {
                     </span>
                     <span class="flex shrink-0 items-center gap-1.5 text-xs text-text-subtle">
                       <SignalBars grade={grade()} bare />
-                      {/* The longest grade, shrunk so it leaves the name a line */}
-                      <span
-                        classList={{
-                          "text-[10px]": routeGradeLabel(grade()) !== "",
-                        }}
-                      >
-                        {verdict() ?? routeGradeLabel(grade())}
-                      </span>
+                      <span>{verdict()}</span>
                     </span>
                   </span>
                 </span>

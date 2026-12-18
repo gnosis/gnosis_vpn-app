@@ -1,16 +1,5 @@
-import type { Destination, RouteHealthView } from "@src/services/vpnService.ts";
-import {
-  type ExitData,
-  formatRouteHealthPhase,
-} from "@src/utils/destinations.ts";
-
-/** Single status label for the exit's route health, with exit data tightening a connectable one. */
-export function formatExitHealthStatus(
-  rhv: RouteHealthView,
-  exit: ExitData | null,
-): string {
-  return formatRouteHealthPhase(rhv.state, rhv.walked_at, exit);
-}
+import type { Destination } from "@src/services/vpnService.ts";
+import type { ExitData } from "@src/utils/destinations.ts";
 
 /** One-way latency in whole ms, as displayed; the tunnel's own sample wins once it exists. */
 export function getLatencyMs(

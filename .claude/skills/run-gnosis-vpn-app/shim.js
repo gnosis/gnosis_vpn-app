@@ -77,7 +77,7 @@
   let trafficFrameIndex = 0;
   const trafficInterface = (traffic.interfaces ?? [])[0] ?? null;
 
-  // Every probe/quick_probe issued, in order, for `eval` steps to assert on.
+  // Every probe/quick_probe/unprobe issued, in order, for `eval` steps to assert on.
   const probes = [];
   globalThis.__GVPN_PROBES__ = probes;
 
@@ -217,6 +217,10 @@
       return destination
         ? { type: "checking", destination }
         : { type: "destination_not_found" };
+    },
+    unprobe: () => {
+      probes.push({ command: "unprobe" });
+      return { type: "not_probing" };
     },
     set_status_poll_fast: () => null,
     log_from_frontend: () => null,

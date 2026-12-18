@@ -19,7 +19,8 @@ a test, then the code.
 | **candidate** | the destination auto will switch to when its countdown ends                       |
 | **selection** | the user's own pick; it holds until they pick again or choose Auto                |
 | **live**      | the backend reports a connection: connected, connecting, or reconnecting          |
-| **exit data** | slots, load and latency measured on the exit itself, by probe or quick probe      |
+| **score**     | the daemon's 0–100 quality of an exit, `route_health.quality.score`               |
+| **checked**   | the score includes a round trip measured on the exit, by probe or quick probe     |
 
 ## State
 
@@ -34,11 +35,6 @@ type Mode =
   | { mode: "selected" } // never expires
   | { mode: "live"; auto: boolean }; // auto was on for this tunnel
 
-interface AutoSearch {
-  candidateId: string; // the exit whose quick probe this round waits on
-  startedAt: number;
-}
-
 interface DestinationMode {
   active: string | null;
   mode: Mode;
@@ -46,8 +42,7 @@ interface DestinationMode {
   confirming: boolean; // Connect waits on the exit cost view
   preferredLocation: string | null; // one shot, spent when it becomes active
   resumeLastSession: boolean; // the first cold start resumes status.recent[0]
-  search: AutoSearch | null; // auto's running search round
-  nextSearchAt: number | null; // active + AUTO_SEARCH_INTERVAL_MS, reset on every change of active
+  quickProbe: string | null; // the better exit auto wants checked
 }
 ```
 
@@ -57,15 +52,16 @@ cannot cover.
 
 ## Timing
 
-| constant                      | value | owner                                             |
-| ----------------------------- | ----- | ------------------------------------------------- |
-| `SWITCH_COUNTDOWN_MS`         | 5000  | model — the card's visible countdown (a ring)     |
-| `AUTO_SEARCH_INTERVAL_MS`     | 10000 | model — time on an exit between auto's searches   |
-| `STATUS_POLL_MS`              | ~2300 | service (`src-tauri/src/commands.rs`)             |
-| `STATUS_POLL_FAST_MS`         | 500   | service — cap while the list is open              |
-| `QUICK_PROBE_FRESH_MS`        | 30000 | model — a younger result answers auto's search    |
-| `QUICK_PROBE_LIST_REPROBE_MS` | 60000 | probing — the list does not redo a younger result |
-| `QUICK_PROBE_TIMEOUT_MS`      | 35000 | probing — daemon budget is 30 s                   |
+| constant                      | value  | owner                                              |
+| ----------------------------- | ------ | -------------------------------------------------- |
+| `SWITCH_COUNTDOWN_MS`         | 5000   | model — the card's visible countdown (a ring)      |
+| `STATUS_POLL_MS`              | ~2300  | service (`src-tauri/src/commands.rs`)              |
+| `STATUS_POLL_FAST_MS`         | 500    | service — cap while the list is open               |
+| `QUICK_PROBE_LIST_REPROBE_MS` | 60000  | probing — the list does not redo a younger result  |
+| `QUICK_PROBE_TIMEOUT_MS`      | 35000  | probing — daemon budget is 30 s                    |
+| `BLOCKED_RECHECK_MS`          | 900000 | auto — a failed or full check is redone after this |
+| `HOVER_REST_MS`               | 300    | probing — rest on a row before it is quick-probed  |
+| `PROBE_RETRY_MS`              | 5000   | probing — pace of a repeated probe or unprobe      |
 
 **Deadlines are truth; timers are an optimisation.** Every deadline is an
 absolute timestamp re-checked on each `statusUpdate`. A timer that is throttled,
@@ -76,41 +72,24 @@ behaviour may depend on a timer having fired.
 ## Derived predicates
 
 ```
-percentOfBest(d)     = d.route_health?.percent_of_best ?? null   // 0–100
-lastCheck(d)         = quick_probe.type === "checked"  ? quick_probe
-                       : quick_probe.type === "checking" ? quick_probe.last
-                                                         : null
-probe(d)             = probes.find(p => p.destination === d.id)   // any state
-exitData(d)          = the newer, by checked_at, of
-                         probe(d)?.load && ping_rtt && versions && checked_at
-                           ? { slots: probe.load.slots, rtt: probe.ping_rtt, checkedAt: probe.checked_at } : null
-                         lastCheck(d) !== null
-                           ? { slots: lastCheck.load.slots, rtt: lastCheck.status_rtt, checkedAt: lastCheck.checked_at } : null
+quality(d)           = d.route_health?.quality ?? null   // { score, confidence, inputs }
+score(d)             = quality(d)?.score ?? null         // 0–100
+checked(d)           = quality(d)?.inputs has status_rtt_ms with a value
 
-occupiedByUs(d)      = d.id === liveId ? 1 : 0
-freeSlots(d)         = exitData(d) === null ? null : slots.available + occupiedByUs(d)
-
-hasFreeSlot(d)       = freeSlots(d) === null || freeSlots(d) > 0
-refused(d)           = d.state.type is not_allowed | incompatible   // the service refuses Connect
+refused(d)           = d.state.type === "not_allowed"     // the service refuses Connect
 hasRoute(d)          = d.state.type is not not_allowed | no_route
-isSelectable(d)      = hasRoute(d) && !refused(d) && hasFreeSlot(d)
-                       && !(d.state.type === "full" && d.id !== liveId)
-isReady(d)           = isSelectable(d) && percentOfBest(d) !== null
-isReadyForDisplay(d) = d.id === liveId || isReady(d)
+isSelectable(d)      = quality(d) !== null
+                       || (d.id === liveId && d.state.type === "full")
+isReadyForDisplay(d) = d.id === liveId || isSelectable(d)
 
-pathRank(d)          = !isSelectable(d)          ? 5
-                       : percentOfBest(d) === null ? 4
-                       : 4 - bars(percentOfBest(d))   // >= 90: 4, >= 60: 3, >= 25: 2, else 1
+bars(score)          = >= 80: 4, >= 60: 3, >= 40: 2, else 1
+grade(d)             = !isSelectable(d) || verdict(d) is blocked -> blocked
+                       : checked(d)                            -> confirmed(bars(score(d)))
+                                                               : unconfirmed(bars(score(d)))
 
-grade(d)             = !isSelectable(d) || verdict(d) is blocked     ? blocked
-                       : verdict(d) is clear && percentOfBest(d) !== null
-                         ? confirmed(bars = min(bars(percentOfBest(d)),
-                                                bars(100 * fastestRtt / exitData(d).rtt)))
-                       : unconfirmed(bars = percentOfBest(d) === null ? null : bars(percentOfBest(d)))
-fastestRtt           = min exitData(d).rtt over confirmed d   // verdict clear, percent known
-
-sortHead             = sortByPath(destinations)[0]   // may be unready
-effectiveCandidate   = isUnspentAndReady(preferred) ? preferred : sortHead
+ranked               = status.destinations in the daemon's order   // best first
+sortHead             = ranked.find(isSelectable)                  // may be null
+effectiveCandidate   = isUnspent(preferred) && isSelectable(preferred) ? preferred : sortHead
 
 effectiveActive(now) = pending && now >= pending.countdownEndsAt && !isStale(pending, now)
                          ? pending.candidateId
@@ -121,88 +100,66 @@ suspended            = listOpen || confirming
 liveId               = connection.type === "disconnected" ? null : connection.destination
 ```
 
-**The daemon compares, the app draws.** The daemon walks the HOPR graph for
-every destination and reports `route_health.percent_of_best`: the exit's path
-value as a share of the best exit's right now, 0–100. The app holds no path
-values. `route_health.state` is a phase ladder (`not_allowed`, `no_route`,
-`routable`, `probing`, `check_failed`, `incompatible`, `full`, `ready`); the
-service refuses Connect only for `not_allowed` and `incompatible` and waits out
-every other phase with its own probe. A routed, unrefused destination with a
-free slot is `isSelectable`; once the daemon has a percent for it, it is also
-ready. Once the exit itself has been measured, a full exit is neither: a connect
-against it can only fail.
+**The daemon judges, the app draws.** The daemon scores every exit it could
+connect to and reports `route_health.quality`: a 0–100 `score`, the share of its
+weight that was measured (`confidence`), and every input with its weight, value
+and points. It also lists the destinations best first. The app keeps no exit
+health of its own: no path values, no latency comparison, no ages, no memory of
+failed checks. It changes what the daemon knows only by issuing `quick_probe`
+and `probe`.
 
-**The percent is relative, from the best exit's path value.** Per exit the
-daemon takes the weaker of its forward and return legs' best path values, then
-that value's share of the best exit's, so the top exit is always 100 however
-weak the network. A path's value is a product over its edges, so a change on a
-link every exit shares scales all exits alike and moves no percent
-(`gnosis_vpn-lib/src/route_health.rs`, `percents_of_best`).
+`route_health.state` is a phase ladder (`not_allowed`, `no_route`, `routable`,
+`probing`, `check_failed`, `incompatible`, `full`, `ready`). `quality` is
+present exactly for `routable`, `probing` and `ready`: those are the exits that
+can still lead to a connect, and they are what `isSelectable` means. A failed,
+incompatible or full check keeps its phase until the next check, so such an exit
+has no score and no bars. The service refuses Connect only for `not_allowed`; it
+waits out every other phase with its own probe.
 
-**The app owns the bar cuts.** `>= 90` → 4 bars, `>= 60` → 3, `>= 25` → 2, else
+Our own live exit stays selectable when it reads `full`: holding the last slot
+must not make our own exit unpickable.
 
-1. They sit just above the planner's latency factors (0.7, 0.3, 0.15): one more
-   slow hop on an exit's path drops it one bar. Latency is cut the same way, as
-   the fastest confirmed exit's round trip over this exit's, so the fastest
-   always has four and twice as slow has two.
+**`checked` comes from the score's inputs.** An exit is checked while its score
+includes a measured `status_rtt_ms`: a quick probe, or a probe's ping, within
+the daemon's own age limit. When the daemon stops counting an old check, the
+exit reads as unchecked again; the app applies no age of its own.
+
+**The app owns the bar cuts.** `>= 80` → 4 bars, `>= 60` → 3, `>= 40` → 2,
+else 1. The score is absolute, so one exit's bars do not move when another exit
+appears or leaves.
 
 `route_health.walked_at` is null until the first walk, which is what tells
 "Checking…" apart from "No route".
-
-**`exitData` prefers a probe.** `status.probes` holds the connection's probe and
-the user probe, which follows the active destination (see [Probing](#probing));
-both refresh continuously; a quick probe is a one-shot snapshot. Both carry the
-same slots, load and round trip, so the newer, live source wins where it applies
-— which is only while the probe is `Ready`: a reopening one still reports the
-closed session's samples, so the quick probe takes over until the replacement
-session has been checked. Slots come from the daemon's count of clients on the
-exit, so our own session is discounted the same way as before: holding the last
-slot does not make our own exit full.
 
 **`grade` has three tiers, from the list's verdict.** `verdict` here is the
 exit's own (see [the list's verdict](#the-lists-verdict)), without the other-VPN
 gate: that one is about the host, so it blocks the row's button but grades no
 exit down.
 
-| tier | grade         | verdict                                | bars                                         |
-| ---- | ------------- | -------------------------------------- | -------------------------------------------- |
-| 1    | `confirmed`   | `clear`, path graded                   | filled, the weaker of path and latency       |
-| 2    | `unconfirmed` | `probing`, `unmeasured`, or not graded | outlined at the path count, four if ungraded |
-| 3    | `blocked`     | `blocked`, or not selectable           | none; the row or card says why               |
+| tier | grade         | when                        | bars                           |
+| ---- | ------------- | --------------------------- | ------------------------------ |
+| 1    | `confirmed`   | scored and checked          | filled, from the score         |
+| 2    | `unconfirmed` | scored, not checked yet     | outlined, from the score       |
+| 3    | `blocked`     | no score, or verdict blocks | none; the row or card says why |
 
-A `clear` exit the daemon has not graded yet stays unconfirmed: its path is
-unknown, so it cannot rank against confirmed ones.
-
-**`sortByGrade` is the Quality tab's order.** It sorts by what the bars show,
-then by what they round away:
-
-```
-tier asc, then bars desc, then percentOfBest desc (null last),
-then exitData.rtt asc (confirmed only), then A–Z by the name the list shows,
-then by full label
-```
-
-Bars come before path and latency so the order never contradicts them; within
-one bar count, path outranks latency.
-
-**`sortByPath` is the order of everything that picks.** The cold-start sort
-head, the startup pick and the quick-probe queue use `pathRank asc`, then the
-same A–Z. Tiering the queue would put re-checks of confirmed exits ahead of
-exits nothing has checked yet; auto and startup gate on their own checks.
+**`ranked` is the order of everything that sorts or picks.** The Quality tab,
+the cold-start sort head, the startup pick, auto and the list's quick-probe
+queue all take the daemon's order. The app adds no tie-break: the daemon's order
+is already total.
 
 **`grade` is shown as bars only.** Every exit, in the list and on the card,
 draws its grade: confirmed bars filled and colored green, green, orange, red; an
 unconfirmed exit's outlined in neutral; none for a blocked one, whose row or
 card names the reason instead (No route, Full, Not responding, …). No word sits
-next to them, since a word like "Excellent" would claim an absolute quality the
-percents do not measure; the tooltip says e.g. "Route 3 of 4: path 72% of the
-best, 1.8× the fastest latency", or "Path 72% of the best, not checked yet". An
-unconfirmed exit without a percent shows "Not measured yet".
+next to them. The tooltip gives the score and each measured, weighted input's
+points, e.g. "Score 72 of 100: path 80, latency 65, last session 70", and adds
+"not checked yet" for an unconfirmed exit.
 
 **The open list re-sorts on a grade change.** Its rows hold their order until
-the frozen order is no longer sorted by tier and bars, then take the new order;
-percent and latency changes within one bar count move nothing. The pointer over
-the list holds every row change, and moving rows glide to their new place.
+the frozen order is no longer sorted by bars (blocked last), then take the
+daemon's current order; score changes within one bar count move nothing. The
+pointer over the list holds every row change, and moving rows glide to their new
+place.
 
 **`effectiveActive` is the only reader.** Display and connect target are the
 same function, so the visible card and what Connect targets cannot disagree. The
@@ -298,36 +255,48 @@ user (a pick, Auto) or a vanished destination ends a selection.
 - `active === null` → [cold start](#cold-start).
 - pending → keep it while its candidate `isSelectable`, else disarm. A running
   countdown is never retargeted.
-- an unspent ready preferred location other than `active` → arm toward it.
+- an unspent selectable preferred location other than `active` → arm toward it.
 - otherwise run [the search](#auto-search).
 
 Arming sets `countdownEndsAt = now + SWITCH_COUNTDOWN_MS`.
 
 ### Auto search
 
-Once `active` has stayed for `AUTO_SEARCH_INTERVAL_MS`, auto looks for a faster
-exit. One round:
+Every status response asks two separate questions:
 
-1. **Pool.** `ours = percentOfBest(active) ?? 0`. The pool is every offered,
-   `isSelectable` exit other than `active` with `percentOfBest >= ours`. An
-   empty pool, or a card probe without a `ping_rtt`, ends the round: no quick
-   probe.
-2. **Pick.** One exit from the pool at random;
-   `search = { candidateId,
-   startedAt: now }`. `appStore.ts` issues
-   `quick_probe(candidateId)` for each new round; the model never issues it
-   itself.
-3. **Measure.** The candidate's `quick_probe` decides once it is `Checked` or
-   `Failed` and younger than `QUICK_PROBE_FRESH_MS`; a result already that fresh
-   decides at once. A round older than `QUICK_PROBE_TIMEOUT_MS` gives up.
-4. **Decide.** The candidate wins when its row would be `clear` (see
-   [the list's verdict](#the-lists-verdict)) and its `status_rtt` is below the
-   card probe's `ping_rtt`. A win arms the countdown; either way `search` is
-   cleared and `nextSearchAt = now + AUTO_SEARCH_INTERVAL_MS`.
+```
+armTo   = ranked.find(d => d.id !== active && isSelectable(d) && checked(d)
+                           && bars(d) > bars(active))     // unscored: 0 bars
+probeTo = ranked.find(d => d.id !== active && isSelectable(d) && !checked(d)
+                           && score(d) > (score(active) ?? 0))
+recheck = ranked.find(d => d.id !== active && no probe on d
+                           && phase(d) is check_failed or full
+                           && now - quick_probe.checked_at >= BLOCKED_RECHECK_MS)
+```
 
-`nextSearchAt` restarts whenever `active` changes, so every exit auto lands on
-stays at least one interval. Going live, `listOpened`, `confirmOpened` and
-`connectIssued` end a running round.
+- `armTo` → arm the countdown to it.
+- otherwise `quickProbe = probeTo ?? recheck`. `appStore.ts` issues
+  `quick_probe(probeTo)` unless the daemon already reports `quick_probing_since`
+  on it; the model never issues it itself. Checked exits are passed over, so
+  auto walks the unchecked exits above ours one quick probe at a time; `checked`
+  lapses in the daemon, and then an exit is probed again.
+
+The daemon keeps a failed or full check until the next one, and such an exit has
+no score, so without `recheck` it would leave auto's pool for good while the
+list stays closed. `incompatible` is not re-checked: a server version does not
+change in minutes.
+
+A higher score only earns a check; a switch needs a checked exit a bar above
+ours, so a few points never move the card and two close exits never trade
+places. The list's Auto row is different: it names `sortHead`, the top score.
+The card's score includes its user probe's live checks, so the comparison is
+between two measured exits. A failed check takes the candidate's score away,
+which ends its candidacy without any bookkeeping in the app.
+
+There is no dwell: the countdown starts on the first status response that shows
+an exit checked a bar above ours, usually the one right after its quick probe
+succeeds. `quickProbe` is recomputed on every status response and cleared by
+going live, `listOpened`, `confirmOpened` and `connectIssued`.
 
 ### Cold start
 
@@ -340,8 +309,8 @@ countdown:
    readiness or capacity check, it is simply where the last session left off.
    Then clear `resumeLastSession` unconditionally; it is consulted once per app
    launch and never again.
-2. otherwise `effectiveCandidate`, so an unspent ready preferred location lands
-   immediately with no countdown, and a plain start lands on the best
+2. otherwise `effectiveCandidate`, so an unspent selectable preferred location
+   lands immediately with no countdown, and a plain start lands on the best
    destination.
 
 Precedence: `mostRecent > preferred > sortHead`. Promotion is unconditional: as
@@ -351,12 +320,8 @@ candidate to arm either. The view hides the card behind its no-exits notice
 while nothing is live and no destination `isSelectable`; `active` survives
 underneath, so a selection outlives a route outage.
 
-**The promotion is a selection when the user made it.** `selected` if the
-promoted id is `status.recent[0]`, otherwise `auto`. Where the last session left
-off is the user's choice, not auto's proposal, so it holds like any selection
-until the user picks again or chooses Auto.
-
-A promotion onto `preferred` or the sort head stays in `auto`: the preferred
+**Every launch starts in `auto`.** The most recent exit is only where the card
+starts; auto moves on as soon as it finds a better checked exit. The preferred
 location is an [input to the candidate](#the-preferred-location), never a
 selection of its own. A startup connect needs no hold of its own: if auto arms
 toward something in the meantime, the connect makes us live and clears it.
@@ -364,20 +329,23 @@ toward something in the meantime, the connect makes us live and clears it.
 ### The preferred location
 
 One shot, and only an input to which destination is the best candidate — never a
-transition of its own. While unspent and `isReady`, it _is_
+transition of its own. While unspent and `isSelectable`, it _is_
 `effectiveCandidate`: cold start lands on it, and in steady state auto arms
 toward it without a search, unless a countdown already runs.
 
-It is spent when it becomes `active`, by any path. If it stops being ready
+It is spent when it becomes `active`, by any path. If it stops being selectable
 before that, the shot survives and it may become active later. A user choosing
-something else does not spend it. Its value is captured when the store is
-created, so a change in Settings applies at the next launch or after a
-`reset()`, not mid-session.
+something else does not spend it; choosing Auto does, since the Auto row named
+`sortHead`. Its value is captured when the store is created, so a change in
+Settings applies at the next launch or after a `reset()`, not mid-session.
 
 ## listOpened
 
 Stop the switch timer, drop the pending, `listOpen = true`. A selection is left
 as it is.
+
+While the list is open, its Auto row names `sortHead` from the live status, even
+while the rows hold still under the pointer, and never the exit auto is on.
 
 Dropping the pending honours the clock: past `countdownEndsAt` and not stale,
 the switch has already happened — `effectiveActive` reports the candidate — so
@@ -420,13 +388,16 @@ already active selects it, taking it from auto.
 ## autoResumed(status)
 
 `listOpen = false`. A live tunnel is never switched: `live.auto = true`, so auto
-resumes once it ends. Connected, the Auto row fires it only when the tunnel is
-already on auto's pick; a switch to another exit goes through the cost view and
-a connect carrying `auto = true` instead. Otherwise `auto` with no pending, and
-`effectiveCandidate` over `status` — the last status `appStore.ts` saw — becomes
-`active` at once when it is ready. The user asked for auto's pick, so there is
-no countdown to it, and the card reads "Current Best Location" straight away.
-With nothing ready, `active` stays; auto arms on a later poll as usual.
+resumes once it ends. The Auto row is always clickable and makes the exit it
+names auto's. Connected, it fires `autoResumed` only when the tunnel is already
+on that exit; otherwise both its body and its Switch go through the cost view to
+a connect carrying `auto = true`. Disconnected, the body only lands on the exit;
+its Connect also connects. Otherwise `auto` with no pending, the preferred
+location is spent, and `sortHead` over `status` — the last status `appStore.ts`
+saw — becomes `active` at once when there is one. The user asked for auto's
+pick, so there is no countdown to it, and the card reads "Current Best Location"
+straight away. With nothing ready, `active` stays; auto arms on a later poll as
+usual.
 
 ## connectIssued(id, auto?)
 
@@ -451,19 +422,41 @@ Outside the model. `appStore.ts` owns these side effects; the model only
 supplies `effectiveActive` and `listOpen`, and receives what the daemon reports
 back through `statusUpdate`.
 
-**The user probe follows the active destination.** Whenever `effectiveActive`
-changes to a non-null id and the mode is not `live`, issue `probe(id)`. The
-daemon keeps one user probe beside the connection's own, so this replaces
-whatever the user probe held before. While `live` nothing is issued: a connect
-starts the target's connection probe itself. The probe is closed only when the
-app quits: the tray's quit handler disconnects, then issues `unprobe`, so the
-worker may idle once nobody reads the results. While the app runs the probe
-keeps the worker awake, which is accepted for now.
+**The user probe follows one target.** The daemon keeps one user probe beside
+the connection's own; `probe(id)` replaces whatever it held, and `unprobe`
+closes it without touching the connection's probe.
 
-**A re-check keeps what it refreshes.** The daemon carries the previous result
-in `quick_probe.Checking.last`, so re-measuring an exit never blanks its data;
-the unchanged `checked_at` is what says how stale the value is. Only an exit
-nothing has measured yet has no exit data.
+```
+switchPreview = the exit a cost view shows while switching (connected), else null
+probeTarget   = switchPreview !== null && switchPreview !== liveId -> switchPreview
+                live                                               -> null
+                                                                   -> effectiveActive
+```
+
+- `probeTarget` set and no probe on it in `status.probes` → `probe(target)`.
+- `probeTarget` null, `live`, and a probe on an exit that is neither `liveId`
+  nor `active` → `unprobe`.
+- Either command repeats at most every `PROBE_RETRY_MS` while the status still
+  disagrees.
+
+So the cost view of a switch opens the second session on the exit it shows.
+Confirming connects: `active` moves to that exit before the status does, so its
+probe is not unprobed, and the connection takes it over. Cancelling leaves
+`active` on the tunnel's exit, so the preview's probe is a leftover: `unprobe`.
+Disconnected, the cost view shows the card's exit, which the probe already
+follows. The tray's quit handler disconnects, then issues `unprobe`, so the
+worker may idle once nobody reads the results.
+
+**The hovered exit gets its own quick probe.** While the list is open, the exit
+the pointer rests on for `HOVER_REST_MS` (a row, or the Auto row's named exit)
+is quick-probed whenever it is a sweep candidate (see `candidates` below),
+checked on the rest and on every `statusUpdate` until the pointer leaves. So a
+missing result is fetched at once and one that goes stale under the pointer is
+redone. Beside the sweep's slot, it deduplicates on `quick_probing_since` only.
+
+**A re-check keeps what it refreshes.** While a quick probe runs the daemon sets
+`route_health.quick_probing_since` and keeps the previous result in
+`quick_probe` and in the score, so re-measuring an exit never blanks its data.
 
 **The list opening starts quick probes, one at a time.** On `listOpened`, cap
 the status poll at `STATUS_POLL_FAST_MS` and start the loop; on `listClosed`,
@@ -473,16 +466,16 @@ finishes on its own and its result is kept.
 The loop is a pure scheduler over `statusUpdate`:
 
 ```
-candidates(now) = sortByPath(destinations)
+candidates(now) = ranked
                     .filter(id => id !== activeId && no probe on id)
                     .filter(id => hasRoute(id) && !refused(id))
-                    .filter(id => quick_probe is not Checking)
+                    .filter(id => quick_probing_since is null)
                     .filter(id => quick_probe is null
                                || now - quick_probe.checked_at >= QUICK_PROBE_LIST_REPROBE_MS)
 
 inFlight done   = its quick_probe is Checked or Failed with checked_at >= issuedAt
                   || now - issuedAt >= QUICK_PROBE_TIMEOUT_MS
-                  || the daemon answered anything but Checking
+                  || the daemon answered anything but Probing
 
 on each statusUpdate while listOpen:
   if inFlight, not done and not probed -> wait
@@ -502,59 +495,50 @@ a timer.
 ### The list's verdict
 
 A row offers Connect or Switch only once a check found nothing that blocks a
-connect. The verdict first drops quick-probe results older than
-`QUICK_PROBE_MAX_AGE_MS` (5 min), so such an exit reads as never measured on the
-list, the card and auto's search alike:
+connect. Every rung reads the daemon's status; the app keeps no result of its
+own.
 
 ```
-verdict(d) = other_vpns non-empty and not live     -> blocked("Other VPN active")
-             !isSelectable(d)                        -> blocked(phase label, or "Full")
-             phase is CheckFailed                    -> blocked("Not responding")
-             quick_probe Failed after probe(d)'s last answer -> blocked("Not responding")
-             exitData(d) === null && probe on d      -> probing
-             exitData(d) === null                    -> unmeasured
-             exitData(d).apiVersion === null         -> blocked("Incompatible server version")
-             else                                    -> clear
+verdict(d) = other_vpns non-empty and not live -> blocked("Other VPN active")
+             phase is check_failed               -> blocked("Not responding")
+             phase is incompatible               -> blocked("Incompatible server version")
+             !isSelectable(d)                    -> blocked(phase label, or "Full")
+             !checked(d) && probe on d           -> probing
+             !checked(d)                         -> unmeasured
+             else                                -> clear
 ```
 
-`unmeasured` shows "Check", which selects the exit so its probe judges it; a
-quick probe still running on it changes nothing visible. `probing` shows the
-Connect or Switch button disabled, `blocked` its reason and no button, and
-`clear` fades the enabled button in. While connected nothing is selectable, so
-`unmeasured` shows the disabled button too. The list's quick probes walk the
-exits in `sortByPath` order. While the card's exit is not live and its verdict
-reads "Not responding", a banner names it as not responding and opens the list
-to choose a different one. A re-check carries the last result, so a row keeps
-the button its last result allowed. The main Connect button waits for the card
-exit's verdict to be `clear`, the same rule as a row: probe samples or an
-earlier successful quick probe are enough, and a running re-check does not take
-it away. Its tooltip names the step still pending: route information, the route,
-no check yet, the probe connecting or reconnecting, or the version, latency or
-free-slots answer it still waits for. It is disabled and neutral while
-`other_vpns` is non-empty and nothing is live, since the service refuses that
-first connect; a live tunnel still switches.
+`unmeasured` shows Connect or Switch, which selects the exit so its probe judges
+it; a quick probe still running on it changes nothing visible. `probing` shows
+the button disabled, `blocked` its reason and no button, and `clear` the enabled
+button. The list's quick probes walk the exits in `ranked` order. While the
+card's exit is not live and its verdict reads "Not responding", a banner names
+it as not responding and opens the list to choose a different one. A re-check
+keeps the last result, so a row keeps the button its last result allowed. The
+main Connect button waits for the card exit's verdict to be `clear`, the same
+rule as a row, and a running re-check does not take it away. Its tooltip names
+the step still pending: route information, the route, no check yet, or the probe
+connecting or reconnecting. It is disabled and neutral while `other_vpns` is
+non-empty and nothing is live, since the service refuses that first connect; a
+live tunnel still switches.
 
 ## Deliberate non-rules
 
 - **A selection never expires.** Only the user ends it (a pick, Auto) or its
   exit disappearing; nothing better, however long it waits, moves it.
-- **Auto never switches away from an unready `active`.** It reacts to the
-  candidate only, so if the active goes unready and nothing ready is better, we
-  stay on it.
-- **The search compares unlike timings on purpose.** A quick probe times one
-  `/health` request over a fresh session, the card probe a `/ping` over its
-  long-lived one. The first is usually slower, which leans auto towards staying.
-- **Auto never proposes an ungraded destination.** A selectable exit the daemon
-  has not graded yet is offered in the list for the user to pick deliberately;
-  it is never a candidate.
+- **Auto never switches away from an unscored `active`.** It reacts to the
+  candidate only; an unscored `active` counts as score 0, so any scored exit
+  beats it, but nothing moves while no exit is scored.
+- **Auto never switches to an unchecked exit.** A higher score on path and
+  history alone earns a quick probe, not a switch.
 - **Live is inert.** It never proposes a better destination, and a live tunnel
   is never torn down automatically — the list is the only way to another
   destination.
 - **The model owns no animation.** It publishes state and deadlines; the view
   decides how to show them — the card's ring reads `countdownEndsAt`.
 - **Flapping is fixed in the model, never in the order.** If auto switches too
-  eagerly, tighten arming (countdown, search interval) here. `sortByPath` stays
-  as it is: it also drives cold start and the quick-probe queue.
+  eagerly, tighten arming (countdown, a dwell) here. The daemon's order stays as
+  it is: it also drives cold start and the quick-probe queue.
 
 ## Appendix: daemon semantics
 
@@ -570,8 +554,9 @@ the pinned rev. Re-check there before relying on it in a review.
   connection error keeps the target, since root replays it.
 - **Connect there only swaps the target.** No tunnel is up, so nothing is torn
   down and the killswitch is untouched. A ready exit connects, a waiting one
-  becomes the new target and waits, and a `NotAllowed` or `Incompatible` exit is
-  refused with the old target kept.
+  becomes the new target and waits, and a `NotAllowed` exit is refused with the
+  old target kept. An `Incompatible` verdict may predate an exit upgrade, so the
+  connection's probe checks it again before anything connects.
 - **Switching while connected tears down first.** A connect to another exit
   while connected or connecting starts the old connection's teardown, which
   shows in `disconnecting`; the new attempt starts once that teardown closes its

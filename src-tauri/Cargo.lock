@@ -5149,8 +5149,8 @@ dependencies = [
 
 [[package]]
 name = "gnosis_vpn-ipc"
-version = "1.4.2"
-source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#09d7ed9fd645f897dcb007b917e86655d77a74e1"
+version = "1.5.0"
+source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#0cbd39790cde374d3c1c0bcb1c7459c2ebe13351"
 dependencies = [
  "base64 0.23.1",
  "humantime",
@@ -5163,8 +5163,8 @@ dependencies = [
 
 [[package]]
 name = "gnosis_vpn-lib"
-version = "1.4.2"
-source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#09d7ed9fd645f897dcb007b917e86655d77a74e1"
+version = "1.5.0"
+source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#0cbd39790cde374d3c1c0bcb1c7459c2ebe13351"
 dependencies = [
  "async-trait",
  "backon",

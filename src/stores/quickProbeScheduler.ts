@@ -2,14 +2,15 @@ import type { ModeAppState } from "./destinationMode.ts";
 import {
   hasRoute,
   isConnectRefused,
-  rankContext,
-  sortByPath,
+  rankedStates,
 } from "@src/utils/destinations.ts";
 
 /** While the list is open, a result younger than this is not redone; what makes the loop cycle instead of spin. */
 export const QUICK_PROBE_LIST_REPROBE_MS = 60_000;
 /** Past the daemon's own 30 s budget: a lost result is abandoned by the clock. */
 export const QUICK_PROBE_TIMEOUT_MS = 35_000;
+/** Long enough that sweeping the pointer across rows sends nothing. */
+export const HOVER_REST_MS = 300;
 
 export interface QuickProbeSchedule {
   inFlight: { id: string; issuedAt: number } | null;
@@ -31,11 +32,24 @@ export function nextQuickProbe(
     !isProbed(schedule.inFlight.id) &&
     !isDone(schedule.inFlight, status, now);
   if (isWaiting) return { schedule, issue: null };
-  const next = sortByPath(status.destinations, rankContext(status))
-    .map((d) => d.id)
+  const next = rankedStates(status)
+    .map((state) => state.destination.id)
     .find((id) => !isProbed(id) && isCandidate(status, id, now));
   if (next === undefined) return { schedule: IDLE_SCHEDULE, issue: null };
   return { schedule: { inFlight: { id: next, issuedAt: now } }, issue: next };
+}
+
+/** The hovered exit's check, beside the sweep's slot; the daemon's running check is the only dedup. */
+export function hoverQuickProbe(
+  status: ModeAppState,
+  hovered: string | null,
+  activeId: string | null,
+  now: number,
+): string | null {
+  if (hovered === null || hovered === activeId) return null;
+  const isProbed = status.probes.some((p) => p.destination === hovered);
+  if (isProbed || !isCandidate(status, hovered, now)) return null;
+  return hovered;
 }
 
 /** The daemon's immediate reply: a refusal frees the slot, an acceptance waits for status. */
@@ -55,7 +69,7 @@ function isDone(
 ): boolean {
   if (now - inFlight.issuedAt >= QUICK_PROBE_TIMEOUT_MS) return true;
   const probe = status.destinations[inFlight.id]?.route_health?.quick_probe;
-  if (!probe || probe.type === "checking") return false;
+  if (!probe) return false;
   return probe.checked_at >= inFlight.issuedAt;
 }
 
@@ -64,9 +78,8 @@ function isCandidate(status: ModeAppState, id: string, now: number): boolean {
   const health = status.destinations[id]?.route_health;
   if (!health) return false;
   const canCheck = hasRoute(health.state) && !isConnectRefused(health.state);
-  if (!canCheck) return false;
+  if (!canCheck || health.quick_probing_since !== null) return false;
   const probe = health.quick_probe;
   if (probe === null) return true;
-  if (probe.type === "checking") return false;
   return now - probe.checked_at >= QUICK_PROBE_LIST_REPROBE_MS;
 }

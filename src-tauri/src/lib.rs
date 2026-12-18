@@ -36,7 +36,7 @@ use cli::{Cli, get_log_uploader_website_url};
 use commands::{
     check_update, connect, disconnect, export_logs, get_cached_state, has_tray_host, hide_window,
     log_from_frontend, probe, quick_probe, quit_app, run_initialization_loop, set_app_icon,
-    set_mode, set_status_poll_fast,
+    set_mode, set_status_poll_fast, unprobe,
 };
 use gnosis_vpn_ipc::{self as ipc, InfoResponse};
 use icons::{IconState, TrayIconState, determine_tray_icon, start_icon_heartbeat};
@@ -616,6 +616,7 @@ pub fn run() {
             disconnect,
             probe,
             quick_probe,
+            unprobe,
             set_status_poll_fast,
             export_logs,
             log_from_frontend,

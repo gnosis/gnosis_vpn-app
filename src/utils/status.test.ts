@@ -123,8 +123,7 @@ const BASE_APP_STATE: AppState = {
     confirming: false,
     preferredLocation: null,
     resumeLastSession: true,
-    search: null,
-    nextSearchAt: null,
+    quickProbe: null,
   },
 };
 
@@ -210,8 +209,9 @@ function routeHealth(state: RouteHealthView["state"]): RouteHealthView {
     state,
     last_error: null,
     walked_at: null,
-    percent_of_best: null,
+    quality: null,
     quick_probe: null,
+    quick_probing_since: null,
   };
 }
 
@@ -326,7 +326,7 @@ describe("waitingForRouteMessage", () => {
     );
   });
 
-  it("names the reason once the service refuses the exit", () => {
+  it("names the reason while the exit's phase blocks a connect", () => {
     const state = appStateWithRouteHealth(
       routeHealth({ type: "incompatible", offered: ["v9"] }),
     );

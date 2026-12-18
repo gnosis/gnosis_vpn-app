@@ -1,6 +1,8 @@
 import type {
   Destination,
+  ExitQuality,
   ProbeView,
+  QualityInput,
   QuickProbeCheck,
   QuickProbeState,
   RouteHealthView,
@@ -52,42 +54,96 @@ export function makeDestination(
   };
 }
 
-/** Routable and graded by the daemon; the top exit always reads 100. */
-export function gradedRouteHealth(percentOfBest = 100): RouteHealthView {
+function measuredInput(
+  kind: QualityInput["kind"],
+  weight: number,
+  value: number,
+  points: number,
+): QualityInput {
+  return {
+    kind,
+    weight,
+    value,
+    points,
+    measured_points: points,
+    measured_at: null,
+  };
+}
+
+/** Unmeasured: the score counts the input's missing value. */
+function missingInput(
+  kind: QualityInput["kind"],
+  weight: number,
+): QualityInput {
+  return {
+    kind,
+    weight,
+    value: null,
+    points: 50,
+    measured_points: null,
+    measured_at: null,
+  };
+}
+
+/** The daemon's score; `checked` says whether a probe or quick probe measured the exit's round trip. */
+export function qualityFixture(score = 80, checked = false): ExitQuality {
+  return {
+    score,
+    confidence: checked ? 60 : 36,
+    inputs: [
+      measuredInput("path_value", 36, 0.5, score),
+      checked
+        ? measuredInput("status_rtt_ms", 24, 180, score)
+        : missingInput("status_rtt_ms", 24),
+      missingInput("last_session_mib_per_sec", 40),
+      missingInput("free_slots_share", 0),
+    ],
+  };
+}
+
+/** Routable and scored by the daemon. */
+export function scoredRouteHealth(
+  score = 80,
+  checked = false,
+): RouteHealthView {
   return {
     state: { type: "routable" },
     last_error: null,
     walked_at: 0,
-    percent_of_best: percentOfBest,
+    quality: qualityFixture(score, checked),
     quick_probe: null,
+    quick_probing_since: null,
   };
 }
 
-/** Routable, and the best exit right now. */
+/** Routable, scored, not checked yet. */
 export function eligibleRouteHealth(): RouteHealthView {
-  return gradedRouteHealth();
+  return scoredRouteHealth();
+}
+
+/** A phase that carries no score: a gate, or a kept failed check. */
+export function unscoredRouteHealth(
+  state: RouteHealthView["state"],
+  walkedAt: number | null = 0,
+): RouteHealthView {
+  return {
+    state,
+    last_error: null,
+    walked_at: walkedAt,
+    quality: null,
+    quick_probe: null,
+    quick_probing_since: null,
+  };
 }
 
 /** The walk found nothing plannable. */
 export function noPathRouteHealth(): RouteHealthView {
-  return {
-    state: { type: "no_route" },
-    last_error: null,
-    walked_at: 0,
-    percent_of_best: null,
-    quick_probe: null,
-  };
+  return unscoredRouteHealth({ type: "no_route" });
 }
 
 /** The service refuses a connect: only a config change helps. */
 export function notAllowedRouteHealth(): RouteHealthView {
-  return {
-    state: { type: "not_allowed" },
-    last_error: null,
-    walked_at: null,
-    percent_of_best: null,
-    quick_probe: null,
-  };
+  return unscoredRouteHealth({ type: "not_allowed" }, null);
 }
 
 /** What one quick probe measured: slots plus a round trip in ms. */
@@ -112,14 +168,6 @@ export function checkedQuickProbe(
   checkedAt = 0,
 ): QuickProbeState {
   return { type: "checked", ...quickProbeCheck(slots, rtt, checkedAt) };
-}
-
-/** A quick probe in flight, carrying whatever the previous one measured. */
-export function checkingQuickProbe(
-  last: QuickProbeCheck | null = null,
-  since = 0,
-): QuickProbeState {
-  return { type: "checking", since, last };
 }
 
 /** The daemon's probe session on `id`, already reporting slots and a round trip. */

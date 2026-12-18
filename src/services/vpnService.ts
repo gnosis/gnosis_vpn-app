@@ -273,13 +273,8 @@ export const QuickProbeCheckSchema = z.object({
 });
 export type QuickProbeCheck = z.infer<typeof QuickProbeCheckSchema>;
 
-// The last one-shot exit check; a running one carries the result it refreshes.
+// The last one-shot exit check; it stays while a re-check runs.
 export const QuickProbeStateSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("checking"),
-    since: z.number(),
-    last: QuickProbeCheckSchema.nullable(),
-  }),
   QuickProbeCheckSchema.extend({ type: z.literal("checked") }),
   z.object({
     type: z.literal("failed"),
@@ -289,14 +284,46 @@ export const QuickProbeStateSchema = z.discriminatedUnion("type", [
 ]);
 export type QuickProbeState = z.infer<typeof QuickProbeStateSchema>;
 
+// Named like the daemon's `[exit_quality]` config keys.
+export const QualityInputKindSchema = unitVariant([
+  "path_value",
+  "status_rtt_ms",
+  "last_session_mib_per_sec",
+  "free_slots_share",
+  "load_per_core",
+  "exit_channels",
+]);
+export type QualityInputKind = z.infer<typeof QualityInputKindSchema>;
+
+// weight 0 is logged only; value null means the score used the input's missing value
+export const QualityInputSchema = z.object({
+  kind: QualityInputKindSchema,
+  weight: z.number(),
+  value: z.number().nullable(),
+  // what counted toward the score; measured_points is the curve value before an old last session fades
+  points: z.number(),
+  measured_points: z.number().nullable(),
+  measured_at: z.number().nullable(),
+});
+export type QualityInput = z.infer<typeof QualityInputSchema>;
+
+// 0–100 on an absolute scale; confidence is the share of weight that was measured.
+export const ExitQualitySchema = z.object({
+  score: z.number(),
+  confidence: z.number(),
+  inputs: z.array(QualityInputSchema),
+});
+export type ExitQuality = z.infer<typeof ExitQualitySchema>;
+
 export const RouteHealthViewSchema = z.object({
   state: RouteHealthStateSchema,
   last_error: z.string().nullable(),
   // null before the first graph walk
   walked_at: z.number().nullable(),
-  // 0–100: this exit's path as a share of the best exit's right now; null while it has no route
-  percent_of_best: z.number().nullable(),
+  // present exactly while the state can still lead to a connect
+  quality: ExitQualitySchema.nullable(),
   quick_probe: QuickProbeStateSchema.nullable(),
+  quick_probing_since: z.number().nullable(),
 });
 export type RouteHealthView = z.infer<typeof RouteHealthViewSchema>;
 
@@ -874,6 +901,21 @@ export class VPNService {
         VPNService.logZodIssues("probe response", error);
       }
       throw new Error(`Probe error: ${error}`);
+    }
+  }
+
+  /** Closes the daemon's user probe; the connection's own probe stays. */
+  static async unprobe(): Promise<UnprobeResponse> {
+    let rawRes;
+    try {
+      rawRes = await invoke("unprobe");
+      return UnprobeResponseSchema.parse(rawRes);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        console.error("Issues with UnprobeResponseSchema", rawRes);
+        VPNService.logZodIssues("unprobe response", error);
+      }
+      throw new Error(`Unprobe error: ${error}`);
     }
   }
 

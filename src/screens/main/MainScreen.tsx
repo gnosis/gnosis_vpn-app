@@ -100,11 +100,7 @@ export function MainScreen() {
     const shown = shownDestination();
     if (!shown) return null;
     const isLive = isVpnActive(appState.vpnStatus, appState.targetDestination);
-    const blocker = cardConnectBlocker(
-      shown,
-      rankContext(appState),
-      Date.now(),
-    );
+    const blocker = cardConnectBlocker(shown, rankContext(appState));
     const isFailing = blocker === NOT_RESPONDING;
     return !isLive && isFailing ? exitDisplayName(shown.destination) : null;
   };

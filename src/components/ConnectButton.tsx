@@ -36,13 +36,9 @@ export default function ConnectButton() {
     return id ? appState.destinations[id] : undefined;
   });
 
-  // An ungraded route the user picked deliberately still connects once a check measured it.
+  // An unchecked exit the user picked deliberately connects once a check measured it.
   const targetBlocker = createMemo(() =>
-    cardConnectBlocker(
-      targetDestinationState(),
-      rankContext(appState),
-      Date.now(),
-    )
+    cardConnectBlocker(targetDestinationState(), rankContext(appState))
   );
 
   const unfunded = createMemo(() =>
