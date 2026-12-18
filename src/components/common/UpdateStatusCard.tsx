@@ -145,7 +145,7 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
           when={props.installError}
           fallback={
             <span class="mt-auto text-xs text-text-secondary">
-              Last checked:{" "}
+              Last check:{" "}
               <span class="whitespace-nowrap">
                 {props.lastChecked ?? "Never"}
               </span>
@@ -193,7 +193,7 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
         <button
           type="button"
           class={`mt-auto h-8 ${
-            installing() ? "px-2 text-xs" : "px-3 text-sm"
+            installing() ? "px-1.5 text-xs" : "px-3 text-sm"
           } rounded-md border transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:enabled:cursor-pointer ${
             updateAvailable()
               ? "bg-green-100 border-green-300 text-green-800 hover:enabled:bg-green-200 dark:bg-green-500/15 dark:border-green-500/40 dark:text-green-300 dark:hover:enabled:bg-green-500/25"
