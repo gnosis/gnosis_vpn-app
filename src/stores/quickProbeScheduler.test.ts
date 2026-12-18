@@ -5,6 +5,7 @@ import type {
 } from "@src/services/vpnService.ts";
 import type { ModeAppState } from "./destinationMode.ts";
 import {
+  hoverQuickProbe,
   IDLE_SCHEDULE,
   nextQuickProbe,
   QUICK_PROBE_LIST_REPROBE_MS,
@@ -234,5 +235,51 @@ describe("quickProbeAnswered — the daemon's immediate reply", () => {
     const schedule = { inFlight: { id: "b", issuedAt: 5 } };
 
     expect(quickProbeAnswered(schedule, "a", false)).toEqual(schedule);
+  });
+});
+
+describe("hoverQuickProbe — the exit under the pointer", () => {
+  const NOW = QUICK_PROBE_LIST_REPROBE_MS * 2;
+
+  it("checks a hovered exit that has no result yet", () => {
+    const status = statusFor({ a: dest("a", 40) });
+
+    expect(hoverQuickProbe(status, "a", null, NOW)).toBe("a");
+  });
+
+  it("leaves a fresh result alone", () => {
+    const fresh = checkedQuickProbe(SLOTS, 100, NOW - 1);
+    const status = statusFor({ a: dest("a", 40, fresh) });
+
+    expect(hoverQuickProbe(status, "a", null, NOW)).toBe(null);
+  });
+
+  it("redoes a result that went stale under the pointer", () => {
+    const stale = checkedQuickProbe(SLOTS, 100, NOW - QUICK_PROBE_LIST_REPROBE_MS);
+    const status = statusFor({ a: dest("a", 40, stale) });
+
+    expect(hoverQuickProbe(status, "a", null, NOW)).toBe("a");
+  });
+
+  it("issues nothing while nothing is hovered", () => {
+    const status = statusFor({ a: dest("a", 40) });
+
+    expect(hoverQuickProbe(status, null, null, NOW)).toBe(null);
+  });
+
+  it("skips an exit already being checked, probed, active or without a route", () => {
+    const status = {
+      ...statusFor({
+        checking: quickProbing("checking", 40, NOW - 1),
+        probed: dest("probed", 40),
+        active: dest("active", 40),
+        unroutable: noRoute("unroutable"),
+      }),
+      probes: [probeViewFor("probed", SLOTS)],
+    };
+
+    for (const id of ["checking", "probed", "active", "unroutable"]) {
+      expect(hoverQuickProbe(status, id, "active", NOW)).toBe(null);
+    }
   });
 });

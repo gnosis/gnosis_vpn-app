@@ -49,14 +49,14 @@ function connectedTo(id: string, probed: string[] = [id]): ModeAppState {
 
 function model(
   active: string | null,
-  options: { live?: boolean; listOpen?: boolean } = {},
+  options: { live?: boolean } = {},
 ): DestinationMode {
   return {
     active,
     mode: options.live
       ? { mode: "live", auto: true }
       : { mode: "auto", pending: null },
-    listOpen: options.listOpen ?? false,
+    listOpen: false,
     confirming: false,
     preferredLocation: null,
     resumeLastSession: false,
@@ -67,11 +67,11 @@ function model(
 function next(
   mode: DestinationMode,
   status: ModeAppState,
-  warm: string | null = null,
+  switchPreview: string | null = null,
   last: { command: ProbeCommand; at: number } | null = null,
   now = 10_000,
 ): ProbeCommand | null {
-  return nextProbeCommand({ mode, warm, status, last, now });
+  return nextProbeCommand({ mode, switchPreview, status, last, now });
 }
 
 describe("nextProbeCommand — disconnected", () => {
@@ -86,61 +86,37 @@ describe("nextProbeCommand — disconnected", () => {
   it("probes nothing while no exit is active", () => {
     expect(next(model(null), disconnected())).toBe(null);
   });
-
-  it("moves the probe to the warm exit while the list is open", () => {
-    const listOpen = model("uk", { listOpen: true });
-
-    expect(next(listOpen, disconnected(["uk"]), "usa")).toEqual({
-      type: "probe",
-      id: "usa",
-    });
-  });
-
-  it("keeps the card's exit while the list is open but nothing is warm yet", () => {
-    const listOpen = model("uk", { listOpen: true });
-
-    expect(next(listOpen, disconnected(["uk"]))).toBe(null);
-  });
-
-  it("returns to the card's exit once the list closes, whatever was warm", () => {
-    expect(next(model("uk"), disconnected(["usa"]), "usa")).toEqual({
-      type: "probe",
-      id: "uk",
-    });
-  });
 });
 
-describe("nextProbeCommand — connected", () => {
-  it("opens the second session on the warm exit beside the connection's", () => {
-    const listOpen = model("uk", { live: true, listOpen: true });
+describe("nextProbeCommand — switch preview", () => {
+  it("opens the second session on the exit the cost view shows", () => {
+    const live = model("uk", { live: true });
 
-    expect(next(listOpen, connectedTo("uk"), "usa")).toEqual({
+    expect(next(live, connectedTo("uk"), "usa")).toEqual({
       type: "probe",
       id: "usa",
     });
-    expect(next(listOpen, connectedTo("uk", ["uk", "usa"]), "usa")).toBe(null);
+    expect(next(live, connectedTo("uk", ["uk", "usa"]), "usa")).toBe(null);
   });
 
   it("never probes the connected exit, which the connection already probes", () => {
-    const listOpen = model("uk", { live: true, listOpen: true });
-
-    expect(next(listOpen, connectedTo("uk"), "uk")).toBe(null);
+    expect(next(model("uk", { live: true }), connectedTo("uk"), "uk")).toBe(
+      null,
+    );
   });
 
-  it("unprobes the second session once the list closes", () => {
+  it("unprobes the preview once the cost view is cancelled", () => {
     const live = model("uk", { live: true });
 
-    expect(next(live, connectedTo("uk", ["uk", "usa"]), "usa")).toEqual({
+    expect(next(live, connectedTo("uk", ["uk", "usa"]))).toEqual({
       type: "unprobe",
     });
   });
 
-  it("unprobes when the warm exit becomes the connected one", () => {
-    const listOpen = model("uk", { live: true, listOpen: true });
+  it("keeps the preview's probe once the switch is confirmed, before the status shows it", () => {
+    const switching = model("usa", { live: true });
 
-    expect(next(listOpen, connectedTo("uk", ["uk", "usa"]), "uk")).toEqual({
-      type: "unprobe",
-    });
+    expect(next(switching, connectedTo("uk", ["uk", "usa"]))).toBe(null);
   });
 
   it("leaves the connection's own probe alone", () => {
@@ -175,10 +151,9 @@ describe("nextProbeCommand — pacing", () => {
 
   it("issues a different command at once", () => {
     const probeUk: ProbeCommand = { type: "probe", id: "uk" };
-    const listOpen = model("uk", { listOpen: true });
 
     expect(
-      next(listOpen, disconnected(["uk"]), "usa", {
+      next(model("uk", { live: true }), connectedTo("uk"), "usa", {
         command: probeUk,
         at: 10_000,
       }, 10_001),

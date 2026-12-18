@@ -68,3 +68,12 @@ function isCandidate(status: ModeAppState, id: string, now: number): boolean {
   if (probe === null) return true;
   return now - probe.checked_at >= QUICK_PROBE_LIST_REPROBE_MS;
 }
+
+export function hoverQuickProbe(
+  _status: ModeAppState,
+  _hovered: string | null,
+  _activeId: string | null,
+  _now: number,
+): string | null {
+  return null;
+}
