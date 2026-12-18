@@ -59,7 +59,7 @@ cannot cover.
 | `STATUS_POLL_FAST_MS`         | 500   | service — cap while the list is open              |
 | `QUICK_PROBE_LIST_REPROBE_MS` | 60000 | probing — the list does not redo a younger result |
 | `QUICK_PROBE_TIMEOUT_MS`      | 35000 | probing — daemon budget is 30 s                   |
-| `HOVER_WARM_MS`               | 300   | probing — rest on a row before it is warmed       |
+| `HOVER_REST_MS`               | 300   | probing — rest on a row before it is quick-probed |
 | `PROBE_RETRY_MS`              | 5000  | probing — pace of a repeated probe or unprobe     |
 
 **Deadlines are truth; timers are an optimisation.** Every deadline is an
@@ -418,28 +418,32 @@ the connection's own; `probe(id)` replaces whatever it held, and `unprobe`
 closes it without touching the connection's probe.
 
 ```
-warm         = the exit the pointer last rested on for HOVER_WARM_MS, while listOpen
-               // a row or the Auto row (its named exit); only isSelectable exits;
-               // leaving a row keeps it, listOpened starts it at null
-probeTarget  = listOpen && warm !== null && warm !== liveId -> warm
-               live                                         -> null
-                                                            -> effectiveActive
+switchPreview = the exit a cost view shows while switching (connected), else null
+probeTarget   = switchPreview !== null && switchPreview !== liveId -> switchPreview
+                live                                               -> null
+                                                                   -> effectiveActive
 ```
 
 - `probeTarget` set and no probe on it in `status.probes` → `probe(target)`.
-- `probeTarget` null, `live`, and a probe on another exit than `liveId` →
-  `unprobe`.
+- `probeTarget` null, `live`, and a probe on an exit that is neither `liveId`
+  nor `active` → `unprobe`.
 - Either command repeats at most every `PROBE_RETRY_MS` while the status still
   disagrees.
 
-So hovering warms the exit a click is about to pick: disconnected, the card's
-probe moves to it, and picking it finds the session already open; connected, it
-is the second session, and a switch to it registers over it. The list closing
-drops `warm`: disconnected, the probe returns to the card's exit (already there
-if the hovered row was picked); connected, `unprobe`. A connect starts the
-target's connection probe itself, taking over a user probe of the same exit. The
-tray's quit handler disconnects, then issues `unprobe`, so the worker may idle
-once nobody reads the results.
+So the cost view of a switch opens the second session on the exit it shows.
+Confirming connects: `active` moves to that exit before the status does, so its
+probe is not unprobed, and the connection takes it over. Cancelling leaves
+`active` on the tunnel's exit, so the preview's probe is a leftover: `unprobe`.
+Disconnected, the cost view shows the card's exit, which the probe already
+follows. The tray's quit handler disconnects, then issues `unprobe`, so the
+worker may idle once nobody reads the results.
+
+**The hovered exit gets its own quick probe.** While the list is open, the exit
+the pointer rests on for `HOVER_REST_MS` (a row, or the Auto row's named exit)
+is quick-probed whenever it is a sweep candidate (see `candidates` below),
+checked on the rest and on every `statusUpdate` until the pointer leaves. So a
+missing result is fetched at once and one that goes stale under the pointer is
+redone. Beside the sweep's slot, it deduplicates on `quick_probing_since` only.
 
 **A re-check keeps what it refreshes.** While a quick probe runs the daemon sets
 `route_health.quick_probing_since` and keeps the previous result in
