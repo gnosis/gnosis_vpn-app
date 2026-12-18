@@ -22,6 +22,8 @@ import {
 
 // Countdown before auto switches the card to a better destination
 export const SWITCH_COUNTDOWN_MS = 5_000;
+/** Auto redoes a failed or full check this old; the daemon keeps one until the next. */
+export const BLOCKED_RECHECK_MS = 15 * 60_000;
 // Service poll cadence (src-tauri/src/commands.rs); bounds how late a deadline may be honoured.
 export const STATUS_POLL_MS = 2_300;
 

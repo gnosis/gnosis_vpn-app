@@ -7,6 +7,7 @@ import {
 } from "@src/services/vpnService.ts";
 import {
   autoCandidate,
+  BLOCKED_RECHECK_MS,
   cardPhase,
   createDestinationMode,
   type DestinationMode,
@@ -20,7 +21,9 @@ import {
 } from "./destinationMode.ts";
 import { bestExit, rankContext } from "@src/utils/destinations.ts";
 import {
+  checkedQuickProbe,
   makeDestination,
+  probeViewFor,
   scoredRouteHealth,
   unscoredRouteHealth,
 } from "@src/testing/destinations.ts";
@@ -64,6 +67,30 @@ function makeUnavailable(id: string): DestinationState {
 const scoreOf = (d: DestinationState) => d.route_health?.quality?.score ?? -1;
 
 /** Offered best first, as the daemon lists them. */
+/** A failed or full check from `checkedAt`, which the daemon keeps until the next one. */
+function makeBlocked(
+  id: string,
+  phase: "check_failed" | "full" | "incompatible",
+  checkedAt: number,
+): DestinationState {
+  const slots = { total: 8, available: 0, connected: 8 };
+  const states = {
+    check_failed: { type: "check_failed", error: "x" },
+    full: { type: "full" },
+    incompatible: { type: "incompatible", offered: ["v0"] },
+  } as const;
+  const quickProbe = phase === "check_failed"
+    ? { type: "failed" as const, checked_at: checkedAt, error: "x" }
+    : checkedQuickProbe(slots, 100, checkedAt);
+  return {
+    destination: { ...BASE_DESTINATION, id },
+    route_health: {
+      ...unscoredRouteHealth(states[phase]),
+      quick_probe: quickProbe,
+    },
+  };
+}
+
 function statusFor(
   destinations: Record<string, DestinationState>,
   recent: string[] = [],
@@ -881,6 +908,86 @@ describe("auto — search", () => {
     );
 
     input(handle, { type: "connectIssued", id: "uk" });
+
+    expect(handle.model.quickProbe).toBe(null);
+  });
+
+  it("re-checks a failed exit once its check is BLOCKED_RECHECK_MS old", () => {
+    const handle = settledOnUk();
+    const young = Date.now() - BLOCKED_RECHECK_MS + 1;
+    const old = Date.now() - BLOCKED_RECHECK_MS;
+
+    step(
+      handle,
+      statusFor({
+        uk: makeChecked("uk", 40),
+        usa: makeBlocked("usa", "check_failed", young),
+      }),
+    );
+    expect(handle.model.quickProbe).toBe(null);
+
+    step(
+      handle,
+      statusFor({
+        uk: makeChecked("uk", 40),
+        usa: makeBlocked("usa", "check_failed", old),
+      }),
+    );
+    expect(handle.model.quickProbe).toBe("usa");
+    expect(handle.model.mode).toEqual({ mode: "auto", pending: null });
+  });
+
+  it("re-checks a full exit too, but never an incompatible one", () => {
+    const handle = settledOnUk();
+    const old = Date.now() - BLOCKED_RECHECK_MS;
+
+    step(
+      handle,
+      statusFor({
+        uk: makeChecked("uk", 40),
+        usa: makeBlocked("usa", "full", old),
+      }),
+    );
+    expect(handle.model.quickProbe).toBe("usa");
+
+    step(
+      handle,
+      statusFor({
+        uk: makeChecked("uk", 40),
+        usa: makeBlocked("usa", "incompatible", old),
+      }),
+    );
+    expect(handle.model.quickProbe).toBe(null);
+  });
+
+  it("prefers a better unchecked exit over a re-check", () => {
+    const handle = settledOnUk();
+    const old = Date.now() - BLOCKED_RECHECK_MS;
+
+    step(
+      handle,
+      statusInOrder([
+        makeBlocked("fr", "check_failed", old),
+        makeEligible("usa", 90),
+        makeChecked("uk", 40),
+      ]),
+    );
+
+    expect(handle.model.quickProbe).toBe("usa");
+  });
+
+  it("leaves a failed exit with a probe on it to that probe", () => {
+    const handle = settledOnUk();
+    const old = Date.now() - BLOCKED_RECHECK_MS;
+    const status = statusFor({
+      uk: makeChecked("uk", 40),
+      usa: makeBlocked("usa", "check_failed", old),
+    });
+
+    step(handle, {
+      ...status,
+      probes: [probeViewFor("usa", { total: 8, available: 0, connected: 8 })],
+    });
 
     expect(handle.model.quickProbe).toBe(null);
   });
