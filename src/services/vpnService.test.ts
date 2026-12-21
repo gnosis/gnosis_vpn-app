@@ -12,6 +12,8 @@ import {
   ProbeResponseSchema,
   QuickProbeResponseSchema,
   ServiceInfoSchema,
+  STATE_NOT_SAVED_ERROR,
+  StateNotSavedError,
   StatusResponseSchema,
   UnprobeResponseSchema,
   VPNService,
@@ -662,5 +664,22 @@ describe("VPNService.setKillswitch", () => {
     invokeMock.mockResolvedValueOnce(setKillswitchStateUnreadable);
     const response = await VPNService.setKillswitch({ lockdown: true });
     expect(response).toEqual({ type: "state_unreadable" });
+  });
+});
+
+describe("an unsaved killswitch state", () => {
+  it.each([
+    ["connect", () => VPNService.connect("dest-berlin")],
+    ["disconnect", () => VPNService.disconnect()],
+    ["setMode", () => VPNService.setMode(true)],
+  ])("%s rejects with StateNotSavedError", async (_, call) => {
+    invokeMock.mockRejectedValueOnce(STATE_NOT_SAVED_ERROR);
+    await expect(call()).rejects.toBeInstanceOf(StateNotSavedError);
+  });
+
+  it("other failures stay plain errors", async () => {
+    invokeMock.mockRejectedValueOnce("service not running");
+    const failure = VPNService.connect("dest-berlin");
+    await expect(failure).rejects.not.toBeInstanceOf(StateNotSavedError);
   });
 });

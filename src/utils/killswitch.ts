@@ -7,6 +7,10 @@ import type {
 
 export const LOCKDOWN_ACTIVE = "Lockdown-Mode is active";
 
+// Root applied the change; a restart would undo it until its retried write lands.
+export const STATE_NOT_SAVED =
+  "Gnosis VPN could not save this change. It retries automatically; if this keeps happening, check disk space.";
+
 export interface KillswitchNotice {
   text: string;
   variant: "warning" | "critical";

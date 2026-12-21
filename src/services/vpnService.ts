@@ -772,6 +772,11 @@ export type ServiceInfo = z.infer<typeof ServiceInfoSchema>;
 export const SERVICE_NOT_RUNNING_ERROR = "service_not_running";
 /** Status `Err` payload while another local user owns the worker; mirrors IN_USE_BY_OTHER_USER_ERROR in commands.rs. */
 export const IN_USE_BY_OTHER_USER_ERROR = "in_use_by_other_user";
+/** Command `Err` payload; mirrors STATE_NOT_SAVED_ERROR in commands.rs. */
+export const STATE_NOT_SAVED_ERROR = "state_not_saved";
+
+/** Root applied the change but could not save it; it retries the write itself. */
+export class StateNotSavedError extends Error {}
 
 export const ServiceNotRunningInfoSchema = z.object({
   platform: z.string(),
@@ -907,6 +912,7 @@ export class VPNService {
         console.error("Issues with ConnectResponseSchema", rawRes);
         VPNService.logZodIssues("connect response", error);
       }
+      if (error === STATE_NOT_SAVED_ERROR) throw new StateNotSavedError(error);
       throw new Error(`Connect error: ${error}`);
     }
   }
@@ -922,6 +928,7 @@ export class VPNService {
         console.error("Issues with SetModeResponseSchema", rawRes);
         VPNService.logZodIssues("set mode response", error);
       }
+      if (error === STATE_NOT_SAVED_ERROR) throw new StateNotSavedError(error);
       throw new Error(`Set mode error: ${error}`);
     }
   }
@@ -956,6 +963,7 @@ export class VPNService {
         console.error("Issues with DisconnectResponseSchema", rawRes);
         VPNService.logZodIssues("disconnect response", error);
       }
+      if (error === STATE_NOT_SAVED_ERROR) throw new StateNotSavedError(error);
       throw new Error(`Disconnect error: ${error}`);
     }
   }

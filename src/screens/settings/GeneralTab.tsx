@@ -18,7 +18,11 @@ import {
   isVpnActive,
 } from "@src/utils/destinations.ts";
 import { logBundleFileName } from "@src/utils/logBundle.ts";
-import { blocksForConnect, createLockdownGate } from "@src/utils/killswitch.ts";
+import {
+  blocksForConnect,
+  createLockdownGate,
+  STATE_NOT_SAVED,
+} from "@src/utils/killswitch.ts";
 import { logInfo, logWarn } from "@src/utils/appLog.ts";
 import { Dropdown } from "@src/components/common/Dropdown.tsx";
 import SegmentedControl from "@src/components/common/SegmentedControl.tsx";
@@ -209,7 +213,9 @@ export default function GeneralTab(
         <Show when={appState.bootstrapAvailable}>
           <SettingsRow
             title="Bootstrap mode"
-            description="Use only the bootstrap exits and relays. Switching disconnects the VPN."
+            description={appState.stateNotSaved === "mode"
+              ? <span class="text-bad-ink">{STATE_NOT_SAVED}</span>
+              : "Use only the bootstrap exits and relays. Switching disconnects the VPN."}
           >
             <Switch
               label="Bootstrap mode"

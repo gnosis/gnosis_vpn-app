@@ -122,6 +122,7 @@ const BASE_APP_STATE: AppState = {
     settings: { lockdown: false, lan_lockdown: false },
   },
   killswitchRefused: null,
+  stateNotSaved: null,
   balance: null,
   packageVersion: null,
   toolkit: { status: "unknown", version: null, packageVersion: null },

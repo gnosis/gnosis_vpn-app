@@ -37,6 +37,8 @@ const BALANCE_POLL_HIDDEN: Duration = Duration::from_secs(60);
 pub const SERVICE_NOT_RUNNING_ERROR: &str = "service_not_running";
 /// Status `Err` payload while another local user owns the worker; mirrors IN_USE_BY_OTHER_USER_ERROR in vpnService.ts.
 pub const IN_USE_BY_OTHER_USER_ERROR: &str = "in_use_by_other_user";
+/// Command `Err` payload when root applied a change but could not save it; mirrors STATE_NOT_SAVED_ERROR in vpnService.ts.
+pub const STATE_NOT_SAVED_ERROR: &str = "state_not_saved";
 /// Same cap as the app's own rolling logs (logging::MAX_LOG_FILES).
 const MAX_WORKER_LOG_FILES: usize = 7;
 
@@ -47,6 +49,14 @@ pub(crate) async fn on_socket<T: Send + 'static>(
     tokio::task::spawn_blocking(move || call(&cli::socket_path()))
         .await
         .unwrap_or_else(|e| Err(CallError::Io(std::io::Error::other(e))))
+}
+
+/// The frontend words an unsaved state itself; the reason stays in our log.
+fn command_error(error: CallError) -> String {
+    match error {
+        CallError::Service(ServiceError::StateNotSaved { .. }) => STATE_NOT_SAVED_ERROR.to_string(),
+        other => other.to_string(),
+    }
 }
 
 /// Poll/retry loops repeat the same failure every few seconds; log it only when it changes.
@@ -138,7 +148,7 @@ pub async fn connect(
         .await
         .map_err(|e| {
             tracing::warn!(target: "status", error = %e, "connect failed");
-            e.to_string()
+            command_error(e)
         })?;
     match polling_state.lock() {
         Ok(guard) => guard.trigger.notify_one(),
@@ -171,7 +181,7 @@ pub async fn set_mode(
         .await
         .map_err(|e| {
             tracing::warn!(target: "status", error = %e, "mode change failed");
-            e.to_string()
+            command_error(e)
         })?;
     match polling_state.lock() {
         Ok(guard) => guard.trigger.notify_one(),
@@ -258,7 +268,7 @@ pub async fn disconnect(
     tracing::info!(target: "status", "disconnect requested");
     let resp = on_socket(ipc::disconnect).await.map_err(|e| {
         tracing::warn!(target: "status", error = %e, "disconnect failed");
-        e.to_string()
+        command_error(e)
     })?;
     match polling_state.lock() {
         Ok(guard) => guard.trigger.notify_one(),
@@ -1056,6 +1066,9 @@ pub async fn run_initialization_loop(app: AppHandle) {
                 )
             }
             Ok(_) => {}
+            Err(CallError::Service(ServiceError::StateNotSaved { reason })) => {
+                tracing::warn!(%reason, ?mode, "service mode set but not saved")
+            }
             Err(e) => tracing::warn!(error = %e, ?mode, "cannot set the service mode"),
         }
 
@@ -1361,6 +1374,25 @@ mod tests {
         );
         let as_root = Err(CallError::Service(ServiceError::RootCannotOwnWorker));
         assert!(classify_start_client_response(as_root).is_err());
+    }
+
+    // Root applied the change but its disk did not take it; the frontend words that itself.
+    #[test]
+    fn an_unsaved_state_reaches_the_frontend_as_its_tag() {
+        let wire = serde_json::json!({"type": "state_not_saved", "reason": "disk full"});
+        let error: ServiceError = serde_json::from_value(wire).expect("root's error deserializes");
+        assert_eq!(
+            command_error(CallError::Service(error)),
+            STATE_NOT_SAVED_ERROR
+        );
+    }
+
+    #[test]
+    fn other_command_errors_keep_their_text() {
+        assert_eq!(
+            command_error(CallError::ServiceNotRunning),
+            "service not running"
+        );
     }
 
     fn not_running_status(policy: ipc::Policy) -> ipc::Status {

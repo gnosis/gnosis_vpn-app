@@ -32,6 +32,7 @@ import {
   ServiceInfoSchema,
   type SetModeResponse,
   type StartupIssue,
+  StateNotSavedError,
   type StatusResponse,
   StatusResponseSchema,
   VPNService,
@@ -131,6 +132,8 @@ export interface AppState {
   killswitch: KillswitchStatus;
   // The switch whose last change root refused over an unreadable state; cleared by the next applied change.
   killswitchRefused: keyof KillswitchSettings | null;
+  // Where root's last change went unsaved to disk; the next saved connect, disconnect or mode switch clears it.
+  stateNotSaved: "connection" | "mode" | null;
   balance: BalanceResponse | null;
   // The installed package version everything update-facing keys off: the toolkit's
   // read of the version file, falling back to the daemon's for older installs.
@@ -206,6 +209,7 @@ function initialState(): AppState {
       settings: { lockdown: false, lan_lockdown: false },
     },
     killswitchRefused: null,
+    stateNotSaved: null,
     balance: null,
     packageVersion: null,
     toolkit: { status: "unknown", version: null, packageVersion: null },
@@ -908,11 +912,17 @@ export function createAppStore(): AppStoreTuple {
           logWarn(`Connect refused for ${name}: ${reason}`);
           setState("error", `Cannot connect to ${name}: ${reason}`);
         }
+        setState("stateNotSaved", null);
       } catch (error) {
+        setState("isLoading", false);
+        if (error instanceof StateNotSavedError) {
+          logWarn("Connect applied but not saved");
+          setState("stateNotSaved", "connection");
+          return;
+        }
         const message = error instanceof Error ? error.message : String(error);
         logError(message);
         setState("error", message);
-        setState("isLoading", false);
         return;
       }
       setState("isLoading", false);
@@ -922,7 +932,13 @@ export function createAppStore(): AppStoreTuple {
       setState("isLoading", true);
       try {
         await VPNService.disconnect();
+        setState("stateNotSaved", null);
       } catch (error) {
+        if (error instanceof StateNotSavedError) {
+          logWarn("Disconnect applied but not saved");
+          setState("stateNotSaved", "connection");
+          return;
+        }
         const message = error instanceof Error ? error.message : String(error);
         logError(message);
         setState("error", message);
@@ -940,10 +956,20 @@ export function createAppStore(): AppStoreTuple {
       try {
         response = await VPNService.setMode(on);
         log(`Mode ${mode} requested: ${response}`);
+        setState("stateNotSaved", null);
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        logError(message);
-        setState("error", message);
+        if (error instanceof StateNotSavedError) {
+          logWarn(`Mode ${mode} applied but not saved`);
+          setState("stateNotSaved", "mode");
+          // Root switched the mode; only its disk write failed.
+          response = "switching";
+        } else {
+          const message = error instanceof Error
+            ? error.message
+            : String(error);
+          logError(message);
+          setState("error", message);
+        }
       }
       try {
         if (modeRequestSavesSetting(response)) {
