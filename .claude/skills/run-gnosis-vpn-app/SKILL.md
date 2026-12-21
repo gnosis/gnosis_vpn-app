@@ -205,6 +205,8 @@ source:
   `checkUpdateError` rejects instead — `"VpnNotConnected"` drives the
   connect-first modal. `checkUpdateDelayMs` (default 2000) keeps the "Checking…"
   state observable.
+- `setKillswitchStateUnreadable` — `true` makes `set_killswitch` answer root's
+  `state_unreadable` refusal, which shows the error on the toggled switch's row.
 - `logUploaderWebsiteUrl` — link shown in the Logs saved modal (defaults to
   `https://logs.vpn.gnosis.eth.limo/`); the real app serves it from the
   `get_log_uploader_website_url` command.

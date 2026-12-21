@@ -182,14 +182,14 @@ pub async fn set_mode(
     Ok(resp)
 }
 
-/// Changes only the killswitch settings given; the service answers with all of them as now in force.
+/// Changes only the killswitch settings given; the service answers with all of them, or refuses over an unreadable state.
 #[tauri::command]
 pub async fn set_killswitch(
     lockdown: Option<bool>,
     lan_lockdown: Option<bool>,
     allow_tailnet: Option<bool>,
     polling_state: State<'_, Mutex<StatusPollingHandle>>,
-) -> Result<ipc::KillswitchSettings, String> {
+) -> Result<ipc::SetKillswitchResponse, String> {
     tracing::info!(target: "status", ?lockdown, ?lan_lockdown, ?allow_tailnet, "killswitch change requested");
     let resp = on_socket(move |p| ipc::set_killswitch(p, lockdown, lan_lockdown, allow_tailnet))
         .await

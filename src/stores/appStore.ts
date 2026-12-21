@@ -131,6 +131,8 @@ export interface AppState {
   otherVpns: string[];
   // The service's firewall policy and settings; the settings switches show these.
   killswitch: KillswitchStatus;
+  // The switch whose last change root refused over an unreadable state; cleared by the next applied change.
+  killswitchRefused: keyof KillswitchSettings | null;
   balance: BalanceResponse | null;
   // The installed package version everything update-facing keys off: the toolkit's
   // read of the version file, falling back to the daemon's for older installs.
@@ -206,6 +208,7 @@ function initialState(): AppState {
       settings: { lockdown: false, lan_lockdown: false, allow_tailnet: false },
       tailscale_installed: false,
     },
+    killswitchRefused: null,
     balance: null,
     packageVersion: null,
     toolkit: { status: "unknown", version: null, packageVersion: null },
@@ -985,9 +988,16 @@ export function createAppStore(): AppStoreTuple {
       if (killswitchRequestInFlight) return;
       killswitchRequestInFlight = true;
       try {
-        const settings = await VPNService.setKillswitch(change);
-        log(`Killswitch settings now ${JSON.stringify(settings)}`);
-        setState("killswitch", "settings", reconcile(settings));
+        const response = await VPNService.setKillswitch(change);
+        if (response.type === "state_unreadable") {
+          logWarn("Killswitch change refused: saved state unreadable");
+          const [setting] = Object.keys(change) as (keyof KillswitchSettings)[];
+          setState("killswitchRefused", setting ?? null);
+          return;
+        }
+        log(`Killswitch settings now ${JSON.stringify(response.settings)}`);
+        setState("killswitch", "settings", reconcile(response.settings));
+        setState("killswitchRefused", null);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         logError(message);

@@ -7,7 +7,11 @@ import {
   type ThemePreference,
   useSettingsStore,
 } from "@src/stores/settingsStore.ts";
-import { type Destination, VPNService } from "@src/services/vpnService.ts";
+import {
+  type Destination,
+  type KillswitchSettings,
+  VPNService,
+} from "@src/services/vpnService.ts";
 import {
   exitDisplayName,
   exitShortId,
@@ -36,6 +40,9 @@ import SettingsRow, {
 } from "@src/components/settings/SettingsRow.tsx";
 import Switch from "@src/components/settings/Switch.tsx";
 import { useFunding } from "./useFunding.ts";
+
+const KILLSWITCH_REFUSED =
+  "Gnosis VPN cannot read its saved protection state, so settings can't change right now.";
 
 const TAILSCALE_PURPOSE =
   "Lets Tailscale reach your tailnet while Gnosis VPN is connected.";
@@ -176,6 +183,14 @@ export default function GeneralTab(
   };
   const killswitchSettings = () => appState.killswitch.settings;
   const tailscaleUnavailable = () => tailscaleSwitchIdle(appState.killswitch);
+  // The refused switch's row shows why in place of its description.
+  const describeKillswitch = (
+    setting: keyof KillswitchSettings,
+    text: string,
+  ) =>
+    appState.killswitchRefused === setting
+      ? <span class="text-bad-ink">{KILLSWITCH_REFUSED}</span>
+      : text;
   const lockdownGate = createLockdownGate((on) =>
     void appActions.setKillswitch({ lockdown: on })
   );
@@ -218,7 +233,10 @@ export default function GeneralTab(
         </Show>
         <SettingsRow
           title="Lockdown-Mode"
-          description="Block internet when not connected to VPN."
+          description={describeKillswitch(
+            "lockdown",
+            "Block internet when not connected to VPN.",
+          )}
         >
           <Switch
             label="Lockdown-Mode"
@@ -234,7 +252,10 @@ export default function GeneralTab(
         />
         <SettingsRow
           title="LAN lockdown"
-          description="Block devices on the local network, such as printers, outside the VPN."
+          description={describeKillswitch(
+            "lan_lockdown",
+            "Block devices on the local network, such as printers, outside the VPN.",
+          )}
         >
           <Switch
             label="LAN lockdown"
@@ -246,9 +267,12 @@ export default function GeneralTab(
         </SettingsRow>
         <SettingsRow
           title="Allow Tailscale"
-          description={tailscaleUnavailable()
-            ? `${TAILSCALE_PURPOSE} Install Tailscale to use this.`
-            : TAILSCALE_PURPOSE}
+          description={describeKillswitch(
+            "allow_tailnet",
+            tailscaleUnavailable()
+              ? `${TAILSCALE_PURPOSE} Install Tailscale to use this.`
+              : TAILSCALE_PURPOSE,
+          )}
         >
           <Switch
             label="Allow Tailscale"

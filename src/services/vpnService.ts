@@ -442,6 +442,13 @@ export const KillswitchSettingsSchema = z.object({
 });
 export type KillswitchSettings = z.infer<typeof KillswitchSettingsSchema>;
 
+export const SetKillswitchResponseSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("applied"), settings: KillswitchSettingsSchema }),
+  // Root cannot trust its saved state; only Disconnect rewrites it.
+  z.object({ type: z.literal("state_unreadable") }),
+]);
+export type SetKillswitchResponse = z.infer<typeof SetKillswitchResponseSchema>;
+
 export const KillswitchStatusSchema = z.object({
   policy: KillswitchPolicySchema,
   settings: KillswitchSettingsSchema,
@@ -924,10 +931,10 @@ export class VPNService {
     }
   }
 
-  /** Changes only the settings given; resolves to all of them as the service now holds them. */
+  /** Changes only the settings given; resolves to all of them as the service now holds them, or its refusal. */
   static async setKillswitch(
     change: Partial<KillswitchSettings>,
-  ): Promise<KillswitchSettings> {
+  ): Promise<SetKillswitchResponse> {
     let rawRes;
     try {
       rawRes = await invoke("set_killswitch", {
@@ -935,10 +942,10 @@ export class VPNService {
         lanLockdown: change.lan_lockdown ?? null,
         allowTailnet: change.allow_tailnet ?? null,
       });
-      return KillswitchSettingsSchema.parse(rawRes);
+      return SetKillswitchResponseSchema.parse(rawRes);
     } catch (error) {
       if (error instanceof z.ZodError) {
-        console.error("Issues with KillswitchSettingsSchema", rawRes);
+        console.error("Issues with SetKillswitchResponseSchema", rawRes);
         VPNService.logZodIssues("set killswitch response", error);
       }
       throw new Error(`Set killswitch error: ${error}`);

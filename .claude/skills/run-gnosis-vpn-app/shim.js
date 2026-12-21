@@ -224,11 +224,14 @@
     },
     // Applies the given settings to the fixture's status, as the service would persist them.
     set_killswitch: ({ lockdown, lanLockdown, allowTailnet }) => {
+      if (fixture.setKillswitchStateUnreadable) {
+        return { type: "state_unreadable" };
+      }
       const ks = fixture.cached_state.status.Ok.killswitch.settings;
       if (lockdown !== null) ks.lockdown = lockdown;
       if (lanLockdown !== null) ks.lan_lockdown = lanLockdown;
       if (allowTailnet !== null) ks.allow_tailnet = allowTailnet;
-      return { ...ks };
+      return { type: "applied", settings: { ...ks } };
     },
     set_status_poll_fast: () => null,
     log_from_frontend: () => null,

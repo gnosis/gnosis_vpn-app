@@ -10,9 +10,9 @@ use gnosis_vpn_ipc::{
     DestinationStatus, ExitQuality, ExitTrafficFunds, ExitVersions, FundingLevel, FundingStatus,
     Geo, GeoSource, Health, Hops, KillswitchSettings, KillswitchStatus, LoadAvg, Meta, Overrides,
     Policy, ProbeResponse, ProbeState, ProbeView, QualityInput, QualityInputKind, QuickProbeCheck,
-    QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView, RunMode, Slots,
-    StartupIssue, StartupIssueKind, Status, UnprobeResponse, WarmupStage, WorkerFailure, WxHopr,
-    XDai,
+    QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView, RunMode,
+    SetKillswitchResponse, Slots, StartupIssue, StartupIssueKind, Status, UnprobeResponse,
+    WarmupStage, WorkerFailure, WxHopr, XDai,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -511,8 +511,18 @@ fn generate_fixtures() {
             ..status_base(RunMode::NotRunning)
         },
     );
-    // As the set_killswitch command hands it on: the settings alone.
-    write(&fixtures_dir, "set_killswitch.json", &lockdown_settings);
+    write(
+        &fixtures_dir,
+        "set_killswitch.json",
+        &SetKillswitchResponse::Applied {
+            settings: lockdown_settings,
+        },
+    );
+    write(
+        &fixtures_dir,
+        "set_killswitch_state_unreadable.json",
+        &SetKillswitchResponse::StateUnreadable,
+    );
     // Every cause the worker-failed banner words on its own.
     write(
         &fixtures_dir,

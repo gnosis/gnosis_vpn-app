@@ -123,6 +123,7 @@ const BASE_APP_STATE: AppState = {
     settings: { lockdown: false, lan_lockdown: false, allow_tailnet: false },
     tailscale_installed: false,
   },
+  killswitchRefused: null,
   balance: null,
   packageVersion: null,
   toolkit: { status: "unknown", version: null, packageVersion: null },

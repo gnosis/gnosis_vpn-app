@@ -78,6 +78,7 @@ import statusBlockedReconnecting from "./fixtures/status_blocked_reconnecting.js
 import statusWorkerFailed from "./fixtures/status_worker_failed.json";
 import statusStateUnreadable from "./fixtures/status_state_unreadable.json";
 import setKillswitchResponse from "./fixtures/set_killswitch.json";
+import setKillswitchStateUnreadable from "./fixtures/set_killswitch_state_unreadable.json";
 
 const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
@@ -648,16 +649,21 @@ describe("getLogUploaderWebsiteUrl", () => {
 describe("VPNService.setKillswitch", () => {
   it("sends only the changed setting and reads back all of them", async () => {
     invokeMock.mockResolvedValueOnce(setKillswitchResponse);
-    const settings = await VPNService.setKillswitch({ lan_lockdown: true });
+    const response = await VPNService.setKillswitch({ lan_lockdown: true });
     expect(invokeMock).toHaveBeenCalledWith("set_killswitch", {
       lockdown: null,
       lanLockdown: true,
       allowTailnet: null,
     });
-    expect(settings).toEqual({
-      lockdown: true,
-      lan_lockdown: true,
-      allow_tailnet: true,
+    expect(response).toEqual({
+      type: "applied",
+      settings: { lockdown: true, lan_lockdown: true, allow_tailnet: true },
     });
+  });
+
+  it("reads the refusal over an unreadable state", async () => {
+    invokeMock.mockResolvedValueOnce(setKillswitchStateUnreadable);
+    const response = await VPNService.setKillswitch({ lockdown: true });
+    expect(response).toEqual({ type: "state_unreadable" });
   });
 });
