@@ -207,6 +207,9 @@ source:
   state observable.
 - `setKillswitchStateUnreadable` — `true` makes `set_killswitch` answer root's
   `state_unreadable` refusal, which shows the error on the toggled switch's row.
+- `stateNotSaved` — `true` makes `connect`, `disconnect` and `set_mode` reject
+  with root's `state_not_saved` error: Connect shows the unsaved-change banner,
+  the Bootstrap mode switch the same sentence on its row.
 - `logUploaderWebsiteUrl` — link shown in the Logs saved modal (defaults to
   `https://logs.vpn.gnosis.eth.limo/`); the real app serves it from the
   `get_log_uploader_website_url` command.
