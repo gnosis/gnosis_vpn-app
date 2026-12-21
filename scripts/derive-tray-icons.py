@@ -1,5 +1,5 @@
 # Derives the stalled app icons from the connected ones and the in-use and
-# service-down icons from the disconnected one, then the tray SVGs from the app icon SVGs: a
+# service-down and lockdown icons from the disconnected one, then the tray SVGs from the app icon SVGs: a
 # transparent-background set for macOS/Windows, and a full-color set with a
 # circular (rather than square) backdrop for Linux.
 # Run after changing an app icon SVG, then run generate-icons.sh and commit
@@ -33,6 +33,7 @@ MAPPING = {
     "tray-icon-connected-stalled-out-of-funds": "app-icon-connected-stalled-out-of-funds",
     "tray-icon-in-use": "app-icon-in-use",
     "tray-icon-service-down": "app-icon-service-down",
+    "tray-icon-lockdown": "app-icon-lockdown",
 }
 
 # The connected badge: one solid green dot, drawn twice (fill + stroke).
@@ -68,7 +69,13 @@ SERVICE_DOWN_BADGE = [
     PILL,
     '<path d="M145 155.5L165 175.5M165 155.5L145 175.5" stroke="white" stroke-width="6.5" stroke-linecap="round" fill="none"/>',
 ]
+# Lockdown blocks the internet while disconnected; the shield says the computer is held shut on purpose.
+LOCKDOWN_BADGE = [
+    PILL,
+    '<path d="M155 148.5L169.5 154V165C169.5 174 163 179.5 155 183C147 179.5 140.5 174 140.5 165V154Z" fill="white"/>',
+]
 lines = (APP / "app-icon-disconnected.svg").read_text().rstrip("\n").split("\n")
+(APP / "app-icon-lockdown.svg").write_text("\n".join([*lines[:-1], *LOCKDOWN_BADGE, lines[-1]]) + "\n")
 (APP / "app-icon-in-use.svg").write_text("\n".join([*lines[:-1], *IN_USE_BADGE, lines[-1]]) + "\n")
 (APP / "app-icon-service-down.svg").write_text("\n".join([*lines[:-1], *SERVICE_DOWN_BADGE, lines[-1]]) + "\n")
 
