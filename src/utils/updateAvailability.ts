@@ -135,13 +135,15 @@ export interface InstallFailure {
   detail: string;
 }
 
-/** What the update card says about a failed install; `stage` is null when the run never started. */
+/** What the update card says about a failed run; `stage` is null when it never started.
+ * A download still held means the install is what failed. */
 export function installFailure(
   stage: string | null,
   error: string,
+  downloaded: boolean,
 ): InstallFailure {
   return {
-    title: stage === "Download" ? "Download failed" : "Update install failed",
+    title: downloaded ? "Update install failed" : "Download failed",
     detail: stage ? `${stage}: ${error}` : error,
   };
 }
