@@ -93,8 +93,9 @@ describe("killswitchNotice", () => {
         policy: blocked({ type: "worker_failed", cause }),
         settings: NO_SETTINGS,
       });
+      expect(notice?.text).toContain("retries automatically");
       expect(notice?.text).toContain("Internet stays blocked");
-      expect(notice?.text).not.toMatch(/\d/);
+      expect(notice?.text).not.toMatch(/\d|\bconnect\b/i);
     }
   });
 

@@ -113,7 +113,6 @@ fn classify_start_client_response(
     }
 }
 
-/// Root refuses StartClient after a permanent worker failure until Connect or Disconnect.
 fn worker_failure_blocks(status: &ipc::Status) -> bool {
     matches!(
         status.killswitch.policy,
@@ -121,6 +120,12 @@ fn worker_failure_blocks(status: &ipc::Status) -> bool {
             reason: ipc::BlockReason::WorkerFailed { .. }
         }
     )
+}
+
+/// The user fixes a failed worker's cause outside the app (e.g. unlocks the home folder); our StartClient brings it back.
+fn worker_needs_restart(status: &ipc::Status) -> bool {
+    let no_worker = matches!(status.run_mode, ipc::RunMode::NotRunning);
+    no_worker && worker_failure_blocks(status)
 }
 
 #[tauri::command]
@@ -883,6 +888,7 @@ async fn spawn_polling_tasks(app_handle: AppHandle) -> Result<(), String> {
         tokio::pin!(tick_timeout);
         let mut last_conn_state: Option<String> = None;
         let mut last_status_warn: Option<String> = None;
+        let mut last_restart_warn: Option<String> = None;
         loop {
             tokio::select! {
                 _ = cancel.cancelled() => {
@@ -895,6 +901,10 @@ async fn spawn_polling_tasks(app_handle: AppHandle) -> Result<(), String> {
                 _ = tick_timeout.as_mut() => {
                     let StatusPoll { delay, needs_reinit, answer } =
                         query_status(main_window_visible(&app)).await;
+                    let restart_worker = matches!(
+                        &answer,
+                        Some(Ok(Some(named))) if worker_needs_restart(&named.status)
+                    );
                     let delay = if fast.load(Ordering::Relaxed) {
                         delay.min(STATUS_POLL_FAST)
                     } else {
@@ -921,6 +931,19 @@ async fn spawn_polling_tasks(app_handle: AppHandle) -> Result<(), String> {
                     if needs_reinit {
                         tracing::warn!(target: "status", "daemon worker offline, restarting initialization");
                         break PollingExit::NeedsReinit;
+                    }
+                    // Paced by the 5 s not-running poll; polling stays up so the failure keeps rendering.
+                    if restart_worker {
+                        match start_client_worker(Duration::from_secs(10)).await {
+                            Ok(WorkerStart::Ready) => {
+                                last_restart_warn = None;
+                                tracing::info!(target: "status", "client worker restarted after a failure");
+                            }
+                            Ok(WorkerStart::Refused(e)) | Err(e) => warn_on_change(
+                                &mut last_restart_warn,
+                                format!("client worker still failing: {e}"),
+                            ),
+                        }
                     }
                 }
             }
@@ -1038,7 +1061,7 @@ pub async fn run_initialization_loop(app: AppHandle) {
         }
 
         let start = start_client_worker(Duration::from_secs(10)).await;
-        // A failed worker's block is shown from Status: Connect retries, Disconnect lifts it.
+        // A failed worker's block renders from Status; the poll loop keeps sending StartClient.
         let refused_after_failure = match &start {
             Ok(WorkerStart::Refused(_)) => {
                 matches!(on_socket(ipc::status).await, Ok(status) if worker_failure_blocks(&status))
@@ -1123,8 +1146,8 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>, is_visible: bo
     match resp {
         Ok(status) => {
             if matches!(status.run_mode, ipc::RunMode::NotRunning) {
-                // Root refuses StartClient after a permanent failure; only the user's Connect or Disconnect moves on.
-                let needs_reinit = !worker_failure_blocks(&status);
+                // A failed worker is restarted from the poll loop, which keeps rendering the failure.
+                let needs_reinit = !worker_needs_restart(&status);
                 return StatusPoll {
                     delay: Duration::from_secs(5),
                     needs_reinit,
@@ -1349,15 +1372,15 @@ mod tests {
         status
     }
 
-    // A refused StartClient would only be refused again; the Status shows the failure instead.
+    // The poll loop restarts a failed worker itself, so the failure keeps rendering meanwhile.
     #[test]
-    fn a_failed_worker_keeps_polling_without_restarting_initialization() {
+    fn a_failed_worker_keeps_polling_and_asks_for_a_restart() {
         let failed = not_running_status(ipc::Policy::Blocked {
             reason: ipc::BlockReason::WorkerFailed {
                 cause: ipc::WorkerFailure::DataUnavailable,
             },
         });
-        assert!(worker_failure_blocks(&failed));
+        assert!(worker_needs_restart(&failed));
         let poll = classify_status_response(Ok(failed), true);
         assert!(!poll.needs_reinit);
         assert!(matches!(poll.answer, Some(Ok(Some(_)))));
@@ -1372,7 +1395,7 @@ mod tests {
             },
         ] {
             let status = not_running_status(policy);
-            assert!(!worker_failure_blocks(&status));
+            assert!(!worker_needs_restart(&status));
             assert!(classify_status_response(Ok(status), true).needs_reinit);
         }
     }

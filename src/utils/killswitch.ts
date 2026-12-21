@@ -17,12 +17,13 @@ export interface KillswitchNotice {
 // The app's own words: the service's sentences carry exit codes, which belong in logs.
 const WORKER_FAILURE_TEXT: Record<WorkerFailure["type"], string> = {
   data_unavailable:
-    "Gnosis VPN cannot access your data. Unlock your home folder, then connect.",
+    "Gnosis VPN cannot access your data. Unlock your home folder; Gnosis VPN retries automatically.",
   identity_rejected:
-    "Gnosis VPN cannot use its identity files: their permissions are wrong.",
-  invalid_config: "Gnosis VPN cannot start with its configuration.",
-  start_failed: "The service could not start Gnosis VPN. Connect to try again.",
-  other: "Gnosis VPN stopped unexpectedly. Connect to try again.",
+    "Gnosis VPN cannot use its identity files: their permissions are wrong. It retries automatically.",
+  invalid_config:
+    "Gnosis VPN cannot start with its configuration. It retries automatically.",
+  start_failed: "Gnosis VPN could not start. It retries automatically.",
+  other: "Gnosis VPN could not start. It retries automatically.",
 };
 
 /** A block that holds a connect the user started; only Disconnect lifts it. */
