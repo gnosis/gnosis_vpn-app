@@ -84,26 +84,43 @@ pub async fn check_update(skip_vpn: bool) -> Result<toolkit::CheckResult, String
     }
 }
 
-async fn start_client_worker(keep_alive: Duration) -> Result<(), String> {
+async fn start_client_worker(keep_alive: Duration) -> Result<WorkerStart, String> {
     classify_start_client_response(on_socket(move |p| ipc::start_client(p, keep_alive)).await)
 }
 
-/// Ok means "go on to polling": the status loop also shows the in-use state.
+/// Whether root brought a worker up for us; a refusal may still leave a Status worth polling.
+#[derive(Debug, PartialEq)]
+enum WorkerStart {
+    /// Go on to polling: the status loop also shows the in-use state.
+    Ready,
+    Refused(String),
+}
+
 fn classify_start_client_response(
     resp: Result<ipc::StartClientResponse, CallError>,
-) -> Result<(), String> {
+) -> Result<WorkerStart, String> {
     use ipc::StartClientResponse::{AlreadyRunning, SpawnFailed, Started};
     match resp {
-        Ok(Started | AlreadyRunning) => Ok(()),
-        Err(CallError::Service(ServiceError::InUseByOtherUser)) => Ok(()),
-        Ok(SpawnFailed { reason }) => Err(format!(
+        Ok(Started | AlreadyRunning) => Ok(WorkerStart::Ready),
+        Err(CallError::Service(ServiceError::InUseByOtherUser)) => Ok(WorkerStart::Ready),
+        Ok(SpawnFailed { reason }) => Ok(WorkerStart::Refused(format!(
             "The service could not start the client worker: {reason}"
-        )),
+        ))),
         Err(CallError::Service(ServiceError::RootCannotOwnWorker)) => {
             Err("Running the app as root is not supported".to_string())
         }
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// Root refuses StartClient after a permanent worker failure until Connect or Disconnect.
+fn worker_failure_blocks(status: &ipc::Status) -> bool {
+    matches!(
+        status.killswitch.policy,
+        ipc::Policy::Blocked {
+            reason: ipc::BlockReason::WorkerFailed { .. }
+        }
+    )
 }
 
 #[tauri::command]
@@ -1020,14 +1037,29 @@ pub async fn run_initialization_loop(app: AppHandle) {
             Err(e) => tracing::warn!(error = %e, ?mode, "cannot set the service mode"),
         }
 
-        if let Err(e) = start_client_worker(Duration::from_secs(10)).await {
-            warn_on_change(
+        let start = start_client_worker(Duration::from_secs(10)).await;
+        // A failed worker's block is shown from Status: Connect retries, Disconnect lifts it.
+        let refused_after_failure = match &start {
+            Ok(WorkerStart::Refused(_)) => {
+                matches!(on_socket(ipc::status).await, Ok(status) if worker_failure_blocks(&status))
+            }
+            _ => false,
+        };
+        match start {
+            Ok(WorkerStart::Ready) => {}
+            Ok(WorkerStart::Refused(reason)) if refused_after_failure => warn_on_change(
                 &mut last_warn,
-                format!("failed to start client worker: {e}"),
-            );
-            publish_status(&app, Err(format!("Failed to start client worker: {e}")));
-            time::sleep(RETRY_DELAY).await;
-            continue;
+                format!("client worker failed, polling its status: {reason}"),
+            ),
+            Ok(WorkerStart::Refused(e)) | Err(e) => {
+                warn_on_change(
+                    &mut last_warn,
+                    format!("failed to start client worker: {e}"),
+                );
+                publish_status(&app, Err(format!("Failed to start client worker: {e}")));
+                time::sleep(RETRY_DELAY).await;
+                continue;
+            }
         }
 
         if let Err(e) = spawn_polling_tasks(app.clone()).await {
@@ -1091,9 +1123,11 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>, is_visible: bo
     match resp {
         Ok(status) => {
             if matches!(status.run_mode, ipc::RunMode::NotRunning) {
+                // Root refuses StartClient after a permanent failure; only the user's Connect or Disconnect moves on.
+                let needs_reinit = !worker_failure_blocks(&status);
                 return StatusPoll {
                     delay: Duration::from_secs(5),
-                    needs_reinit: true,
+                    needs_reinit,
                     answer: Some(Ok(Some(status.into()))),
                 };
             }
@@ -1286,16 +1320,61 @@ mod tests {
         let failed = Ok(ipc::StartClientResponse::SpawnFailed {
             reason: "no home directory for uid 1001".to_string(),
         });
-        let err = classify_start_client_response(failed).unwrap_err();
-        assert!(err.contains("no home directory for uid 1001"), "{err}");
+        let Ok(WorkerStart::Refused(reason)) = classify_start_client_response(failed) else {
+            panic!("a spawn failure is a refusal");
+        };
+        assert!(
+            reason.contains("no home directory for uid 1001"),
+            "{reason}"
+        );
 
         let in_use = Err(CallError::Service(ServiceError::InUseByOtherUser));
-        assert!(classify_start_client_response(in_use).is_ok());
-        assert!(
-            classify_start_client_response(Ok(ipc::StartClientResponse::AlreadyRunning)).is_ok()
+        assert_eq!(
+            classify_start_client_response(in_use),
+            Ok(WorkerStart::Ready)
+        );
+        assert_eq!(
+            classify_start_client_response(Ok(ipc::StartClientResponse::AlreadyRunning)),
+            Ok(WorkerStart::Ready)
         );
         let as_root = Err(CallError::Service(ServiceError::RootCannotOwnWorker));
         assert!(classify_start_client_response(as_root).is_err());
+    }
+
+    fn not_running_status(policy: ipc::Policy) -> ipc::Status {
+        let mut status = connected_status();
+        status.run_mode = ipc::RunMode::NotRunning;
+        status.connection = ipc::Connection::Disconnected;
+        status.killswitch.policy = policy;
+        status
+    }
+
+    // A refused StartClient would only be refused again; the Status shows the failure instead.
+    #[test]
+    fn a_failed_worker_keeps_polling_without_restarting_initialization() {
+        let failed = not_running_status(ipc::Policy::Blocked {
+            reason: ipc::BlockReason::WorkerFailed {
+                error: "worker exit status: 73".into(),
+            },
+        });
+        assert!(worker_failure_blocks(&failed));
+        let poll = classify_status_response(Ok(failed), true);
+        assert!(!poll.needs_reinit);
+        assert!(matches!(poll.answer, Some(Ok(Some(_)))));
+    }
+
+    #[test]
+    fn a_stopped_worker_without_a_failure_restarts_initialization() {
+        for policy in [
+            ipc::Policy::Off,
+            ipc::Policy::Blocked {
+                reason: ipc::BlockReason::Lockdown,
+            },
+        ] {
+            let status = not_running_status(policy);
+            assert!(!worker_failure_blocks(&status));
+            assert!(classify_status_response(Ok(status), true).needs_reinit);
+        }
     }
 
     #[test]
