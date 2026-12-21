@@ -39,9 +39,10 @@ Out of scope: Windows.
 6. **An in-app quit installs a downloaded update.** A quit from the tray menu,
    the app menu or the window ends by installing an update the app has
    downloaded (macOS: the administrator dialog, after the quit path), and the
-   pkg does not reopen the app. A quit the app cannot tell from a session end
-   (Dock menu, logout, shutdown, SIGTERM) never installs: it stays free of
-   dialogs, and the pkg's own preinstall sends SIGTERM.
+   pkg does not reopen the app; the updater's window says so while it installs.
+   A quit the app cannot tell from a session end (Dock menu, logout, shutdown,
+   SIGTERM) never installs: it stays free of dialogs, and the pkg's own
+   preinstall sends SIGTERM.
 
 ## macOS
 
