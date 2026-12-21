@@ -14,7 +14,7 @@ import {
   isVpnActive,
 } from "@src/utils/destinations.ts";
 import { logBundleFileName } from "@src/utils/logBundle.ts";
-import { createLockdownGate } from "@src/utils/killswitch.ts";
+import { blocksForConnect, createLockdownGate } from "@src/utils/killswitch.ts";
 import { logInfo, logWarn } from "@src/utils/appLog.ts";
 import { Dropdown } from "@src/components/common/Dropdown.tsx";
 import SegmentedControl from "@src/components/common/SegmentedControl.tsx";
@@ -128,11 +128,14 @@ export default function GeneralTab(
       logWarn(`has_tray_host failed: ${e}`)
     );
   });
-  // Same states as the tray label: quitting ends the VPN.
-  const quitLabel = () =>
-    ["Connected", "Connecting", "Reconnecting"].includes(appState.vpnStatus)
-      ? "Disconnect and Quit"
-      : "Quit Gnosis VPN";
+  // Same rule as the tray: Quit's disconnect ends the VPN or a failed worker's block, never lockdown's.
+  const quitLabel = () => {
+    const isLive = ["Connected", "Connecting", "Reconnecting"].includes(
+      appState.vpnStatus,
+    );
+    const quitLiftsBlock = blocksForConnect(appState.killswitch.policy);
+    return isLive || quitLiftsBlock ? "Disconnect and Quit" : "Quit Gnosis VPN";
+  };
 
   // Set while a checked update is not installed, as on the top bar's gear.
   const updateWaiting = () => appState.availableVersion !== null;

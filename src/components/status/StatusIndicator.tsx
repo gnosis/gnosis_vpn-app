@@ -35,6 +35,10 @@ function useConnectionStatus(): () => { text: string; dot: string } {
     if (blockReason === "reconnecting") {
       return { text: "Reconnecting", dot: blinking };
     }
+    // A chosen block, not a fault: same word as the tray, idle dot.
+    if (blockReason === "lockdown") {
+      return { text: "Blocked", dot: "bg-status-idle" };
+    }
     if (appState.vpnStatus === "WorkerRestarting") {
       return { text: "Restarting...", dot: "bg-status-warn" };
     }
