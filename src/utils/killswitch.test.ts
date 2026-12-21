@@ -10,13 +10,11 @@ import {
   createLockdownGate,
   killswitchNotice,
   LOCKDOWN_ACTIVE,
-  tailscaleSwitchIdle,
 } from "./killswitch.ts";
 
 const NO_SETTINGS: KillswitchSettings = {
   lockdown: false,
   lan_lockdown: false,
-  allow_tailnet: false,
 };
 const LOCKDOWN: KillswitchSettings = { ...NO_SETTINGS, lockdown: true };
 
@@ -145,19 +143,5 @@ describe("createLockdownGate", () => {
     const { sent, gate } = gateWithLog();
     gate.confirm();
     expect(sent).toEqual([]);
-  });
-});
-
-describe("tailscaleSwitchIdle", () => {
-  const status = (installed: boolean, allowed: boolean) => ({
-    policy: { type: "off" } as const,
-    settings: { ...NO_SETTINGS, allow_tailnet: allowed },
-    tailscale_installed: installed,
-  });
-
-  it("greys the switch out only while Tailscale is missing and the allowance is off", () => {
-    expect(tailscaleSwitchIdle(status(false, false))).toBe(true);
-    expect(tailscaleSwitchIdle(status(false, true))).toBe(false);
-    expect(tailscaleSwitchIdle(status(true, false))).toBe(false);
   });
 });

@@ -47,8 +47,7 @@ function status(target: string | null): StatusResponse {
     other_vpns: [],
     killswitch: {
       policy: { type: "off" },
-      settings: { lockdown: false, lan_lockdown: false, allow_tailnet: false },
-      tailscale_installed: false,
+      settings: { lockdown: false, lan_lockdown: false },
     },
     probes: [],
   };

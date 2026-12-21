@@ -139,7 +139,6 @@ describe("StatusResponseSchema", () => {
     expect(running.settings).toEqual({
       lockdown: false,
       lan_lockdown: false,
-      allow_tailnet: false,
     });
 
     const lockdown = StatusResponseSchema.parse(statusLockdownBlocked)
@@ -151,7 +150,6 @@ describe("StatusResponseSchema", () => {
     expect(lockdown.settings).toEqual({
       lockdown: true,
       lan_lockdown: true,
-      allow_tailnet: true,
     });
 
     expect(
@@ -653,11 +651,10 @@ describe("VPNService.setKillswitch", () => {
     expect(invokeMock).toHaveBeenCalledWith("set_killswitch", {
       lockdown: null,
       lanLockdown: true,
-      allowTailnet: null,
     });
     expect(response).toEqual({
       type: "applied",
-      settings: { lockdown: true, lan_lockdown: true, allow_tailnet: true },
+      settings: { lockdown: true, lan_lockdown: true },
     });
   });
 

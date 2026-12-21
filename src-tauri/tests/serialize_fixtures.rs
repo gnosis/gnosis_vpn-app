@@ -430,7 +430,6 @@ fn generate_fixtures() {
     let lockdown_settings = KillswitchSettings {
         lockdown: true,
         lan_lockdown: true,
-        allow_tailnet: true,
     };
     write_status(
         &fixtures_dir,
@@ -441,7 +440,6 @@ fn generate_fixtures() {
                     reason: BlockReason::Lockdown,
                 },
                 settings: lockdown_settings,
-                tailscale_installed: false,
             },
             ..status_base(running())
         },
@@ -453,7 +451,6 @@ fn generate_fixtures() {
             killswitch: KillswitchStatus {
                 policy: Policy::Connecting,
                 settings: lockdown_settings,
-                tailscale_installed: false,
             },
             ..status_with_connection(Connection::Reconnecting {
                 destination: "test-exit".into(),
@@ -475,7 +472,6 @@ fn generate_fixtures() {
                     reason: BlockReason::Reconnecting,
                 },
                 settings: KillswitchSettings::default(),
-                tailscale_installed: false,
             },
             ..status_base(RunMode::Restarting)
         },
@@ -492,7 +488,6 @@ fn generate_fixtures() {
                     },
                 },
                 settings: KillswitchSettings::default(),
-                tailscale_installed: false,
             },
             ..status_base(RunMode::NotRunning)
         },
@@ -506,7 +501,6 @@ fn generate_fixtures() {
                     reason: BlockReason::StateUnreadable,
                 },
                 settings: KillswitchSettings::default(),
-                tailscale_installed: false,
             },
             ..status_base(RunMode::NotRunning)
         },

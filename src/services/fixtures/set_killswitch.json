@@ -2,7 +2,6 @@
   "type": "applied",
   "settings": {
     "lockdown": true,
-    "lan_lockdown": true,
-    "allow_tailnet": true
+    "lan_lockdown": true
   }
 }

@@ -205,8 +205,7 @@ function initialState(): AppState {
     otherVpns: [],
     killswitch: {
       policy: { type: "off" },
-      settings: { lockdown: false, lan_lockdown: false, allow_tailnet: false },
-      tailscale_installed: false,
+      settings: { lockdown: false, lan_lockdown: false },
     },
     killswitchRefused: null,
     balance: null,

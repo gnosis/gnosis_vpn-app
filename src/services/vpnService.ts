@@ -437,8 +437,6 @@ export const KillswitchSettingsSchema = z.object({
   lockdown: z.boolean(),
   // No LAN access outside the tunnel.
   lan_lockdown: z.boolean(),
-  // Tailnet traffic passes next to an up tunnel.
-  allow_tailnet: z.boolean(),
 });
 export type KillswitchSettings = z.infer<typeof KillswitchSettingsSchema>;
 
@@ -452,8 +450,6 @@ export type SetKillswitchResponse = z.infer<typeof SetKillswitchResponseSchema>;
 export const KillswitchStatusSchema = z.object({
   policy: KillswitchPolicySchema,
   settings: KillswitchSettingsSchema,
-  // Tailscale is on disk; says nothing about it running or being logged in.
-  tailscale_installed: z.boolean(),
 });
 export type KillswitchStatus = z.infer<typeof KillswitchStatusSchema>;
 
@@ -940,7 +936,6 @@ export class VPNService {
       rawRes = await invoke("set_killswitch", {
         lockdown: change.lockdown ?? null,
         lanLockdown: change.lan_lockdown ?? null,
-        allowTailnet: change.allow_tailnet ?? null,
       });
       return SetKillswitchResponseSchema.parse(rawRes);
     } catch (error) {

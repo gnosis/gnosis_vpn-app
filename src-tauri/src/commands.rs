@@ -187,11 +187,10 @@ pub async fn set_mode(
 pub async fn set_killswitch(
     lockdown: Option<bool>,
     lan_lockdown: Option<bool>,
-    allow_tailnet: Option<bool>,
     polling_state: State<'_, Mutex<StatusPollingHandle>>,
 ) -> Result<ipc::SetKillswitchResponse, String> {
-    tracing::info!(target: "status", ?lockdown, ?lan_lockdown, ?allow_tailnet, "killswitch change requested");
-    let resp = on_socket(move |p| ipc::set_killswitch(p, lockdown, lan_lockdown, allow_tailnet))
+    tracing::info!(target: "status", ?lockdown, ?lan_lockdown, "killswitch change requested");
+    let resp = on_socket(move |p| ipc::set_killswitch(p, lockdown, lan_lockdown))
         .await
         .map_err(|e| {
             tracing::warn!(target: "status", error = %e, "killswitch change failed");

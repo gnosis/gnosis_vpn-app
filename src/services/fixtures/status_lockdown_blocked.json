@@ -31,10 +31,8 @@
     },
     "settings": {
       "lockdown": true,
-      "lan_lockdown": true,
-      "allow_tailnet": true
-    },
-    "tailscale_installed": false
+      "lan_lockdown": true
+    }
   },
   "exit_names": {}
 }

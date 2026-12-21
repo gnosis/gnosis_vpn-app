@@ -33,7 +33,7 @@ export function blocksForConnect(policy: KillswitchPolicy): boolean {
 
 /** Why traffic is blocked outside a tunnel, or null while nothing is blocked or a plain connect runs. */
 export function killswitchNotice(
-  killswitch: Pick<KillswitchStatus, "policy" | "settings">,
+  killswitch: KillswitchStatus,
 ): KillswitchNotice | null {
   const { policy, settings } = killswitch;
   if (policy.type === "off" || policy.type === "connected") return null;
@@ -66,12 +66,6 @@ export function killswitchNotice(
     };
   }
   return null;
-}
-
-/** Without Tailscale the allowance does nothing; one already on stays switchable so it can be turned off. */
-export function tailscaleSwitchIdle(killswitch: KillswitchStatus): boolean {
-  const allowanceOn = killswitch.settings.allow_tailnet;
-  return !killswitch.tailscale_installed && !allowanceOn;
 }
 
 export interface LockdownGate {
