@@ -6,7 +6,6 @@ import {
   type ExitQuality,
   type ExitVersions,
   type LoadAvg,
-  type Mode,
   type ProbeView,
   type QuickProbeState,
   type RouteHealthState,
@@ -370,38 +369,11 @@ export function pickerRows(
   return [current, ...shown];
 }
 
-/**
- * What a mode request leaves behind: the mode to reconnect in, and whether to save the setting,
- * which only follows a mode the service runs. `response` is null when the request failed. A switch while an earlier switch still waits
- * to reconnect keeps reconnecting, since that earlier switch is what ended the session.
- */
-export function modeRequestOutcome(
-  mode: Mode,
+/** The setting only follows a mode the service runs; `response` is null when the request failed. */
+export function modeRequestSavesSetting(
   response: SetModeResponse | null,
-  sessionUp: boolean,
-  pending: Mode | null,
-): { reconnect: Mode | null; saveSetting: boolean } {
-  if (response === "switching") {
-    return {
-      reconnect: sessionUp || pending !== null ? mode : null,
-      saveSetting: true,
-    };
-  }
-  return { reconnect: pending, saveSetting: response === "unchanged" };
-}
-
-/**
- * After a mode switch ended a session: the daemon's top exit, once the status shows the requested mode
- * and one of its exits is selectable. The last session and the preferred exit belong to the old mode.
- */
-export function modeSwitchReconnectTarget(
-  pending: Mode | null,
-  statusMode: Mode,
-  status: RankedStatus,
-  context: RankContext,
-): string | null {
-  if (pending === null || pending !== statusMode) return null;
-  return pickStartupTarget(status, null, null, context);
+): boolean {
+  return response === "switching" || response === "unchanged";
 }
 
 /** Connect-on-startup pick: where the last session left off, else the preferred location, else the daemon's best — each only while selectable. */

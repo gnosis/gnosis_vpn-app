@@ -147,7 +147,7 @@ export default function GeneralTab(
   // Set while a checked update is not installed, as on the top bar's gear.
   const updateWaiting = () => appState.availableVersion !== null;
 
-  // A switch restarts the service worker, so a running connection ends.
+  // A switch disconnects, since the connected exit belongs to the old mode.
   const [confirmBootstrap, setConfirmBootstrap] = createSignal<
     boolean | null
   >(null);
@@ -209,7 +209,7 @@ export default function GeneralTab(
         <Show when={appState.bootstrapAvailable}>
           <SettingsRow
             title="Bootstrap mode"
-            description="Use only the bootstrap exits and relays. Switching reconnects the VPN."
+            description="Use only the bootstrap exits and relays. Switching disconnects the VPN."
           >
             <Switch
               label="Bootstrap mode"

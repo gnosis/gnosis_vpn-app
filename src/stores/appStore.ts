@@ -62,9 +62,7 @@ import {
   destinationLabel,
   formatRouteHealthPhase,
   getPreferredAvailabilityChangeMessage,
-  isVpnActive,
-  modeRequestOutcome,
-  modeSwitchReconnectTarget,
+  modeRequestSavesSetting,
   pickStartupTarget,
   rankContext,
 } from "@src/utils/destinations.ts";
@@ -502,7 +500,6 @@ export function createAppStore(): AppStoreTuple {
     };
     destinationMode?.applyStatusUpdate(pendingModeAppState);
     maybeConnectOnStartup(pendingModeAppState);
-    maybeReconnectAfterModeSwitch(response.mode, pendingModeAppState);
     syncProbe(pendingModeAppState);
     runQuickProbes(pendingModeAppState);
     runHoverQuickProbe(pendingModeAppState);
@@ -611,25 +608,8 @@ export function createAppStore(): AppStoreTuple {
       );
   };
 
-  // The mode a switch that ended a session went to; cleared by the reconnect or any connect or disconnect.
-  let modeSwitchReconnect: Mode | null = null;
   let modeRequestInFlight = false;
   let killswitchRequestInFlight = false;
-  const maybeReconnectAfterModeSwitch = (
-    statusMode: Mode,
-    status: ModeAppState,
-  ) => {
-    const target = modeSwitchReconnectTarget(
-      modeSwitchReconnect,
-      statusMode,
-      status,
-      rankContext(status),
-    );
-    if (target === null) return;
-    log(`Reconnecting with Auto after switching to ${statusMode} mode`);
-    void actions.connect(target, true);
-  };
-
   // One shot per launch, like preferredLocation: spent once a session is live or something is ready to connect.
   let startupConnectDone = false;
   const maybeConnectOnStartup = (status: ModeAppState) => {
@@ -900,7 +880,6 @@ export function createAppStore(): AppStoreTuple {
     setScreen: (screen: AppScreen) => setState("currentScreen", screen),
 
     connect: async (targetId: string, auto?: boolean) => {
-      modeSwitchReconnect = null;
       setState("isLoading", true);
       // only for the log line — connecting to an unknown destination is a service-wide no-op
       const selected = state.availableDestinations.find(
@@ -940,7 +919,6 @@ export function createAppStore(): AppStoreTuple {
     },
 
     disconnect: async () => {
-      modeSwitchReconnect = null;
       setState("isLoading", true);
       try {
         await VPNService.disconnect();
@@ -958,7 +936,6 @@ export function createAppStore(): AppStoreTuple {
       if (modeRequestInFlight) return;
       modeRequestInFlight = true;
       const mode: Mode = on ? "bootstrap" : "normal";
-      const sessionUp = isVpnActive(state.vpnStatus, state.targetDestination);
       let response: SetModeResponse | null = null;
       try {
         response = await VPNService.setMode(on);
@@ -968,15 +945,10 @@ export function createAppStore(): AppStoreTuple {
         logError(message);
         setState("error", message);
       }
-      const outcome = modeRequestOutcome(
-        mode,
-        response,
-        sessionUp,
-        modeSwitchReconnect,
-      );
-      modeSwitchReconnect = outcome.reconnect;
       try {
-        if (outcome.saveSetting) await settingsActions.setBootstrapMode(on);
+        if (modeRequestSavesSetting(response)) {
+          await settingsActions.setBootstrapMode(on);
+        }
       } finally {
         modeRequestInFlight = false;
       }
