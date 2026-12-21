@@ -5,6 +5,7 @@ import type {
 } from "@src/services/vpnService.ts";
 import {
   blocksForConnect,
+  createLockdownGate,
   killswitchNotice,
   LOCKDOWN_ACTIVE,
 } from "./killswitch.ts";
@@ -87,5 +88,44 @@ describe("killswitchNotice", () => {
     });
     expect(notice?.text).toContain("cannot read its saved protection state");
     expect(notice?.variant).toBe("critical");
+  });
+});
+
+describe("createLockdownGate", () => {
+  const gateWithLog = () => {
+    const sent: boolean[] = [];
+    return { sent, gate: createLockdownGate((on) => sent.push(on)) };
+  };
+
+  it("asks before switching lockdown on and sends only after the confirm", () => {
+    const { sent, gate } = gateWithLog();
+    gate.request(true);
+    expect(gate.asking()).toBe(true);
+    expect(sent).toEqual([]);
+
+    gate.confirm();
+    expect(gate.asking()).toBe(false);
+    expect(sent).toEqual([true]);
+  });
+
+  it("sends nothing when the user goes back", () => {
+    const { sent, gate } = gateWithLog();
+    gate.request(true);
+    gate.cancel();
+    expect(gate.asking()).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it("switches lockdown off without asking", () => {
+    const { sent, gate } = gateWithLog();
+    gate.request(false);
+    expect(gate.asking()).toBe(false);
+    expect(sent).toEqual([false]);
+  });
+
+  it("ignores a confirm nobody was asked for", () => {
+    const { sent, gate } = gateWithLog();
+    gate.confirm();
+    expect(sent).toEqual([]);
   });
 });

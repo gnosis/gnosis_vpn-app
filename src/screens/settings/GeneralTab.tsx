@@ -14,11 +14,13 @@ import {
   isVpnActive,
 } from "@src/utils/destinations.ts";
 import { logBundleFileName } from "@src/utils/logBundle.ts";
+import { createLockdownGate } from "@src/utils/killswitch.ts";
 import { logInfo, logWarn } from "@src/utils/appLog.ts";
 import { Dropdown } from "@src/components/common/Dropdown.tsx";
 import SegmentedControl from "@src/components/common/SegmentedControl.tsx";
 import ExportLogsModal from "@src/components/ExportLogsModal.tsx";
 import ModeSwitchModal from "@src/components/settings/ModeSwitchModal.tsx";
+import LockdownConfirmModal from "@src/components/settings/LockdownConfirmModal.tsx";
 import BackIcon from "@src/components/icons/BackIcon.tsx";
 import AccountId from "@src/components/settings/AccountId.tsx";
 import {
@@ -163,6 +165,9 @@ export default function GeneralTab(
     return appState.runMode === null || stateUnreadable;
   };
   const killswitchSettings = () => appState.killswitch.settings;
+  const lockdownGate = createLockdownGate((on) =>
+    void appActions.setKillswitch({ lockdown: on })
+  );
 
   // an error seen here stays here; one from an export still running shows on return
   onCleanup(() => setExportError(null));
@@ -208,9 +213,14 @@ export default function GeneralTab(
             label="Lockdown-Mode"
             checked={killswitchSettings().lockdown}
             disabled={killswitchLocked()}
-            onChange={(on) => void appActions.setKillswitch({ lockdown: on })}
+            onChange={lockdownGate.request}
           />
         </SettingsRow>
+        <LockdownConfirmModal
+          open={lockdownGate.asking()}
+          onConfirm={lockdownGate.confirm}
+          onClose={lockdownGate.cancel}
+        />
         <SettingsRow
           title="LAN lockdown"
           description="Block devices on the local network, such as printers, outside the VPN."

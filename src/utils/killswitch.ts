@@ -1,3 +1,4 @@
+import { type Accessor, createSignal } from "solid-js";
 import type {
   KillswitchPolicy,
   KillswitchStatus,
@@ -51,4 +52,33 @@ export function killswitchNotice(
     };
   }
   return null;
+}
+
+export interface LockdownGate {
+  // True while the confirm dialog is up.
+  asking: Accessor<boolean>;
+  request: (on: boolean) => void;
+  confirm: () => void;
+  cancel: () => void;
+}
+
+/** Lockdown on waits for the user's confirm; lockdown off goes straight to the service. */
+export function createLockdownGate(send: (on: boolean) => void): LockdownGate {
+  const [asking, setAsking] = createSignal(false);
+  return {
+    asking,
+    request: (on) => {
+      if (on) {
+        setAsking(true);
+        return;
+      }
+      send(false);
+    },
+    confirm: () => {
+      if (!asking()) return;
+      setAsking(false);
+      send(true);
+    },
+    cancel: () => setAsking(false),
+  };
 }
