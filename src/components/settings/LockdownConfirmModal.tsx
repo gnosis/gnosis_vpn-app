@@ -49,13 +49,13 @@ export default function LockdownConfirmModal(props: {
         >
           <p>
             <span class="font-semibold text-text-primary">Attention:</span>{" "}
-            enabling this will always require a Gnosis VPN connection to reach
-            the internet.
+            With Lockdown-Mode on, you reach the internet only through Gnosis
+            VPN.
           </p>
           <p>
-            This setting also blocks the internet after you click Disconnect or
-            Quit, and while Gnosis VPN is not running. Only switching
-            Lockdown-Mode off or uninstalling Gnosis VPN lifts the block.
+            After Disconnect or Quit, the internet stays blocked. Connecting or
+            switching <span class="whitespace-nowrap">Lockdown-Mode</span>{" "}
+            off allows traffic again.
           </p>
         </div>
         <div class="flex w-full gap-2 pt-1">
