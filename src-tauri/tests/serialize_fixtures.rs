@@ -2,7 +2,7 @@ use gnosis_vpn_app_lib::settings::{Settings, SortOrder, ThemePreference, UpdateC
 use gnosis_vpn_app_lib::toolkit::{CheckOutcome, CheckResult, EndOfLife, Manifest, ToolkitInfo};
 use gnosis_vpn_app_lib::traffic::{Bytes, CaptureStatus, Endpoint, Frame, FrameResponse};
 use gnosis_vpn_app_lib::types;
-use gnosis_vpn_app_lib::update_install::InstallStatus;
+use gnosis_vpn_app_lib::update_install::{InstallSnapshot, InstallStatus};
 use gnosis_vpn_ipc as ipc;
 use gnosis_vpn_ipc::{
     Address, ApiVersion, Balance, BalanceRecommendation, Balances, Capacity, CapacityAllocations,
@@ -981,11 +981,6 @@ fn generate_fixtures() {
     // update-install-status event payloads (see updateInstall.test.ts)
     write(
         &fixtures_dir,
-        "install_status_checking.json",
-        &InstallStatus::Checking,
-    );
-    write(
-        &fixtures_dir,
         "install_status_downloading.json",
         &InstallStatus::Downloading { percent: None },
     );
@@ -993,6 +988,13 @@ fn generate_fixtures() {
         &fixtures_dir,
         "install_status_downloading_progress.json",
         &InstallStatus::Downloading { percent: Some(34) },
+    );
+    write(
+        &fixtures_dir,
+        "install_status_downloaded.json",
+        &InstallStatus::Downloaded {
+            version: "0.78.0".to_string(),
+        },
     );
     write(
         &fixtures_dir,
@@ -1012,6 +1014,26 @@ fn generate_fixtures() {
         &InstallStatus::Failed {
             stage: "Download".to_string(),
             error: "connection reset".to_string(),
+        },
+    );
+    write(
+        &fixtures_dir,
+        "install_snapshot_idle.json",
+        &InstallSnapshot {
+            status: None,
+            downloaded: None,
+        },
+    );
+    // a cancelled password dialog: the download stays installable
+    write(
+        &fixtures_dir,
+        "install_snapshot_downloaded.json",
+        &InstallSnapshot {
+            status: Some(InstallStatus::Failed {
+                stage: "Authorization".to_string(),
+                error: "Cancelled".to_string(),
+            }),
+            downloaded: Some("0.78.0".to_string()),
         },
     );
 

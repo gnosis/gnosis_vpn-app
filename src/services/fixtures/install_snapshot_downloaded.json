@@ -1,0 +1,8 @@
+{
+  "status": {
+    "kind": "Failed",
+    "stage": "Authorization",
+    "error": "Cancelled"
+  },
+  "downloaded": "0.78.0"
+}

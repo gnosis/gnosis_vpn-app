@@ -63,14 +63,45 @@
     setTimeout(() => fireEvent("status", step.status), step.delay);
   }
 
-  // update-install flow (macOS): install_update replays fixture.installScript or this default
-  // as update-install-status events, as the Rust command streams the binary's NDJSON phases.
-  const defaultInstallScript = [
-    { delay: 100, status: { kind: "Checking" } },
-    { delay: 400, status: { kind: "Downloading" } },
-    { delay: 1500, status: { kind: "Installing" } },
-    { delay: 2500, status: { kind: "Completed", new_version: "9.9.9" } },
+  // update flow (macOS): download_update and install_update replay fixture.downloadScript /
+  // installScript or these defaults as update-install-status events, each a
+  // {status, downloaded} snapshot as the Rust commands broadcast them.
+  const offeredVersion = () =>
+    settings.lastCheckOutcome?.release?.version ?? "9.9.9";
+  const defaultDownloadScript = () => [
+    { delay: 100, status: { kind: "Downloading" } },
+    { delay: 600, status: { kind: "Downloading", percent: 34 } },
+    { delay: 1100, status: { kind: "Downloading", percent: 78 } },
+    {
+      delay: 1600,
+      status: { kind: "Downloaded", version: offeredVersion() },
+    },
   ];
+  const defaultInstallScript = () => [
+    { delay: 100, status: { kind: "Installing" } },
+    {
+      delay: 2000,
+      status: { kind: "Completed", new_version: offeredVersion() },
+    },
+  ];
+  // Rust drops the download when the install refused the file; a step's own `downloaded` says so here.
+  const installSnapshot = fixture.installStatus ??
+    { status: null, downloaded: null };
+  const replayUpdaterRun = (script) => {
+    for (const step of script) {
+      setTimeout(() => {
+        installSnapshot.status = step.status;
+        if ("downloaded" in step) installSnapshot.downloaded = step.downloaded;
+        else if (step.status.kind === "Downloaded") {
+          installSnapshot.downloaded = step.status.version;
+        } else if (step.status.kind === "Completed") {
+          installSnapshot.downloaded = null;
+        }
+        fireEvent("update-install-status", { ...installSnapshot });
+      }, step.delay);
+    }
+    return null;
+  };
 
   // traffic_frame cycles through fixture.traffic.frames so a multi-frame fixture animates the globe.
   const traffic = fixture.traffic ?? {};
@@ -123,7 +154,7 @@
     }),
     get_render_profile: () =>
       fixture.renderProfile ?? { softwareRendering: false, cpuCores: 8 },
-    get_install_status: () => fixture.installStatus ?? null,
+    get_install_status: () => ({ ...installSnapshot }),
     take_settings_target: () => {
       const target = pendingSettingsTarget;
       pendingSettingsTarget = null;
@@ -175,15 +206,10 @@
           : fixture.cached_state?.service_info?.package_version ?? null,
       };
     },
-    install_update: () => {
-      for (const step of fixture.installScript ?? defaultInstallScript) {
-        setTimeout(
-          () => fireEvent("update-install-status", step.status),
-          step.delay,
-        );
-      }
-      return null;
-    },
+    download_update: () =>
+      replayUpdaterRun(fixture.downloadScript ?? defaultDownloadScript()),
+    install_update: () =>
+      replayUpdaterRun(fixture.installScript ?? defaultInstallScript()),
     // Resolves after checkUpdateDelayMs with fixture.checkUpdateResult ({channel, outcome,
     // manifest}), else an UpToDate wrapper; checkUpdateError (e.g. "VpnNotConnected") rejects.
     check_update: () =>

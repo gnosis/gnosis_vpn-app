@@ -53,7 +53,7 @@ use tray::{
 };
 use types::ConnectionState;
 use types::{BalanceResponse, NamedStatus};
-use update_install::{UpdateInstallState, get_install_status, install_update};
+use update_install::{UpdateInstallState, download_update, get_install_status, install_update};
 
 pub(crate) struct HeartbeatHandle(pub(crate) Mutex<Option<tauri::async_runtime::JoinHandle<()>>>);
 
@@ -313,7 +313,7 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if event.id.as_ref() == tray::APP_MENU_QUIT_ID {
                 tracing::info!(target: "window", "app menu quit requested");
-                app.exit(0);
+                quit::request(app);
             }
         })
         .setup(|app| {
@@ -398,7 +398,7 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "quit" => {
                         tracing::info!(target: "tray", "quit requested");
-                        app.exit(0);
+                        quit::request(app);
                     }
                     "show" => {
                         tracing::info!(target: "tray", "toggle main window");
@@ -631,6 +631,7 @@ pub fn run() {
             update_settings,
             get_platform,
             get_system_info,
+            download_update,
             install_update,
             get_install_status,
             take_settings_target,
