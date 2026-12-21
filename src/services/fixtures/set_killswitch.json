@@ -1,0 +1,5 @@
+{
+  "lockdown": true,
+  "lan_lockdown": true,
+  "allow_tailnet": true
+}

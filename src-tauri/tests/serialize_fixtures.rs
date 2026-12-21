@@ -5,13 +5,13 @@ use gnosis_vpn_app_lib::types;
 use gnosis_vpn_app_lib::update_install::InstallStatus;
 use gnosis_vpn_ipc as ipc;
 use gnosis_vpn_ipc::{
-    Address, ApiVersion, Balance, BalanceRecommendation, Balances, Capacity, CapacityAllocations,
-    ChannelMaintenance, Connection, Destination, DestinationSource, DestinationStatus, ExitQuality,
-    ExitTrafficFunds, ExitVersions, FundingLevel, FundingStatus, Geo, GeoSource, Health, Hops,
-    LoadAvg, Meta, Overrides, ProbeResponse, ProbeState, ProbeView, QualityInput, QualityInputKind,
-    QuickProbeCheck, QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView,
-    RunMode, Slots, StartupIssue, StartupIssueKind, Status, UnprobeResponse, WarmupStage, WxHopr,
-    XDai,
+    Address, ApiVersion, Balance, BalanceRecommendation, Balances, BlockReason, Capacity,
+    CapacityAllocations, ChannelMaintenance, Connection, Destination, DestinationSource,
+    DestinationStatus, ExitQuality, ExitTrafficFunds, ExitVersions, FundingLevel, FundingStatus,
+    Geo, GeoSource, Health, Hops, KillswitchSettings, KillswitchStatus, LoadAvg, Meta, Overrides,
+    Policy, ProbeResponse, ProbeState, ProbeView, QualityInput, QualityInputKind, QuickProbeCheck,
+    QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView, RunMode, Slots,
+    StartupIssue, StartupIssueKind, Status, UnprobeResponse, WarmupStage, WxHopr, XDai,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -153,6 +153,7 @@ fn status_base(run_mode: RunMode) -> Status {
         mode: ipc::Mode::Normal,
         bootstrap_available: false,
         other_vpns: vec![],
+        killswitch: KillswitchStatus::default(),
     }
 }
 
@@ -424,6 +425,88 @@ fn generate_fixtures() {
             },
         }),
     );
+
+    let lockdown_settings = KillswitchSettings {
+        lockdown: true,
+        lan_lockdown: true,
+        allow_tailnet: true,
+    };
+    write_status(
+        &fixtures_dir,
+        "status_lockdown_blocked.json",
+        Status {
+            killswitch: KillswitchStatus {
+                policy: Policy::Blocked {
+                    reason: BlockReason::Lockdown,
+                },
+                settings: lockdown_settings,
+            },
+            ..status_base(running())
+        },
+    );
+    write_status(
+        &fixtures_dir,
+        "status_lockdown_reconnecting.json",
+        Status {
+            killswitch: KillswitchStatus {
+                policy: Policy::Connecting,
+                settings: lockdown_settings,
+            },
+            ..status_with_connection(Connection::Reconnecting {
+                destination: "test-exit".into(),
+                since: SystemTime::UNIX_EPOCH,
+                phase: None,
+                step: None,
+                issue: None,
+            })
+        },
+    );
+    // No worker runs while root holds the block, so the status is root's offline one.
+    write_status(
+        &fixtures_dir,
+        "status_blocked_reconnecting.json",
+        Status {
+            target: Some("test-exit".into()),
+            killswitch: KillswitchStatus {
+                policy: Policy::Blocked {
+                    reason: BlockReason::Reconnecting,
+                },
+                settings: KillswitchSettings::default(),
+            },
+            ..status_base(RunMode::Restarting)
+        },
+    );
+    write_status(
+        &fixtures_dir,
+        "status_worker_failed.json",
+        Status {
+            target: Some("test-exit".into()),
+            killswitch: KillswitchStatus {
+                policy: Policy::Blocked {
+                    reason: BlockReason::WorkerFailed {
+                        error: "worker exited with code 73".into(),
+                    },
+                },
+                settings: KillswitchSettings::default(),
+            },
+            ..status_base(RunMode::NotRunning)
+        },
+    );
+    write_status(
+        &fixtures_dir,
+        "status_state_unreadable.json",
+        Status {
+            killswitch: KillswitchStatus {
+                policy: Policy::Blocked {
+                    reason: BlockReason::StateUnreadable,
+                },
+                settings: KillswitchSettings::default(),
+            },
+            ..status_base(RunMode::NotRunning)
+        },
+    );
+    // As the set_killswitch command hands it on: the settings alone.
+    write(&fixtures_dir, "set_killswitch.json", &lockdown_settings);
 
     // A reconnect with no attempt in flight: the daemon holds the target and waits on route health.
     write_status(

@@ -179,6 +179,7 @@ mod tests {
             mode: ipc::Mode::Normal,
             bootstrap_available: false,
             other_vpns: vec![],
+            killswitch: ipc::KillswitchStatus::default(),
         }
         .into()
     }

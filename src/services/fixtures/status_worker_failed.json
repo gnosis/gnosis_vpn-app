@@ -1,0 +1,35 @@
+{
+  "run_mode": {
+    "type": "not_running"
+  },
+  "destinations": [],
+  "target": "test-exit",
+  "connection": {
+    "type": "disconnected"
+  },
+  "disconnecting": [],
+  "probes": [],
+  "pix_chunk_bytes": null,
+  "pix_price_per_byte": "1000000000",
+  "recent": [],
+  "mode": {
+    "type": "normal"
+  },
+  "bootstrap_available": false,
+  "other_vpns": [],
+  "killswitch": {
+    "policy": {
+      "type": "blocked",
+      "reason": {
+        "type": "worker_failed",
+        "error": "worker exited with code 73"
+      }
+    },
+    "settings": {
+      "lockdown": false,
+      "lan_lockdown": false,
+      "allow_tailnet": false
+    }
+  },
+  "exit_names": {}
+}

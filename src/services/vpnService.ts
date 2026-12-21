@@ -402,6 +402,42 @@ export const SetModeResponseSchema = unitVariant([
 ]);
 export type SetModeResponse = z.infer<typeof SetModeResponseSchema>;
 
+export const BlockReasonSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("lockdown") }),
+  // A connect is still in force while no worker serves it yet.
+  z.object({ type: z.literal("reconnecting") }),
+  // Only Disconnect or a new start helps; the service does not retry.
+  z.object({ type: z.literal("worker_failed"), error: z.string() }),
+  // Only Disconnect lifts the block and rewrites the state.
+  z.object({ type: z.literal("state_unreadable") }),
+]);
+export type BlockReason = z.infer<typeof BlockReasonSchema>;
+
+// The firewall policy the service holds; blocked lets nothing but the service itself out.
+export const KillswitchPolicySchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("off") }),
+  z.object({ type: z.literal("blocked"), reason: BlockReasonSchema }),
+  z.object({ type: z.literal("connecting") }),
+  z.object({ type: z.literal("connected") }),
+]);
+export type KillswitchPolicy = z.infer<typeof KillswitchPolicySchema>;
+
+export const KillswitchSettingsSchema = z.object({
+  // Blocked instead of off while disconnected.
+  lockdown: z.boolean(),
+  // No LAN access outside the tunnel.
+  lan_lockdown: z.boolean(),
+  // Tailnet traffic passes next to an up tunnel.
+  allow_tailnet: z.boolean(),
+});
+export type KillswitchSettings = z.infer<typeof KillswitchSettingsSchema>;
+
+export const KillswitchStatusSchema = z.object({
+  policy: KillswitchPolicySchema,
+  settings: KillswitchSettingsSchema,
+});
+export type KillswitchStatus = z.infer<typeof KillswitchStatusSchema>;
+
 export const DisconnectResponseSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("disconnecting"),
@@ -673,6 +709,7 @@ export const StatusResponseSchema = z.object({
   bootstrap_available: z.boolean(),
   // Another VPN's up tunnels; the service refuses a first connect while any is listed.
   other_vpns: z.array(z.string()),
+  killswitch: KillswitchStatusSchema,
   exit_names: z.record(z.string(), ExitNamesSchema)
     .transform((names) => new Map(Object.entries(names))),
 }).transform(({ exit_names, ...status }, ctx) => {
@@ -872,6 +909,27 @@ export class VPNService {
         VPNService.logZodIssues("set mode response", error);
       }
       throw new Error(`Set mode error: ${error}`);
+    }
+  }
+
+  /** Changes only the settings given; resolves to all of them as the service now holds them. */
+  static async setKillswitch(
+    change: Partial<KillswitchSettings>,
+  ): Promise<KillswitchSettings> {
+    let rawRes;
+    try {
+      rawRes = await invoke("set_killswitch", {
+        lockdown: change.lockdown ?? null,
+        lanLockdown: change.lan_lockdown ?? null,
+        allowTailnet: change.allow_tailnet ?? null,
+      });
+      return KillswitchSettingsSchema.parse(rawRes);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        console.error("Issues with KillswitchSettingsSchema", rawRes);
+        VPNService.logZodIssues("set killswitch response", error);
+      }
+      throw new Error(`Set killswitch error: ${error}`);
     }
   }
 

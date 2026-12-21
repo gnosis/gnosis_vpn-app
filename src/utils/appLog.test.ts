@@ -45,6 +45,10 @@ function status(target: string | null): StatusResponse {
     mode: "normal",
     bootstrap_available: false,
     other_vpns: [],
+    killswitch: {
+      policy: { type: "off" },
+      settings: { lockdown: false, lan_lockdown: false, allow_tailnet: false },
+    },
     probes: [],
   };
 }

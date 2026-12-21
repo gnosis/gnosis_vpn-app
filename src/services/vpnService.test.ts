@@ -72,6 +72,12 @@ import balanceResponseWithIssues from "./fixtures/balance_response_with_issues.j
 import balanceResponseWithRefillShortfall from "./fixtures/balance_response_with_refill_shortfall.json";
 import balanceResponseWithCapacity from "./fixtures/balance_response_with_capacity.json";
 import serviceInfo from "./fixtures/service_info.json";
+import statusLockdownBlocked from "./fixtures/status_lockdown_blocked.json";
+import statusLockdownReconnecting from "./fixtures/status_lockdown_reconnecting.json";
+import statusBlockedReconnecting from "./fixtures/status_blocked_reconnecting.json";
+import statusWorkerFailed from "./fixtures/status_worker_failed.json";
+import statusStateUnreadable from "./fixtures/status_state_unreadable.json";
+import setKillswitchResponse from "./fixtures/set_killswitch.json";
 
 const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
@@ -124,6 +130,44 @@ describe("StatusResponseSchema", () => {
       country: "nl",
       source: { type: "announced_ip" },
     });
+  });
+
+  it("reads the killswitch policy, its block reason and the settings", () => {
+    const running = StatusResponseSchema.parse(statusRunning).killswitch;
+    expect(running.policy).toEqual({ type: "off" });
+    expect(running.settings).toEqual({
+      lockdown: false,
+      lan_lockdown: false,
+      allow_tailnet: false,
+    });
+
+    const lockdown = StatusResponseSchema.parse(statusLockdownBlocked)
+      .killswitch;
+    expect(lockdown.policy).toEqual({
+      type: "blocked",
+      reason: { type: "lockdown" },
+    });
+    expect(lockdown.settings).toEqual({
+      lockdown: true,
+      lan_lockdown: true,
+      allow_tailnet: true,
+    });
+
+    expect(
+      StatusResponseSchema.parse(statusLockdownReconnecting).killswitch.policy,
+    ).toEqual({ type: "connecting" });
+    expect(
+      StatusResponseSchema.parse(statusBlockedReconnecting).killswitch.policy,
+    ).toEqual({ type: "blocked", reason: { type: "reconnecting" } });
+    expect(
+      StatusResponseSchema.parse(statusWorkerFailed).killswitch.policy,
+    ).toEqual({
+      type: "blocked",
+      reason: { type: "worker_failed", error: "worker exited with code 73" },
+    });
+    expect(
+      StatusResponseSchema.parse(statusStateUnreadable).killswitch.policy,
+    ).toEqual({ type: "blocked", reason: { type: "state_unreadable" } });
   });
 
   it("parses PreparingSafe run_mode", () => {
@@ -598,5 +642,22 @@ describe("getLogUploaderWebsiteUrl", () => {
     await expect(VPNService.getLogUploaderWebsiteUrl()).rejects.toThrow(
       /state not managed/,
     );
+  });
+});
+
+describe("VPNService.setKillswitch", () => {
+  it("sends only the changed setting and reads back all of them", async () => {
+    invokeMock.mockResolvedValueOnce(setKillswitchResponse);
+    const settings = await VPNService.setKillswitch({ lan_lockdown: true });
+    expect(invokeMock).toHaveBeenCalledWith("set_killswitch", {
+      lockdown: null,
+      lanLockdown: true,
+      allowTailnet: null,
+    });
+    expect(settings).toEqual({
+      lockdown: true,
+      lan_lockdown: true,
+      allow_tailnet: true,
+    });
   });
 });

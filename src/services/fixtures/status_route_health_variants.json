@@ -872,6 +872,16 @@
   },
   "bootstrap_available": false,
   "other_vpns": [],
+  "killswitch": {
+    "policy": {
+      "type": "off"
+    },
+    "settings": {
+      "lockdown": false,
+      "lan_lockdown": false,
+      "allow_tailnet": false
+    }
+  },
   "exit_names": {
     "pinned-exit": {
       "display_name": "pinned-exit",

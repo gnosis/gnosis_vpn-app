@@ -160,6 +160,30 @@ pub async fn set_mode(
     Ok(resp)
 }
 
+/// Changes only the killswitch settings given; the service answers with all of them as now in force.
+#[tauri::command]
+pub async fn set_killswitch(
+    lockdown: Option<bool>,
+    lan_lockdown: Option<bool>,
+    allow_tailnet: Option<bool>,
+    polling_state: State<'_, Mutex<StatusPollingHandle>>,
+) -> Result<ipc::KillswitchSettings, String> {
+    tracing::info!(target: "status", ?lockdown, ?lan_lockdown, ?allow_tailnet, "killswitch change requested");
+    let resp = on_socket(move |p| ipc::set_killswitch(p, lockdown, lan_lockdown, allow_tailnet))
+        .await
+        .map_err(|e| {
+            tracing::warn!(target: "status", error = %e, "killswitch change failed");
+            e.to_string()
+        })?;
+    match polling_state.lock() {
+        Ok(guard) => guard.trigger.notify_one(),
+        Err(e) => {
+            tracing::warn!(target: "status", error = %e, "cannot trigger status poll after killswitch change")
+        }
+    }
+    Ok(resp)
+}
+
 /// Points the daemon's user probe session at `id`; results arrive through the status poll.
 #[tauri::command]
 pub async fn probe(id: String) -> Result<ipc::ProbeResponse, String> {
@@ -1153,6 +1177,7 @@ mod tests {
             mode: ipc::Mode::Normal,
             bootstrap_available: false,
             other_vpns: vec![],
+            killswitch: ipc::KillswitchStatus::default(),
         }
     }
 

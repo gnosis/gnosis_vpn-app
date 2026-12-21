@@ -22,6 +22,8 @@ import {
   type DestinationState,
   type Disconnecting,
   IN_USE_BY_OTHER_USER_ERROR,
+  type KillswitchSettings,
+  type KillswitchStatus,
   type Mode,
   type ProbeView,
   type RunMode,
@@ -127,6 +129,8 @@ export interface AppState {
   bootstrapAvailable: boolean;
   // Another VPN's up tunnels; Connect is refused while any is listed.
   otherVpns: string[];
+  // The service's firewall policy and settings; the settings switches show these.
+  killswitch: KillswitchStatus;
   balance: BalanceResponse | null;
   // The installed package version everything update-facing keys off: the toolkit's
   // read of the version file, falling back to the daemon's for older installs.
@@ -144,6 +148,8 @@ type AppActions = {
   disconnect: () => Promise<void>;
   // Switches the service's mode and, if a session was up, reconnects with Auto in the new one.
   setBootstrapMode: (on: boolean) => Promise<void>;
+  // Sends only the given settings; the switches then show what the service answers.
+  setKillswitch: (change: Partial<KillswitchSettings>) => Promise<void>;
   destinationListOpened: () => void;
   // The pointer rests on this exit's row in the list, or left it (null).
   exitHovered: (id: string | null) => void;
@@ -195,6 +201,10 @@ function initialState(): AppState {
     serviceMode: "normal",
     bootstrapAvailable: false,
     otherVpns: [],
+    killswitch: {
+      policy: { type: "off" },
+      settings: { lockdown: false, lan_lockdown: false, allow_tailnet: false },
+    },
     balance: null,
     packageVersion: null,
     toolkit: { status: "unknown", version: null, packageVersion: null },
@@ -473,6 +483,7 @@ export function createAppStore(): AppStoreTuple {
     setState("serviceMode", response.mode);
     setState("bootstrapAvailable", response.bootstrap_available);
     setState("otherVpns", reconcile(response.other_vpns));
+    setState("killswitch", reconcile(response.killswitch));
     setState("connection", reconcile(response.connection));
     setState("disconnecting", reconcile(response.disconnecting));
     setState("probes", reconcile(response.probes));
@@ -600,6 +611,7 @@ export function createAppStore(): AppStoreTuple {
   // The mode a switch that ended a session went to; cleared by the reconnect or any connect or disconnect.
   let modeSwitchReconnect: Mode | null = null;
   let modeRequestInFlight = false;
+  let killswitchRequestInFlight = false;
   const maybeReconnectAfterModeSwitch = (
     statusMode: Mode,
     status: ModeAppState,
@@ -964,6 +976,23 @@ export function createAppStore(): AppStoreTuple {
         if (outcome.saveSetting) await settingsActions.setBootstrapMode(on);
       } finally {
         modeRequestInFlight = false;
+      }
+    },
+
+    setKillswitch: async (change: Partial<KillswitchSettings>) => {
+      // An older answer landing after a newer one would show stale switches.
+      if (killswitchRequestInFlight) return;
+      killswitchRequestInFlight = true;
+      try {
+        const settings = await VPNService.setKillswitch(change);
+        log(`Killswitch settings now ${JSON.stringify(settings)}`);
+        setState("killswitch", "settings", reconcile(settings));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logError(message);
+        setState("error", message);
+      } finally {
+        killswitchRequestInFlight = false;
       }
     },
 

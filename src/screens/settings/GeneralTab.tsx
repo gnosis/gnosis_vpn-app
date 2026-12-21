@@ -155,6 +155,15 @@ export default function GeneralTab(
     setConfirmBootstrap(null);
     if (on !== null) void appActions.setBootstrapMode(on);
   };
+  // Root refuses changes it could not persist over an unreadable state; only Disconnect rewrites it.
+  const killswitchLocked = () => {
+    const policy = appState.killswitch.policy;
+    const stateUnreadable = policy.type === "blocked" &&
+      policy.reason.type === "state_unreadable";
+    return appState.runMode === null || stateUnreadable;
+  };
+  const killswitchSettings = () => appState.killswitch.settings;
+
   // an error seen here stays here; one from an export still running shows on return
   onCleanup(() => setExportError(null));
 
@@ -191,6 +200,41 @@ export default function GeneralTab(
             onClose={() => setConfirmBootstrap(null)}
           />
         </Show>
+        <SettingsRow
+          title="Lockdown-Mode"
+          description="Block internet when not connected to VPN."
+        >
+          <Switch
+            label="Lockdown-Mode"
+            checked={killswitchSettings().lockdown}
+            disabled={killswitchLocked()}
+            onChange={(on) => void appActions.setKillswitch({ lockdown: on })}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title="LAN lockdown"
+          description="Block devices on the local network, such as printers, outside the VPN."
+        >
+          <Switch
+            label="LAN lockdown"
+            checked={killswitchSettings().lan_lockdown}
+            disabled={killswitchLocked()}
+            onChange={(on) =>
+              void appActions.setKillswitch({ lan_lockdown: on })}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title="Allow Tailscale"
+          description="Reach your tailnet next to the VPN while connected."
+        >
+          <Switch
+            label="Allow Tailscale"
+            checked={killswitchSettings().allow_tailnet}
+            disabled={killswitchLocked()}
+            onChange={(on) =>
+              void appActions.setKillswitch({ allow_tailnet: on })}
+          />
+        </SettingsRow>
       </SettingsCard>
 
       <SettingsHeading>App Settings</SettingsHeading>

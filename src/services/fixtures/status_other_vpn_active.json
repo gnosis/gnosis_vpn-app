@@ -24,5 +24,15 @@
   "other_vpns": [
     "tailscale0"
   ],
+  "killswitch": {
+    "policy": {
+      "type": "off"
+    },
+    "settings": {
+      "lockdown": false,
+      "lan_lockdown": false,
+      "allow_tailnet": false
+    }
+  },
   "exit_names": {}
 }
