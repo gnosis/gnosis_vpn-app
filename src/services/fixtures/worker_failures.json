@@ -1,0 +1,19 @@
+[
+  {
+    "type": "data_unavailable"
+  },
+  {
+    "type": "identity_rejected"
+  },
+  {
+    "type": "invalid_config",
+    "exit_code": 78
+  },
+  {
+    "type": "start_failed"
+  },
+  {
+    "type": "other",
+    "exit_code": 1
+  }
+]

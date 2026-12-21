@@ -33,7 +33,8 @@
       "lockdown": true,
       "lan_lockdown": true,
       "allow_tailnet": true
-    }
+    },
+    "tailscale_installed": false
   },
   "exit_names": {}
 }

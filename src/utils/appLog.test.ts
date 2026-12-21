@@ -48,6 +48,7 @@ function status(target: string | null): StatusResponse {
     killswitch: {
       policy: { type: "off" },
       settings: { lockdown: false, lan_lockdown: false, allow_tailnet: false },
+      tailscale_installed: false,
     },
     probes: [],
   };

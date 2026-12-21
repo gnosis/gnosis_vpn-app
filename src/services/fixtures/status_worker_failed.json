@@ -22,14 +22,17 @@
       "type": "blocked",
       "reason": {
         "type": "worker_failed",
-        "error": "worker exited with code 73"
+        "cause": {
+          "type": "data_unavailable"
+        }
       }
     },
     "settings": {
       "lockdown": false,
       "lan_lockdown": false,
       "allow_tailnet": false
-    }
+    },
+    "tailscale_installed": false
   },
   "exit_names": {}
 }

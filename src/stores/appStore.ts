@@ -204,6 +204,7 @@ function initialState(): AppState {
     killswitch: {
       policy: { type: "off" },
       settings: { lockdown: false, lan_lockdown: false, allow_tailnet: false },
+      tailscale_installed: false,
     },
     balance: null,
     packageVersion: null,

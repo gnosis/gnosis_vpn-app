@@ -11,7 +11,8 @@ use gnosis_vpn_ipc::{
     Geo, GeoSource, Health, Hops, KillswitchSettings, KillswitchStatus, LoadAvg, Meta, Overrides,
     Policy, ProbeResponse, ProbeState, ProbeView, QualityInput, QualityInputKind, QuickProbeCheck,
     QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView, RunMode, Slots,
-    StartupIssue, StartupIssueKind, Status, UnprobeResponse, WarmupStage, WxHopr, XDai,
+    StartupIssue, StartupIssueKind, Status, UnprobeResponse, WarmupStage, WorkerFailure, WxHopr,
+    XDai,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -440,6 +441,7 @@ fn generate_fixtures() {
                     reason: BlockReason::Lockdown,
                 },
                 settings: lockdown_settings,
+                tailscale_installed: false,
             },
             ..status_base(running())
         },
@@ -451,6 +453,7 @@ fn generate_fixtures() {
             killswitch: KillswitchStatus {
                 policy: Policy::Connecting,
                 settings: lockdown_settings,
+                tailscale_installed: false,
             },
             ..status_with_connection(Connection::Reconnecting {
                 destination: "test-exit".into(),
@@ -472,6 +475,7 @@ fn generate_fixtures() {
                     reason: BlockReason::Reconnecting,
                 },
                 settings: KillswitchSettings::default(),
+                tailscale_installed: false,
             },
             ..status_base(RunMode::Restarting)
         },
@@ -484,10 +488,11 @@ fn generate_fixtures() {
             killswitch: KillswitchStatus {
                 policy: Policy::Blocked {
                     reason: BlockReason::WorkerFailed {
-                        error: "worker exited with code 73".into(),
+                        cause: WorkerFailure::DataUnavailable,
                     },
                 },
                 settings: KillswitchSettings::default(),
+                tailscale_installed: false,
             },
             ..status_base(RunMode::NotRunning)
         },
@@ -501,12 +506,25 @@ fn generate_fixtures() {
                     reason: BlockReason::StateUnreadable,
                 },
                 settings: KillswitchSettings::default(),
+                tailscale_installed: false,
             },
             ..status_base(RunMode::NotRunning)
         },
     );
     // As the set_killswitch command hands it on: the settings alone.
     write(&fixtures_dir, "set_killswitch.json", &lockdown_settings);
+    // Every cause the worker-failed banner words on its own.
+    write(
+        &fixtures_dir,
+        "worker_failures.json",
+        &[
+            WorkerFailure::DataUnavailable,
+            WorkerFailure::IdentityRejected,
+            WorkerFailure::InvalidConfig { exit_code: 78 },
+            WorkerFailure::StartFailed,
+            WorkerFailure::Other { exit_code: 1 },
+        ],
+    );
 
     // A reconnect with no attempt in flight: the daemon holds the target and waits on route health.
     write_status(

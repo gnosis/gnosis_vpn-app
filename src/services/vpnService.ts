@@ -402,12 +402,22 @@ export const SetModeResponseSchema = unitVariant([
 ]);
 export type SetModeResponse = z.infer<typeof SetModeResponseSchema>;
 
+// Why the worker cannot run; a respawn would fail the same way. Exit codes are for logs only.
+export const WorkerFailureSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("data_unavailable") }),
+  z.object({ type: z.literal("identity_rejected") }),
+  z.object({ type: z.literal("invalid_config"), exit_code: z.number() }),
+  z.object({ type: z.literal("start_failed") }),
+  z.object({ type: z.literal("other"), exit_code: z.number() }),
+]);
+export type WorkerFailure = z.infer<typeof WorkerFailureSchema>;
+
 export const BlockReasonSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("lockdown") }),
   // A connect is still in force while no worker serves it yet.
   z.object({ type: z.literal("reconnecting") }),
   // Only Disconnect or a new start helps; the service does not retry.
-  z.object({ type: z.literal("worker_failed"), error: z.string() }),
+  z.object({ type: z.literal("worker_failed"), cause: WorkerFailureSchema }),
   // Only Disconnect lifts the block and rewrites the state.
   z.object({ type: z.literal("state_unreadable") }),
 ]);
@@ -435,6 +445,8 @@ export type KillswitchSettings = z.infer<typeof KillswitchSettingsSchema>;
 export const KillswitchStatusSchema = z.object({
   policy: KillswitchPolicySchema,
   settings: KillswitchSettingsSchema,
+  // Tailscale is on disk; says nothing about it running or being logged in.
+  tailscale_installed: z.boolean(),
 });
 export type KillswitchStatus = z.infer<typeof KillswitchStatusSchema>;
 

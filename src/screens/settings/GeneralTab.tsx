@@ -14,7 +14,11 @@ import {
   isVpnActive,
 } from "@src/utils/destinations.ts";
 import { logBundleFileName } from "@src/utils/logBundle.ts";
-import { blocksForConnect, createLockdownGate } from "@src/utils/killswitch.ts";
+import {
+  blocksForConnect,
+  createLockdownGate,
+  tailscaleSwitchIdle,
+} from "@src/utils/killswitch.ts";
 import { logInfo, logWarn } from "@src/utils/appLog.ts";
 import { Dropdown } from "@src/components/common/Dropdown.tsx";
 import SegmentedControl from "@src/components/common/SegmentedControl.tsx";
@@ -32,6 +36,9 @@ import SettingsRow, {
 } from "@src/components/settings/SettingsRow.tsx";
 import Switch from "@src/components/settings/Switch.tsx";
 import { useFunding } from "./useFunding.ts";
+
+const TAILSCALE_PURPOSE =
+  "Lets Tailscale reach your tailnet while Gnosis VPN is connected.";
 
 // Wide enough for "Exporting…".
 const LOG_BUTTON = `${ROW_BUTTON} w-20`;
@@ -168,6 +175,7 @@ export default function GeneralTab(
     return appState.runMode === null || stateUnreadable;
   };
   const killswitchSettings = () => appState.killswitch.settings;
+  const tailscaleUnavailable = () => tailscaleSwitchIdle(appState.killswitch);
   const lockdownGate = createLockdownGate((on) =>
     void appActions.setKillswitch({ lockdown: on })
   );
@@ -238,12 +246,14 @@ export default function GeneralTab(
         </SettingsRow>
         <SettingsRow
           title="Allow Tailscale"
-          description="Reach your tailnet next to the VPN while connected."
+          description={tailscaleUnavailable()
+            ? `${TAILSCALE_PURPOSE} Install Tailscale to use this.`
+            : TAILSCALE_PURPOSE}
         >
           <Switch
             label="Allow Tailscale"
             checked={killswitchSettings().allow_tailnet}
-            disabled={killswitchLocked()}
+            disabled={killswitchLocked() || tailscaleUnavailable()}
             onChange={(on) =>
               void appActions.setKillswitch({ allow_tailnet: on })}
           />

@@ -163,7 +163,7 @@ describe("StatusResponseSchema", () => {
       StatusResponseSchema.parse(statusWorkerFailed).killswitch.policy,
     ).toEqual({
       type: "blocked",
-      reason: { type: "worker_failed", error: "worker exited with code 73" },
+      reason: { type: "worker_failed", cause: { type: "data_unavailable" } },
     });
     expect(
       StatusResponseSchema.parse(statusStateUnreadable).killswitch.policy,

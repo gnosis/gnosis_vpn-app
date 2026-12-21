@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type {
-  KillswitchPolicy,
-  KillswitchSettings,
+import {
+  type KillswitchPolicy,
+  type KillswitchSettings,
+  WorkerFailureSchema,
 } from "@src/services/vpnService.ts";
+import workerFailures from "@src/services/fixtures/worker_failures.json";
 import {
   blocksForConnect,
   createLockdownGate,
   killswitchNotice,
   LOCKDOWN_ACTIVE,
+  tailscaleSwitchIdle,
 } from "./killswitch.ts";
 
 const NO_SETTINGS: KillswitchSettings = {
@@ -20,7 +23,10 @@ const LOCKDOWN: KillswitchSettings = { ...NO_SETTINGS, lockdown: true };
 const blocked = (
   reason: Extract<KillswitchPolicy, { type: "blocked" }>["reason"],
 ): KillswitchPolicy => ({ type: "blocked", reason });
-const workerFailed = blocked({ type: "worker_failed", error: "exit code 73" });
+const workerFailed = blocked({
+  type: "worker_failed",
+  cause: { type: "data_unavailable" },
+});
 const stateUnreadable = blocked({ type: "state_unreadable" });
 const reconnecting = blocked({ type: "reconnecting" });
 const lockdown = blocked({ type: "lockdown" });
@@ -70,15 +76,26 @@ describe("killswitchNotice", () => {
     ).toBe(null);
   });
 
-  it("shows the worker's error and asks for a Disconnect, over lockdown", () => {
+  it("words the worker's failure and asks for a Disconnect, over lockdown", () => {
     const notice = killswitchNotice({
       policy: workerFailed,
       settings: LOCKDOWN,
     });
-    expect(notice?.text).toContain("exit code 73");
+    expect(notice?.text).toContain("Unlock your home folder");
     expect(notice?.text).toContain("disconnect");
     expect(notice?.variant).toBe("critical");
     expect(notice?.dismissable).toBe(false);
+  });
+
+  it("words every failure cause without its exit code", () => {
+    for (const cause of WorkerFailureSchema.array().parse(workerFailures)) {
+      const notice = killswitchNotice({
+        policy: blocked({ type: "worker_failed", cause }),
+        settings: NO_SETTINGS,
+      });
+      expect(notice?.text).toContain("Internet stays blocked");
+      expect(notice?.text).not.toMatch(/\d/);
+    }
   });
 
   it("says the saved state is unreadable, over lockdown", () => {
@@ -127,5 +144,19 @@ describe("createLockdownGate", () => {
     const { sent, gate } = gateWithLog();
     gate.confirm();
     expect(sent).toEqual([]);
+  });
+});
+
+describe("tailscaleSwitchIdle", () => {
+  const status = (installed: boolean, allowed: boolean) => ({
+    policy: { type: "off" } as const,
+    settings: { ...NO_SETTINGS, allow_tailnet: allowed },
+    tailscale_installed: installed,
+  });
+
+  it("greys the switch out only while Tailscale is missing and the allowance is off", () => {
+    expect(tailscaleSwitchIdle(status(false, false))).toBe(true);
+    expect(tailscaleSwitchIdle(status(false, true))).toBe(false);
+    expect(tailscaleSwitchIdle(status(true, false))).toBe(false);
   });
 });

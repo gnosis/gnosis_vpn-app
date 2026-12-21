@@ -443,7 +443,8 @@
             "lockdown": false,
             "lan_lockdown": false,
             "allow_tailnet": false
-          }
+          },
+          "tailscale_installed": true
         },
         "exit_names": {
           "dest-berlin": {

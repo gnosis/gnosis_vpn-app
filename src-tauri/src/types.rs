@@ -264,7 +264,7 @@ mod tests {
             (ipc::BlockReason::Lockdown, "Blocked by Lockdown-Mode"),
             (
                 ipc::BlockReason::WorkerFailed {
-                    error: "exit code 73".into(),
+                    cause: ipc::WorkerFailure::DataUnavailable,
                 },
                 "Blocked: cannot reconnect",
             ),

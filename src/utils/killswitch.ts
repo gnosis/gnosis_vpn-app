@@ -2,6 +2,7 @@ import { type Accessor, createSignal } from "solid-js";
 import type {
   KillswitchPolicy,
   KillswitchStatus,
+  WorkerFailure,
 } from "@src/services/vpnService.ts";
 
 export const LOCKDOWN_ACTIVE = "Lockdown-Mode is active";
@@ -13,6 +14,17 @@ export interface KillswitchNotice {
   dismissable: boolean;
 }
 
+// The app's own words: the service's sentences carry exit codes, which belong in logs.
+const WORKER_FAILURE_TEXT: Record<WorkerFailure["type"], string> = {
+  data_unavailable:
+    "Gnosis VPN cannot access your data. Unlock your home folder, then connect.",
+  identity_rejected:
+    "Gnosis VPN cannot use its identity files: their permissions are wrong.",
+  invalid_config: "Gnosis VPN cannot start with its configuration.",
+  start_failed: "The service could not start Gnosis VPN. Connect to try again.",
+  other: "Gnosis VPN stopped unexpectedly. Connect to try again.",
+};
+
 /** A block that holds a connect the user started; only Disconnect lifts it. */
 export function blocksForConnect(policy: KillswitchPolicy): boolean {
   return policy.type === "blocked" && policy.reason.type !== "lockdown";
@@ -20,15 +32,16 @@ export function blocksForConnect(policy: KillswitchPolicy): boolean {
 
 /** Why traffic is blocked outside a tunnel, or null while nothing is blocked or a plain connect runs. */
 export function killswitchNotice(
-  killswitch: KillswitchStatus,
+  killswitch: Pick<KillswitchStatus, "policy" | "settings">,
 ): KillswitchNotice | null {
   const { policy, settings } = killswitch;
   if (policy.type === "off" || policy.type === "connected") return null;
   const reason = policy.type === "blocked" ? policy.reason : null;
   if (reason?.type === "worker_failed") {
     return {
-      text:
-        `Gnosis VPN cannot reconnect: ${reason.error}. Internet stays blocked until you disconnect.`,
+      text: `${
+        WORKER_FAILURE_TEXT[reason.cause.type]
+      } Internet stays blocked until you disconnect.`,
       variant: "critical",
       dismissable: false,
     };
@@ -52,6 +65,12 @@ export function killswitchNotice(
     };
   }
   return null;
+}
+
+/** Without Tailscale the allowance does nothing; one already on stays switchable so it can be turned off. */
+export function tailscaleSwitchIdle(killswitch: KillswitchStatus): boolean {
+  const allowanceOn = killswitch.settings.allow_tailnet;
+  return !killswitch.tailscale_installed && !allowanceOn;
 }
 
 export interface LockdownGate {

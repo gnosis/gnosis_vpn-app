@@ -1354,7 +1354,7 @@ mod tests {
     fn a_failed_worker_keeps_polling_without_restarting_initialization() {
         let failed = not_running_status(ipc::Policy::Blocked {
             reason: ipc::BlockReason::WorkerFailed {
-                error: "worker exit status: 73".into(),
+                cause: ipc::WorkerFailure::DataUnavailable,
             },
         });
         assert!(worker_failure_blocks(&failed));

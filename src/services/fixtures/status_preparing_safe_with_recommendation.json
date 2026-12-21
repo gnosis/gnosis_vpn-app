@@ -42,7 +42,8 @@
       "lockdown": false,
       "lan_lockdown": false,
       "allow_tailnet": false
-    }
+    },
+    "tailscale_installed": false
   },
   "exit_names": {}
 }
