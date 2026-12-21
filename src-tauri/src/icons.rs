@@ -343,7 +343,10 @@ pub fn determine_app_icon(connection_state: &ConnectionState, level: FundsLevel)
         ConnectionState::Connecting(_) | ConnectionState::Reconnecting(_) => {
             connecting_frames(level).0 // Will be animated by heartbeat
         }
-        ConnectionState::Disconnecting | ConnectionState::Disconnected => match level {
+        // TODO(GNO-672): Blocked borrows the disconnected icon until its glyph is picked from the candidate grid.
+        ConnectionState::Disconnecting
+        | ConnectionState::Disconnected
+        | ConnectionState::Blocked(_) => match level {
             FundsLevel::Sufficient => APP_ICON_DISCONNECTED,
             FundsLevel::Low => APP_ICON_DISCONNECTED_LOW_FUNDS,
             FundsLevel::Empty => APP_ICON_DISCONNECTED_OUT_OF_FUNDS,
@@ -371,7 +374,10 @@ pub fn determine_tray_icon(connection_state: &ConnectionState, level: FundsLevel
             ConnectionState::Connecting(_) | ConnectionState::Reconnecting(_) => {
                 connecting_tray_frames(level).0 // Will be animated by heartbeat
             }
-            ConnectionState::Disconnecting | ConnectionState::Disconnected => match level {
+            // TODO(GNO-672): Blocked borrows the disconnected icon until its glyph is picked from the candidate grid.
+            ConnectionState::Disconnecting
+            | ConnectionState::Disconnected
+            | ConnectionState::Blocked(_) => match level {
                 FundsLevel::Sufficient => TRAY_ICON_LINUX_DISCONNECTED,
                 FundsLevel::Low => TRAY_ICON_LINUX_DISCONNECTED_LOW_FUNDS,
                 FundsLevel::Empty => TRAY_ICON_LINUX_DISCONNECTED_OUT_OF_FUNDS,
@@ -394,7 +400,10 @@ pub fn determine_tray_icon(connection_state: &ConnectionState, level: FundsLevel
             ConnectionState::Connecting(_) | ConnectionState::Reconnecting(_) => {
                 connecting_tray_frames(level).0 // Will be animated by heartbeat
             }
-            ConnectionState::Disconnecting | ConnectionState::Disconnected => match level {
+            // TODO(GNO-672): Blocked borrows the disconnected icon until its glyph is picked from the candidate grid.
+            ConnectionState::Disconnecting
+            | ConnectionState::Disconnected
+            | ConnectionState::Blocked(_) => match level {
                 FundsLevel::Sufficient => TRAY_ICON_DISCONNECTED,
                 FundsLevel::Low => TRAY_ICON_DISCONNECTED_LOW_FUNDS,
                 FundsLevel::Empty => TRAY_ICON_DISCONNECTED_OUT_OF_FUNDS,

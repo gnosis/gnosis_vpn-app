@@ -21,7 +21,7 @@ use crate::platform::{SystemInfo, get_system_info};
 use crate::settings::SettingsStore;
 use crate::toolkit;
 use crate::tray;
-use crate::types::{BalanceResponse, ConnectionState, NamedStatus};
+use crate::types::{BalanceResponse, BlockedBy, ConnectionState, NamedStatus};
 use crate::{AppStateCache, BalancePollingHandle, PollingExit, StatusPollingHandle};
 
 /// Poll cap while the destination list is open; mirrors STATUS_POLL_FAST_MS in docs/destinationMode.md.
@@ -771,11 +771,13 @@ fn reflect_state_in_tray(
         let _ = guard.set_text(conn_state.tray_text());
     };
 
+    // A failed worker's block holds a connect that Quit's disconnect ends; lockdown's outlives Quit.
     let live = matches!(
         conn_state,
         ConnectionState::Connected { .. }
             | ConnectionState::Connecting(_)
             | ConnectionState::Reconnecting(_)
+            | ConnectionState::Blocked(BlockedBy::WorkerFailed | BlockedBy::StateUnreadable)
     );
     let quit_label = tray::quit_label(live);
     let quit_item = app.state::<tray::TrayQuitItem>();
