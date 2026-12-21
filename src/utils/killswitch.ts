@@ -23,7 +23,6 @@ const WORKER_FAILURE_TEXT: Record<WorkerFailure["type"], string> = {
   invalid_config:
     "Gnosis VPN cannot start with its configuration. It retries automatically.",
   start_failed: "Gnosis VPN could not start. It retries automatically.",
-  other: "Gnosis VPN could not start. It retries automatically.",
 };
 
 /** A block that holds a connect the user started; only Disconnect lifts it. */

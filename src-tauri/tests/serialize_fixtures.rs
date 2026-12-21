@@ -526,7 +526,6 @@ fn generate_fixtures() {
             WorkerFailure::IdentityRejected,
             WorkerFailure::InvalidConfig { exit_code: 78 },
             WorkerFailure::StartFailed,
-            WorkerFailure::Other { exit_code: 1 },
         ],
     );
 

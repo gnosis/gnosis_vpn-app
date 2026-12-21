@@ -408,7 +408,6 @@ export const WorkerFailureSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("identity_rejected") }),
   z.object({ type: z.literal("invalid_config"), exit_code: z.number() }),
   z.object({ type: z.literal("start_failed") }),
-  z.object({ type: z.literal("other"), exit_code: z.number() }),
 ]);
 export type WorkerFailure = z.infer<typeof WorkerFailureSchema>;
 
