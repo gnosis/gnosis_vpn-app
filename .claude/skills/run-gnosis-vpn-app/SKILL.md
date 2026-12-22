@@ -205,11 +205,14 @@ source:
   `checkUpdateError` rejects instead — `"VpnNotConnected"` drives the
   connect-first modal. `checkUpdateDelayMs` (default 2000) keeps the "Checking…"
   state observable.
-- `setKillswitchStateUnreadable` — `true` makes `set_killswitch` answer root's
-  `state_unreadable` refusal, which shows the error on the toggled switch's row.
-- `stateNotSaved` — `true` makes `connect`, `disconnect` and `set_mode` reject
-  with root's `state_not_saved` error: Connect shows the unsaved-change banner,
-  the Bootstrap mode switch the same sentence on its row.
+- `setKillswitchStateUnreadable` — `true` sets the status policy to
+  `blocked{state_unreadable}` and makes `set_killswitch` answer root's
+  `state_unreadable` refusal: both switch rows show the refusal and the switches
+  are disabled.
+- `stateNotSaved` — `true` makes `connect`, `disconnect`, `set_mode` and
+  `set_killswitch` reject with root's `state_not_saved` error: Connect shows the
+  unsaved-change banner, the Bootstrap mode switch the same sentence on its row,
+  and a toggled killswitch switch stays put with "nothing changed" on its row.
 - `logUploaderWebsiteUrl` — link shown in the Logs saved modal (defaults to
   `https://logs.vpn.gnosis.eth.limo/`); the real app serves it from the
   `get_log_uploader_website_url` command.

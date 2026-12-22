@@ -15,6 +15,13 @@
     }
   };
   stampNow(fixture, Date.now());
+  // Root refuses settings changes only while its Status reports the unreadable state.
+  if (fixture.setKillswitchStateUnreadable) {
+    fixture.cached_state.status.Ok.killswitch.policy = {
+      type: "blocked",
+      reason: { type: "state_unreadable" },
+    };
+  }
   let cbId = 0;
   const callbacks = new Map(); // transformCallback id -> fn
   const eventListeners = new Map(); // event name -> Set<handler id>
@@ -227,6 +234,7 @@
       if (fixture.setKillswitchStateUnreadable) {
         return { type: "state_unreadable" };
       }
+      if (fixture.stateNotSaved) return Promise.reject("state_not_saved");
       const ks = fixture.cached_state.status.Ok.killswitch.settings;
       if (lockdown !== null) ks.lockdown = lockdown;
       if (lanLockdown !== null) ks.lan_lockdown = lanLockdown;
