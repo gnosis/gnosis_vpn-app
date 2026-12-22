@@ -12,7 +12,7 @@ export const STATE_NOT_SAVED =
   "Gnosis VPN could not save this change. It retries automatically; if this keeps happening, check disk space.";
 
 export const KILLSWITCH_FAILED =
-  "The killswitch could not be applied, so Gnosis VPN did not connect. Try again; if it keeps failing, restart the service.";
+  "Gnosis VPN could not turn on its protection, so it did not connect. Try again; if it keeps failing, restart the service.";
 
 export interface KillswitchNotice {
   text: string;
