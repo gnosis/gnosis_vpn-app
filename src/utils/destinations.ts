@@ -9,7 +9,6 @@ import {
   type ProbeView,
   type QuickProbeState,
   type RouteHealthState,
-  type SetModeResponse,
   type Slots,
 } from "@src/services/vpnService.ts";
 
@@ -367,13 +366,6 @@ export function pickerRows(
     return shown;
   }
   return [current, ...shown];
-}
-
-/** The setting only follows a mode the service runs; `response` is null when the request failed. */
-export function modeRequestSavesSetting(
-  response: SetModeResponse | null,
-): boolean {
-  return response === "switching" || response === "unchanged";
 }
 
 /** Connect-on-startup pick: where the last session left off, else the preferred location, else the daemon's best — each only while selectable. */

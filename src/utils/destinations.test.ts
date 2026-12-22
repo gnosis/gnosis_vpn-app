@@ -20,7 +20,6 @@ import {
   isSelectable,
   isSortedByGrade,
   isVpnActive,
-  modeRequestSavesSetting,
   NO_CONTEXT,
   pickerRows,
   pickStartupTarget,
@@ -429,18 +428,6 @@ describe("isSortedByGrade — whether the open list must re-sort", () => {
     expect(
       isSortedByGrade(["a", "b"], { a: { kind: "blocked" }, b: scored(1) }),
     ).toBe(false);
-  });
-});
-
-describe("modeRequestSavesSetting — which mode requests the setting follows", () => {
-  it("saves a mode the service runs", () => {
-    expect(modeRequestSavesSetting("switching")).toBe(true);
-    expect(modeRequestSavesSetting("unchanged")).toBe(true);
-  });
-
-  it("does not save a mode the service cannot run or a failed request", () => {
-    expect(modeRequestSavesSetting("unavailable")).toBe(false);
-    expect(modeRequestSavesSetting(null)).toBe(false);
   });
 });
 

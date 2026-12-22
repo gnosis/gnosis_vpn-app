@@ -63,7 +63,6 @@ import {
   destinationLabel,
   formatRouteHealthPhase,
   getPreferredAvailabilityChangeMessage,
-  modeRequestSavesSetting,
   pickStartupTarget,
   rankContext,
 } from "@src/utils/destinations.ts";
@@ -151,7 +150,7 @@ type AppActions = {
   // `auto`: whose pick the tunnel is, for a switch confirmed while connected
   connect: (targetId: string, auto?: boolean) => Promise<void>;
   disconnect: () => Promise<void>;
-  // Switches the service's mode and, if a session was up, reconnects with Auto in the new one.
+  // Switches the service's mode; a switch disconnects.
   setBootstrapMode: (on: boolean) => Promise<void>;
   // Sends only the given settings; the switches then show what the service answers.
   setKillswitch: (change: Partial<KillswitchSettings>) => Promise<void>;
@@ -963,6 +962,7 @@ export function createAppStore(): AppStoreTuple {
       modeRequestInFlight = true;
       const mode: Mode = on ? "bootstrap" : "normal";
       let response: SetModeResponse | null = null;
+      let notSaved = false;
       try {
         response = await VPNService.setMode(on);
         log(`Mode ${mode} requested: ${response}`);
@@ -971,8 +971,7 @@ export function createAppStore(): AppStoreTuple {
         if (error instanceof StateNotSavedError) {
           logWarn(`Mode ${mode} applied but not saved`);
           setState("stateNotSaved", "mode");
-          // Root switched the mode; only its disk write failed.
-          response = "switching";
+          notSaved = true;
         } else {
           const message = error instanceof Error
             ? error.message
@@ -981,8 +980,11 @@ export function createAppStore(): AppStoreTuple {
           setState("error", message);
         }
       }
+      // The setting follows only a mode the service runs; an unsaved switch still ran.
+      const modeApplied = response === "switching" ||
+        response === "unchanged" || notSaved;
       try {
-        if (modeRequestSavesSetting(response)) {
+        if (modeApplied) {
           await settingsActions.setBootstrapMode(on);
         }
       } finally {
