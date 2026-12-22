@@ -50,6 +50,7 @@ import connectWaiting from "./fixtures/connect_waiting.json";
 import connectUnable from "./fixtures/connect_unable.json";
 import connectAmbiguous from "./fixtures/connect_ambiguous.json";
 import connectOtherVpnActive from "./fixtures/connect_other_vpn_active.json";
+import connectKillswitchFailed from "./fixtures/connect_killswitch_failed.json";
 import disconnectNotConnected from "./fixtures/disconnect_not_connected.json";
 import disconnectDisconnecting from "./fixtures/disconnect_disconnecting.json";
 import probeProbing from "./fixtures/probe_probing.json";
@@ -442,6 +443,13 @@ describe("ConnectResponseSchema", () => {
     expect(ConnectResponseSchema.parse(connectOtherVpnActive)).toEqual({
       type: "other_vpn_active",
       interfaces: ["tailscale0"],
+    });
+  });
+
+  it("parses KillswitchFailed with its reason", () => {
+    expect(ConnectResponseSchema.parse(connectKillswitchFailed)).toEqual({
+      type: "killswitch_failed",
+      reason: "nft refused",
     });
   });
 });

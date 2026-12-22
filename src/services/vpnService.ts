@@ -386,6 +386,8 @@ export const ConnectResponseSchema = z.discriminatedUnion("type", [
     type: z.literal("other_vpn_active"),
     interfaces: z.array(z.string()),
   }),
+  // Root could not apply the block, so the connect was not accepted.
+  z.object({ type: z.literal("killswitch_failed"), reason: z.string() }),
 ]);
 export type ConnectResponse = z.infer<typeof ConnectResponseSchema>;
 

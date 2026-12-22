@@ -808,6 +808,13 @@ fn generate_fixtures() {
     );
     write(
         &fixtures_dir,
+        "connect_killswitch_failed.json",
+        &ipc::ConnectResponse::KillswitchFailed {
+            reason: "nft refused".into(),
+        },
+    );
+    write(
+        &fixtures_dir,
         "connect_ambiguous.json",
         &ipc::ConnectResponse::DestinationAmbiguous {
             candidates: ambiguous_candidates(),

@@ -11,6 +11,9 @@ export const LOCKDOWN_ACTIVE = "Lockdown-Mode is active";
 export const STATE_NOT_SAVED =
   "Gnosis VPN could not save this change. It retries automatically; if this keeps happening, check disk space.";
 
+export const KILLSWITCH_FAILED =
+  "The killswitch could not be applied, so Gnosis VPN did not connect. Try again; if it keeps failing, restart the service.";
+
 export interface KillswitchNotice {
   text: string;
   variant: "warning" | "critical";

@@ -134,6 +134,8 @@ export interface AppState {
   killswitchRefused: keyof KillswitchSettings | null;
   // Where root's last change went unsaved to disk; the next saved connect, disconnect or mode switch clears it.
   stateNotSaved: "connection" | "mode" | null;
+  // Root refused the last Connect click because it could not apply the block; the next click clears it.
+  killswitchFailed: boolean;
   balance: BalanceResponse | null;
   // The installed package version everything update-facing keys off: the toolkit's
   // read of the version file, falling back to the daemon's for older installs.
@@ -210,6 +212,7 @@ function initialState(): AppState {
     },
     killswitchRefused: null,
     stateNotSaved: null,
+    killswitchFailed: false,
     balance: null,
     packageVersion: null,
     toolkit: { status: "unknown", version: null, packageVersion: null },
@@ -885,6 +888,7 @@ export function createAppStore(): AppStoreTuple {
 
     connect: async (targetId: string, auto?: boolean) => {
       setState("isLoading", true);
+      setState("killswitchFailed", false);
       // only for the log line — connecting to an unknown destination is a service-wide no-op
       const selected = state.availableDestinations.find(
         (d) => d.id === targetId,
@@ -905,6 +909,12 @@ export function createAppStore(): AppStoreTuple {
         if (response.type === "other_vpn_active") {
           const interfaces = response.interfaces.join(", ");
           log(`Connect refused, another VPN is active on ${interfaces}`);
+        }
+        if (response.type === "killswitch_failed") {
+          logWarn(
+            `Connect refused, killswitch not applied: ${response.reason}`,
+          );
+          setState("killswitchFailed", true);
         }
         if (response.type === "unable_to_connect") {
           const reason = formatRouteHealthPhase(response.route_health, null);

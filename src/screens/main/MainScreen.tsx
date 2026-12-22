@@ -35,7 +35,11 @@ import { balanceWarning } from "../../utils/funding.ts";
 import { endOfLifeMessage } from "../../utils/updateAvailability.ts";
 import { createDeadlineClock } from "../../utils/deadlineClock.ts";
 import { channelMaintenanceWarning } from "../../utils/status.ts";
-import { killswitchNotice, STATE_NOT_SAVED } from "../../utils/killswitch.ts";
+import {
+  KILLSWITCH_FAILED,
+  killswitchNotice,
+  STATE_NOT_SAVED,
+} from "../../utils/killswitch.ts";
 import Banner from "../../components/common/Banner.tsx";
 import ListIcon from "../../components/icons/ListIcon.tsx";
 import UpdateIcon from "../../components/icons/UpdateIcon.tsx";
@@ -248,6 +252,12 @@ export function MainScreen() {
         <Show when={appState.stateNotSaved === "connection"}>
           <Banner icon={<WarningIcon filled />} variant="warning" announce>
             {STATE_NOT_SAVED}
+          </Banner>
+        </Show>
+        {/* No dismiss: it answers one Connect click and clears on the next. */}
+        <Show when={appState.killswitchFailed}>
+          <Banner icon={<WarningIcon filled />} variant="warning" announce>
+            {KILLSWITCH_FAILED}
           </Banner>
         </Show>
         {/* No dismiss: it clears once the daemon stops listing the other VPN. */}

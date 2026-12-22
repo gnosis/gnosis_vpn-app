@@ -123,6 +123,7 @@ const BASE_APP_STATE: AppState = {
   },
   killswitchRefused: null,
   stateNotSaved: null,
+  killswitchFailed: false,
   balance: null,
   packageVersion: null,
   toolkit: { status: "unknown", version: null, packageVersion: null },
