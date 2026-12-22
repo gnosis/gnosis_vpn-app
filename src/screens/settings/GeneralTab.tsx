@@ -21,6 +21,7 @@ import { logBundleFileName } from "@src/utils/logBundle.ts";
 import {
   blocksForConnect,
   createLockdownGate,
+  killswitchRowNotice,
   STATE_NOT_SAVED,
 } from "@src/utils/killswitch.ts";
 import { logInfo, logWarn } from "@src/utils/appLog.ts";
@@ -40,9 +41,6 @@ import SettingsRow, {
 } from "@src/components/settings/SettingsRow.tsx";
 import Switch from "@src/components/settings/Switch.tsx";
 import { useFunding } from "./useFunding.ts";
-
-const KILLSWITCH_REFUSED =
-  "Gnosis VPN cannot read its saved protection state, so settings can't change right now.";
 
 // Wide enough for "Exporting…".
 const LOG_BUTTON = `${ROW_BUTTON} w-20`;
@@ -179,14 +177,17 @@ export default function GeneralTab(
     return appState.runMode === null || stateUnreadable;
   };
   const killswitchSettings = () => appState.killswitch.settings;
-  // The refused switch's row shows why in place of its description.
   const describeKillswitch = (
     setting: keyof KillswitchSettings,
     text: string,
-  ) =>
-    appState.killswitchRefused === setting
-      ? <span class="text-bad-ink">{KILLSWITCH_REFUSED}</span>
-      : text;
+  ) => {
+    const notice = killswitchRowNotice(
+      setting,
+      appState.killswitch.policy,
+      appState.killswitchNotSaved,
+    );
+    return notice ? <span class="text-bad-ink">{notice}</span> : text;
+  };
   const lockdownGate = createLockdownGate((on) =>
     void appActions.setKillswitch({ lockdown: on })
   );

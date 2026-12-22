@@ -8,7 +8,10 @@ import workerFailures from "@src/services/fixtures/worker_failures.json";
 import {
   blocksForConnect,
   createLockdownGate,
+  KILLSWITCH_NOT_SAVED,
+  KILLSWITCH_REFUSED,
   killswitchNotice,
+  killswitchRowNotice,
   LOCKDOWN_ACTIVE,
 } from "./killswitch.ts";
 
@@ -104,6 +107,29 @@ describe("killswitchNotice", () => {
     });
     expect(notice?.text).toContain("cannot read its saved protection state");
     expect(notice?.variant).toBe("critical");
+  });
+});
+
+describe("killswitchRowNotice", () => {
+  it("words both rows while root cannot read its saved state", () => {
+    for (const notSaved of [null, "lockdown"] as const) {
+      expect(killswitchRowNotice("lockdown", stateUnreadable, notSaved)).toBe(
+        KILLSWITCH_REFUSED,
+      );
+      expect(killswitchRowNotice("lan_lockdown", stateUnreadable, notSaved))
+        .toBe(KILLSWITCH_REFUSED);
+    }
+  });
+
+  it("words only the row whose change went unsaved", () => {
+    expect(killswitchRowNotice("lan_lockdown", { type: "off" }, "lan_lockdown"))
+      .toBe(KILLSWITCH_NOT_SAVED);
+    expect(killswitchRowNotice("lockdown", { type: "off" }, "lan_lockdown"))
+      .toBeNull();
+  });
+
+  it("says nothing once the state reads again", () => {
+    expect(killswitchRowNotice("lockdown", reconnecting, null)).toBeNull();
   });
 });
 

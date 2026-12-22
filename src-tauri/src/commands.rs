@@ -204,7 +204,7 @@ pub async fn set_killswitch(
         .await
         .map_err(|e| {
             tracing::warn!(target: "status", error = %e, "killswitch change failed");
-            e.to_string()
+            command_error(e)
         })?;
     match polling_state.lock() {
         Ok(guard) => guard.trigger.notify_one(),

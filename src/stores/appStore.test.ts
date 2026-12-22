@@ -47,3 +47,22 @@ describe("a connect refused because the killswitch could not be applied", () => 
     expect(state.killswitchFailed).toBe(false);
   });
 });
+
+describe("a killswitch change root could not save", () => {
+  it("words the toggled row and keeps the service's settings", async () => {
+    const [state, actions] = createRoot(() => createAppStore());
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "set_killswitch"
+        ? Promise.reject("state_not_saved")
+        : Promise.resolve(null)
+    );
+
+    await actions.setKillswitch({ lan_lockdown: true });
+    expect(state.killswitchNotSaved).toBe("lan_lockdown");
+    expect(state.killswitch.settings).toEqual({
+      lockdown: false,
+      lan_lockdown: false,
+    });
+    expect(state.error).toBeUndefined();
+  });
+});

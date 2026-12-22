@@ -951,6 +951,7 @@ export class VPNService {
         console.error("Issues with SetKillswitchResponseSchema", rawRes);
         VPNService.logZodIssues("set killswitch response", error);
       }
+      if (error === STATE_NOT_SAVED_ERROR) throw new StateNotSavedError(error);
       throw new Error(`Set killswitch error: ${error}`);
     }
   }

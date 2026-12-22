@@ -121,7 +121,7 @@ const BASE_APP_STATE: AppState = {
     policy: { type: "off" },
     settings: { lockdown: false, lan_lockdown: false },
   },
-  killswitchRefused: null,
+  killswitchNotSaved: null,
   stateNotSaved: null,
   killswitchFailed: false,
   balance: null,

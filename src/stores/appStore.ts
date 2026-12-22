@@ -130,8 +130,8 @@ export interface AppState {
   otherVpns: string[];
   // The service's firewall policy and settings; the settings switches show these.
   killswitch: KillswitchStatus;
-  // The switch whose last change root refused over an unreadable state; cleared by the next applied change.
-  killswitchRefused: keyof KillswitchSettings | null;
+  // The switch whose last change root could not save; the next change clears it.
+  killswitchNotSaved: keyof KillswitchSettings | null;
   // Where root's last change went unsaved to disk; the next saved connect, disconnect or mode switch clears it.
   stateNotSaved: "connection" | "mode" | null;
   // Root refused the last Connect click because it could not apply the block; the next click clears it.
@@ -210,7 +210,7 @@ function initialState(): AppState {
       policy: { type: "off" },
       settings: { lockdown: false, lan_lockdown: false },
     },
-    killswitchRefused: null,
+    killswitchNotSaved: null,
     stateNotSaved: null,
     killswitchFailed: false,
     balance: null,
@@ -994,18 +994,23 @@ export function createAppStore(): AppStoreTuple {
       // An older answer landing after a newer one would show stale switches.
       if (killswitchRequestInFlight) return;
       killswitchRequestInFlight = true;
+      setState("killswitchNotSaved", null);
       try {
         const response = await VPNService.setKillswitch(change);
+        // Status reports the unreadable state, which words both rows.
         if (response.type === "state_unreadable") {
           logWarn("Killswitch change refused: saved state unreadable");
-          const [setting] = Object.keys(change) as (keyof KillswitchSettings)[];
-          setState("killswitchRefused", setting ?? null);
           return;
         }
         log(`Killswitch settings now ${JSON.stringify(response.settings)}`);
         setState("killswitch", "settings", reconcile(response.settings));
-        setState("killswitchRefused", null);
       } catch (error) {
+        if (error instanceof StateNotSavedError) {
+          logWarn("Killswitch change not saved; settings unchanged");
+          const [setting] = Object.keys(change) as (keyof KillswitchSettings)[];
+          setState("killswitchNotSaved", setting ?? null);
+          return;
+        }
         const message = error instanceof Error ? error.message : String(error);
         logError(message);
         setState("error", message);

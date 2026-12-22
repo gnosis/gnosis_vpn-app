@@ -1,6 +1,7 @@
 import { type Accessor, createSignal } from "solid-js";
 import type {
   KillswitchPolicy,
+  KillswitchSettings,
   KillswitchStatus,
   WorkerFailure,
 } from "@src/services/vpnService.ts";
@@ -9,7 +10,14 @@ export const LOCKDOWN_ACTIVE = "Lockdown-Mode is active";
 
 // Root applied the change; a restart would undo it until its retried write lands.
 export const STATE_NOT_SAVED =
-  "Gnosis VPN could not save this change. It retries automatically; if this keeps happening, check disk space.";
+  "Gnosis VPN could not save this change. A restart may undo it; if this keeps happening, check disk space.";
+
+// Unlike a connect or mode switch, root keeps the old settings when their write fails.
+export const KILLSWITCH_NOT_SAVED =
+  "Gnosis VPN could not save this change, so nothing changed. Check disk space.";
+
+export const KILLSWITCH_REFUSED =
+  "Gnosis VPN cannot read its saved protection state, so settings can't change right now.";
 
 export const KILLSWITCH_FAILED =
   "Gnosis VPN could not turn on its protection, so it did not connect. Try again; if it keeps failing, restart the service.";
@@ -71,6 +79,19 @@ export function killswitchNotice(
       dismissable: false,
     };
   }
+  return null;
+}
+
+/** What a settings switch's row says in place of its description, or null. */
+export function killswitchRowNotice(
+  setting: keyof KillswitchSettings,
+  policy: KillswitchPolicy,
+  notSaved: keyof KillswitchSettings | null,
+): string | null {
+  const stateUnreadable = policy.type === "blocked" &&
+    policy.reason.type === "state_unreadable";
+  if (stateUnreadable) return KILLSWITCH_REFUSED;
+  if (notSaved === setting) return KILLSWITCH_NOT_SAVED;
   return null;
 }
 

@@ -680,6 +680,7 @@ describe("an unsaved killswitch state", () => {
     ["connect", () => VPNService.connect("dest-berlin")],
     ["disconnect", () => VPNService.disconnect()],
     ["setMode", () => VPNService.setMode(true)],
+    ["setKillswitch", () => VPNService.setKillswitch({ lockdown: true })],
   ])("%s rejects with StateNotSavedError", async (_, call) => {
     invokeMock.mockRejectedValueOnce(STATE_NOT_SAVED_ERROR);
     await expect(call()).rejects.toBeInstanceOf(StateNotSavedError);
