@@ -12,7 +12,7 @@ use tokio::time::sleep;
 use crate::commands::set_app_icon;
 use gnosis_vpn_ipc as ipc;
 
-use crate::types::{BalanceResponse, ConnectionState};
+use crate::types::{BalanceResponse, BlockedBy, ConnectionState};
 
 // App icon constants
 pub const APP_ICON_CONNECTED: &str = "app-icon-connected.png";
@@ -33,6 +33,7 @@ pub const APP_ICON_DISCONNECTED_LOW_FUNDS: &str = "app-icon-disconnected-low-fun
 pub const APP_ICON_DISCONNECTED_OUT_OF_FUNDS: &str = "app-icon-disconnected-out-of-funds.png";
 pub const APP_ICON_IN_USE: &str = "app-icon-in-use.png";
 pub const APP_ICON_SERVICE_DOWN: &str = "app-icon-service-down.png";
+pub const APP_ICON_LOCKDOWN: &str = "app-icon-lockdown.png";
 
 // Tray icon constants (macOS renders them alpha-only via template mode)
 pub const TRAY_ICON_CONNECTED: &str = "tray-icons/tray-icon-connected.png";
@@ -61,6 +62,7 @@ pub const TRAY_ICON_DISCONNECTED_OUT_OF_FUNDS: &str =
     "tray-icons/tray-icon-disconnected-out-of-funds.png";
 pub const TRAY_ICON_IN_USE: &str = "tray-icons/tray-icon-in-use.png";
 pub const TRAY_ICON_SERVICE_DOWN: &str = "tray-icons/tray-icon-service-down.png";
+pub const TRAY_ICON_LOCKDOWN: &str = "tray-icons/tray-icon-lockdown.png";
 
 // Linux tray icon constants (theme-independent, full-color app icon design
 // with a circular rather than square backdrop, so it reads as a badge next
@@ -91,6 +93,7 @@ pub const TRAY_ICON_LINUX_DISCONNECTED_OUT_OF_FUNDS: &str =
     "tray-icons/linux/disconnected-out-of-funds.png";
 pub const TRAY_ICON_LINUX_IN_USE: &str = "tray-icons/linux/in-use.png";
 pub const TRAY_ICON_LINUX_SERVICE_DOWN: &str = "tray-icons/linux/service-down.png";
+pub const TRAY_ICON_LINUX_LOCKDOWN: &str = "tray-icons/linux/lockdown.png";
 
 // State to hold a reference to the tray icon so we can update it
 pub struct TrayIconState {
@@ -343,14 +346,21 @@ pub fn determine_app_icon(connection_state: &ConnectionState, level: FundsLevel)
         ConnectionState::Connecting(_) | ConnectionState::Reconnecting(_) => {
             connecting_frames(level).0 // Will be animated by heartbeat
         }
-        ConnectionState::Disconnecting | ConnectionState::Disconnected => match level {
-            FundsLevel::Sufficient => APP_ICON_DISCONNECTED,
-            FundsLevel::Low => APP_ICON_DISCONNECTED_LOW_FUNDS,
-            FundsLevel::Empty => APP_ICON_DISCONNECTED_OUT_OF_FUNDS,
-        },
+        // TODO(GNO-672): a failed worker or unreadable state has no glyph of its own yet.
+        ConnectionState::Disconnecting
+        | ConnectionState::Disconnected
+        | ConnectionState::Blocked(BlockedBy::WorkerFailed | BlockedBy::StateUnreadable) => {
+            match level {
+                FundsLevel::Sufficient => APP_ICON_DISCONNECTED,
+                FundsLevel::Low => APP_ICON_DISCONNECTED_LOW_FUNDS,
+                FundsLevel::Empty => APP_ICON_DISCONNECTED_OUT_OF_FUNDS,
+            }
+        }
         // No funds variants: neither a non-owner nor a stopped service has a balance to show.
         ConnectionState::InUseByOtherUser => APP_ICON_IN_USE,
         ConnectionState::ServiceNotRunning => APP_ICON_SERVICE_DOWN,
+        // The shield takes the funds badge's slot; the main window still shows the balance.
+        ConnectionState::Blocked(BlockedBy::Lockdown) => APP_ICON_LOCKDOWN,
     };
     icon.to_string()
 }
@@ -371,13 +381,20 @@ pub fn determine_tray_icon(connection_state: &ConnectionState, level: FundsLevel
             ConnectionState::Connecting(_) | ConnectionState::Reconnecting(_) => {
                 connecting_tray_frames(level).0 // Will be animated by heartbeat
             }
-            ConnectionState::Disconnecting | ConnectionState::Disconnected => match level {
-                FundsLevel::Sufficient => TRAY_ICON_LINUX_DISCONNECTED,
-                FundsLevel::Low => TRAY_ICON_LINUX_DISCONNECTED_LOW_FUNDS,
-                FundsLevel::Empty => TRAY_ICON_LINUX_DISCONNECTED_OUT_OF_FUNDS,
-            },
+            // TODO(GNO-672): a failed worker or unreadable state has no glyph of its own yet.
+            ConnectionState::Disconnecting
+            | ConnectionState::Disconnected
+            | ConnectionState::Blocked(BlockedBy::WorkerFailed | BlockedBy::StateUnreadable) => {
+                match level {
+                    FundsLevel::Sufficient => TRAY_ICON_LINUX_DISCONNECTED,
+                    FundsLevel::Low => TRAY_ICON_LINUX_DISCONNECTED_LOW_FUNDS,
+                    FundsLevel::Empty => TRAY_ICON_LINUX_DISCONNECTED_OUT_OF_FUNDS,
+                }
+            }
             ConnectionState::InUseByOtherUser => TRAY_ICON_LINUX_IN_USE,
             ConnectionState::ServiceNotRunning => TRAY_ICON_LINUX_SERVICE_DOWN,
+            // The shield takes the funds badge's slot; the main window still shows the balance.
+            ConnectionState::Blocked(BlockedBy::Lockdown) => TRAY_ICON_LINUX_LOCKDOWN,
         }
     } else {
         match connection_state {
@@ -394,13 +411,20 @@ pub fn determine_tray_icon(connection_state: &ConnectionState, level: FundsLevel
             ConnectionState::Connecting(_) | ConnectionState::Reconnecting(_) => {
                 connecting_tray_frames(level).0 // Will be animated by heartbeat
             }
-            ConnectionState::Disconnecting | ConnectionState::Disconnected => match level {
-                FundsLevel::Sufficient => TRAY_ICON_DISCONNECTED,
-                FundsLevel::Low => TRAY_ICON_DISCONNECTED_LOW_FUNDS,
-                FundsLevel::Empty => TRAY_ICON_DISCONNECTED_OUT_OF_FUNDS,
-            },
+            // TODO(GNO-672): a failed worker or unreadable state has no glyph of its own yet.
+            ConnectionState::Disconnecting
+            | ConnectionState::Disconnected
+            | ConnectionState::Blocked(BlockedBy::WorkerFailed | BlockedBy::StateUnreadable) => {
+                match level {
+                    FundsLevel::Sufficient => TRAY_ICON_DISCONNECTED,
+                    FundsLevel::Low => TRAY_ICON_DISCONNECTED_LOW_FUNDS,
+                    FundsLevel::Empty => TRAY_ICON_DISCONNECTED_OUT_OF_FUNDS,
+                }
+            }
             ConnectionState::InUseByOtherUser => TRAY_ICON_IN_USE,
             ConnectionState::ServiceNotRunning => TRAY_ICON_SERVICE_DOWN,
+            // The shield takes the funds badge's slot; the main window still shows the balance.
+            ConnectionState::Blocked(BlockedBy::Lockdown) => TRAY_ICON_LOCKDOWN,
         }
     }
 }
@@ -677,6 +701,10 @@ mod tests {
                 determine_app_icon(&ConnectionState::ServiceNotRunning, level),
                 APP_ICON_SERVICE_DOWN
             );
+            assert_eq!(
+                determine_app_icon(&ConnectionState::Blocked(BlockedBy::Lockdown), level),
+                APP_ICON_LOCKDOWN
+            );
         }
     }
 
@@ -738,6 +766,11 @@ mod tests {
                 ConnectionState::ServiceNotRunning,
                 FundsLevel::Low,
                 "service-down.png",
+            ),
+            (
+                ConnectionState::Blocked(BlockedBy::Lockdown),
+                FundsLevel::Empty,
+                "lockdown.png",
             ),
         ];
         for (conn, level, expected_suffix) in cases {

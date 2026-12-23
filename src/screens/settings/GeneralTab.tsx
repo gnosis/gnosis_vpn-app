@@ -7,18 +7,29 @@ import {
   type ThemePreference,
   useSettingsStore,
 } from "@src/stores/settingsStore.ts";
-import { type Destination, VPNService } from "@src/services/vpnService.ts";
+import {
+  type Destination,
+  type KillswitchSettings,
+  VPNService,
+} from "@src/services/vpnService.ts";
 import {
   exitDisplayName,
   exitShortId,
   isVpnActive,
 } from "@src/utils/destinations.ts";
 import { logBundleFileName } from "@src/utils/logBundle.ts";
+import {
+  blocksForConnect,
+  createLockdownGate,
+  killswitchRowNotice,
+  STATE_NOT_SAVED,
+} from "@src/utils/killswitch.ts";
 import { logInfo, logWarn } from "@src/utils/appLog.ts";
 import { Dropdown } from "@src/components/common/Dropdown.tsx";
 import SegmentedControl from "@src/components/common/SegmentedControl.tsx";
 import ExportLogsModal from "@src/components/ExportLogsModal.tsx";
 import ModeSwitchModal from "@src/components/settings/ModeSwitchModal.tsx";
+import LockdownConfirmModal from "@src/components/settings/LockdownConfirmModal.tsx";
 import BackIcon from "@src/components/icons/BackIcon.tsx";
 import AccountId from "@src/components/settings/AccountId.tsx";
 import {
@@ -126,16 +137,19 @@ export default function GeneralTab(
       logWarn(`has_tray_host failed: ${e}`)
     );
   });
-  // Same states as the tray label: quitting ends the VPN.
-  const quitLabel = () =>
-    ["Connected", "Connecting", "Reconnecting"].includes(appState.vpnStatus)
-      ? "Disconnect and Quit"
-      : "Quit Gnosis VPN";
+  // Same rule as the tray: Quit's disconnect ends the VPN or a failed worker's block, never lockdown's.
+  const quitLabel = () => {
+    const isLive = ["Connected", "Connecting", "Reconnecting"].includes(
+      appState.vpnStatus,
+    );
+    const quitLiftsBlock = blocksForConnect(appState.killswitch.policy);
+    return isLive || quitLiftsBlock ? "Disconnect and Quit" : "Quit Gnosis VPN";
+  };
 
   // Set while a checked update is not installed, as on the top bar's gear.
   const updateWaiting = () => appState.availableVersion !== null;
 
-  // A switch restarts the service worker, so a running connection ends.
+  // A switch disconnects, since the connected exit belongs to the old mode.
   const [confirmBootstrap, setConfirmBootstrap] = createSignal<
     boolean | null
   >(null);
@@ -155,6 +169,29 @@ export default function GeneralTab(
     setConfirmBootstrap(null);
     if (on !== null) void appActions.setBootstrapMode(on);
   };
+  // Root refuses changes it could not persist over an unreadable state; only Disconnect rewrites it.
+  const killswitchLocked = () => {
+    const policy = appState.killswitch.policy;
+    const stateUnreadable = policy.type === "blocked" &&
+      policy.reason.type === "state_unreadable";
+    return appState.runMode === null || stateUnreadable;
+  };
+  const killswitchSettings = () => appState.killswitch.settings;
+  const describeKillswitch = (
+    setting: keyof KillswitchSettings,
+    text: string,
+  ) => {
+    const notice = killswitchRowNotice(
+      setting,
+      appState.killswitch.policy,
+      appState.killswitchNotSaved,
+    );
+    return notice ? <span class="text-bad-ink">{notice}</span> : text;
+  };
+  const lockdownGate = createLockdownGate((on) =>
+    void appActions.setKillswitch({ lockdown: on })
+  );
+
   // an error seen here stays here; one from an export still running shows on return
   onCleanup(() => setExportError(null));
 
@@ -177,7 +214,9 @@ export default function GeneralTab(
         <Show when={appState.bootstrapAvailable}>
           <SettingsRow
             title="Bootstrap mode"
-            description="Use only the bootstrap exits and relays. Switching reconnects the VPN."
+            description={appState.stateNotSaved === "mode"
+              ? <span class="text-bad-ink">{STATE_NOT_SAVED}</span>
+              : "Use only the bootstrap exits and relays. Switching disconnects the VPN."}
           >
             <Switch
               label="Bootstrap mode"
@@ -191,6 +230,40 @@ export default function GeneralTab(
             onClose={() => setConfirmBootstrap(null)}
           />
         </Show>
+        <SettingsRow
+          title="Lockdown-Mode"
+          description={describeKillswitch(
+            "lockdown",
+            "Block internet when not connected to VPN.",
+          )}
+        >
+          <Switch
+            label="Lockdown-Mode"
+            checked={killswitchSettings().lockdown}
+            disabled={killswitchLocked()}
+            onChange={lockdownGate.request}
+          />
+        </SettingsRow>
+        <LockdownConfirmModal
+          open={lockdownGate.asking()}
+          onConfirm={lockdownGate.confirm}
+          onClose={lockdownGate.cancel}
+        />
+        <SettingsRow
+          title="LAN lockdown"
+          description={describeKillswitch(
+            "lan_lockdown",
+            "Block devices on the local network, such as printers, outside the VPN.",
+          )}
+        >
+          <Switch
+            label="LAN lockdown"
+            checked={killswitchSettings().lan_lockdown}
+            disabled={killswitchLocked()}
+            onChange={(on) =>
+              void appActions.setKillswitch({ lan_lockdown: on })}
+          />
+        </SettingsRow>
       </SettingsCard>
 
       <SettingsHeading>App Settings</SettingsHeading>

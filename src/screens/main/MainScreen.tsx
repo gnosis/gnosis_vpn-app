@@ -36,6 +36,11 @@ import { balanceWarning } from "../../utils/funding.ts";
 import { endOfLifeMessage } from "../../utils/updateAvailability.ts";
 import { createDeadlineClock } from "../../utils/deadlineClock.ts";
 import { channelMaintenanceWarning } from "../../utils/status.ts";
+import {
+  KILLSWITCH_FAILED,
+  killswitchNotice,
+  STATE_NOT_SAVED,
+} from "../../utils/killswitch.ts";
 import Banner from "../../components/common/Banner.tsx";
 import ListIcon from "../../components/icons/ListIcon.tsx";
 import UpdateIcon from "../../components/icons/UpdateIcon.tsx";
@@ -45,6 +50,8 @@ import WarningIcon from "../../components/icons/WarningIcon.tsx";
 const [dismissedBalanceStatus, setDismissedBalanceStatus] = createSignal<
   "Low" | "Empty" | null
 >(null);
+// Module scope like the balance dismissal; a tunnel coming up clears it.
+const [dismissedLockdown, setDismissedLockdown] = createSignal(false);
 
 export function MainScreen() {
   const [appState, appActions] = useAppStore();
@@ -70,6 +77,18 @@ export function MainScreen() {
     return !inUseByOtherUser() && // a non-owner sees no funds, even ones lingering from before the hand-over
       warning !== null &&
       dismissedBalanceStatus() !== warning.status;
+  };
+
+  const blockNotice = createMemo(() => killswitchNotice(appState.killswitch));
+  createEffect(() => {
+    if (appState.killswitch.policy.type === "connected") {
+      setDismissedLockdown(false);
+    }
+  });
+  const showBlockNotice = () => {
+    const notice = blockNotice();
+    if (notice === null) return null;
+    return notice.dismissable && dismissedLockdown() ? null : notice;
   };
 
   // The outage age has to tick between status updates.
@@ -220,6 +239,34 @@ export function MainScreen() {
               {name()} is not responding. Choose a different location.
             </Banner>
           )}
+        </Show>
+        {/* Only lockdown's notice dismisses; the others clear once Disconnect lifts the block. */}
+        <Show when={showBlockNotice()}>
+          {(notice) => (
+            <Banner
+              icon={<WarningIcon filled />}
+              variant={notice().variant}
+              announce={!notice().dismissable}
+              onDismiss={notice().dismissable
+                ? () => setDismissedLockdown(true)
+                : undefined}
+              dismissAriaLabel="Dismiss lockdown notification"
+            >
+              {notice().text}
+            </Banner>
+          )}
+        </Show>
+        {/* No dismiss: it clears once a connect or disconnect is saved. */}
+        <Show when={appState.stateNotSaved === "connection"}>
+          <Banner icon={<WarningIcon filled />} variant="warning" announce>
+            {STATE_NOT_SAVED}
+          </Banner>
+        </Show>
+        {/* No dismiss: it answers one Connect click and clears on the next. */}
+        <Show when={appState.killswitchFailed}>
+          <Banner icon={<WarningIcon filled />} variant="warning" announce>
+            {KILLSWITCH_FAILED}
+          </Banner>
         </Show>
         {/* No dismiss: it clears once the daemon stops listing the other VPN. */}
         <Show when={appState.otherVpns.length > 0}>

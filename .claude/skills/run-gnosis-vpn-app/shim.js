@@ -15,6 +15,13 @@
     }
   };
   stampNow(fixture, Date.now());
+  // Root refuses settings changes only while its Status reports the unreadable state.
+  if (fixture.setKillswitchStateUnreadable) {
+    fixture.cached_state.status.Ok.killswitch.policy = {
+      type: "blocked",
+      reason: { type: "state_unreadable" },
+    };
+  }
   let cbId = 0;
   const callbacks = new Map(); // transformCallback id -> fn
   const eventListeners = new Map(); // event name -> Set<handler id>
@@ -248,6 +255,21 @@
       probes.push({ command: "unprobe" });
       return { type: "not_probing" };
     },
+    // Applies the given settings to the fixture's status, as the service would persist them.
+    set_killswitch: ({ lockdown, lanLockdown }) => {
+      if (fixture.setKillswitchStateUnreadable) {
+        return { type: "state_unreadable" };
+      }
+      if (fixture.stateNotSaved) return Promise.reject("state_not_saved");
+      const ks = fixture.cached_state.status.Ok.killswitch.settings;
+      if (lockdown !== null) ks.lockdown = lockdown;
+      if (lanLockdown !== null) ks.lan_lockdown = lanLockdown;
+      return { type: "applied", settings: { ...ks } };
+    },
+    // Only root's unsaved-state error is faked; without `stateNotSaved` these stay unhandled.
+    connect: () => answerStateNotSaved("connect"),
+    disconnect: () => answerStateNotSaved("disconnect"),
+    set_mode: () => answerStateNotSaved("set_mode"),
     set_status_poll_fast: () => null,
     log_from_frontend: () => null,
     export_logs: (args) => args?.destPath ?? "/tmp/gnosis_vpn-export.log.zst",
@@ -288,6 +310,12 @@
   globalThis.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
     unregisterListener: () => {},
   };
+
+  function answerStateNotSaved(cmd) {
+    if (fixture.stateNotSaved) return Promise.reject("state_not_saved");
+    console.warn("[tauri-shim] unhandled invoke:", cmd);
+    return Promise.reject(new Error(`tauri-shim: unhandled command ${cmd}`));
+  }
 
   globalThis.__TAURI_INTERNALS__ = {
     metadata: {

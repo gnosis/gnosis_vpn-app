@@ -20,8 +20,6 @@ import {
   isSelectable,
   isSortedByGrade,
   isVpnActive,
-  modeRequestOutcome,
-  modeSwitchReconnectTarget,
   NO_CONTEXT,
   pickerRows,
   pickStartupTarget,
@@ -430,75 +428,6 @@ describe("isSortedByGrade — whether the open list must re-sort", () => {
     expect(
       isSortedByGrade(["a", "b"], { a: { kind: "blocked" }, b: scored(1) }),
     ).toBe(false);
-  });
-});
-
-describe("modeSwitchReconnectTarget — reconnect after a mode switch", () => {
-  const status = inOrder(makeEligible("best", 90), makeEligible("other", 40));
-
-  it("connects to the daemon's top exit once the service runs the new mode", () => {
-    expect(
-      modeSwitchReconnectTarget("bootstrap", "bootstrap", status, NO_CONTEXT),
-    ).toBe("best");
-    expect(modeSwitchReconnectTarget("normal", "normal", status, NO_CONTEXT))
-      .toBe("best");
-  });
-
-  it("waits while the status still shows the old mode", () => {
-    expect(
-      modeSwitchReconnectTarget("bootstrap", "normal", status, NO_CONTEXT),
-    ).toBeNull();
-  });
-
-  it("waits until an exit of the new mode is selectable", () => {
-    const nothing = inOrder(withRouteHealth("slow", noPathRouteHealth()));
-    expect(
-      modeSwitchReconnectTarget("bootstrap", "bootstrap", nothing, NO_CONTEXT),
-    ).toBeNull();
-  });
-
-  it("does nothing without a pending switch", () => {
-    expect(modeSwitchReconnectTarget(null, "bootstrap", status, NO_CONTEXT))
-      .toBeNull();
-  });
-});
-
-describe("modeRequestOutcome — what a mode request leaves behind", () => {
-  it("reconnects in the new mode when a session was up", () => {
-    expect(modeRequestOutcome("bootstrap", "switching", true, null)).toEqual({
-      reconnect: "bootstrap",
-      saveSetting: true,
-    });
-  });
-
-  it("does not connect when no session was up", () => {
-    expect(modeRequestOutcome("bootstrap", "switching", false, null))
-      .toEqual({ reconnect: null, saveSetting: true });
-  });
-
-  it("keeps reconnecting when toggled back before the first switch reconnected", () => {
-    // The first switch ended the session, so it no longer looks up.
-    expect(
-      modeRequestOutcome("normal", "switching", false, "bootstrap"),
-    ).toEqual({ reconnect: "normal", saveSetting: true });
-  });
-
-  it("does not save the setting when the service cannot run the mode", () => {
-    expect(
-      modeRequestOutcome("bootstrap", "unavailable", true, null),
-    ).toEqual({ reconnect: null, saveSetting: false });
-  });
-
-  it("does not save the setting when the request failed", () => {
-    expect(modeRequestOutcome("bootstrap", null, true, "normal")).toEqual({
-      reconnect: "normal",
-      saveSetting: false,
-    });
-  });
-
-  it("leaves a pending reconnect alone when nothing switched", () => {
-    expect(modeRequestOutcome("normal", "unchanged", false, "normal"))
-      .toEqual({ reconnect: "normal", saveSetting: true });
   });
 });
 

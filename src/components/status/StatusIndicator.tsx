@@ -26,6 +26,19 @@ function useConnectionStatus(): () => { text: string; dot: string } {
     ) {
       return { text: "Connecting", dot: blinking };
     }
+    // Without a worker the run mode says nothing of the block root still holds.
+    const policy = appState.killswitch.policy;
+    const blockReason = policy.type === "blocked" ? policy.reason.type : null;
+    if (blockReason === "worker_failed" || blockReason === "state_unreadable") {
+      return { text: "Blocked", dot: "bg-status-bad" };
+    }
+    if (blockReason === "reconnecting") {
+      return { text: "Reconnecting", dot: blinking };
+    }
+    // A chosen block, not a fault: same word as the tray, idle dot.
+    if (blockReason === "lockdown") {
+      return { text: "Blocked", dot: "bg-status-idle" };
+    }
     if (appState.vpnStatus === "WorkerRestarting") {
       return { text: "Restarting...", dot: "bg-status-warn" };
     }

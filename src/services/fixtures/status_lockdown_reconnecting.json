@@ -1,0 +1,40 @@
+{
+  "run_mode": {
+    "type": "running",
+    "hopr_status": null,
+    "funding_status": null,
+    "channel_maintenance": {
+      "type": "ok"
+    }
+  },
+  "destinations": [],
+  "target": "test-exit",
+  "connection": {
+    "type": "reconnecting",
+    "destination": "test-exit",
+    "since": 0,
+    "phase": null,
+    "step": null,
+    "issue": null
+  },
+  "disconnecting": [],
+  "probes": [],
+  "pix_chunk_bytes": 951644160,
+  "pix_price_per_byte": "1000000000",
+  "recent": [],
+  "mode": {
+    "type": "normal"
+  },
+  "bootstrap_available": false,
+  "other_vpns": [],
+  "killswitch": {
+    "policy": {
+      "type": "connecting"
+    },
+    "settings": {
+      "lockdown": true,
+      "lan_lockdown": true
+    }
+  },
+  "exit_names": {}
+}

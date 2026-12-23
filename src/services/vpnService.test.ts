@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   BalanceResponseSchema,
   connectionPix,
-  ConnectIssueKindSchema,
   ConnectResponseSchema,
   ConnectStepSchema,
   DestinationSchema,
@@ -12,6 +11,8 @@ import {
   ProbeResponseSchema,
   QuickProbeResponseSchema,
   ServiceInfoSchema,
+  STATE_NOT_SAVED_ERROR,
+  StateNotSavedError,
   StatusResponseSchema,
   UnprobeResponseSchema,
   VPNService,
@@ -48,6 +49,7 @@ import connectWaiting from "./fixtures/connect_waiting.json";
 import connectUnable from "./fixtures/connect_unable.json";
 import connectAmbiguous from "./fixtures/connect_ambiguous.json";
 import connectOtherVpnActive from "./fixtures/connect_other_vpn_active.json";
+import connectKillswitchFailed from "./fixtures/connect_killswitch_failed.json";
 import disconnectNotConnected from "./fixtures/disconnect_not_connected.json";
 import disconnectDisconnecting from "./fixtures/disconnect_disconnecting.json";
 import probeProbing from "./fixtures/probe_probing.json";
@@ -72,6 +74,13 @@ import balanceResponseWithIssues from "./fixtures/balance_response_with_issues.j
 import balanceResponseWithRefillShortfall from "./fixtures/balance_response_with_refill_shortfall.json";
 import balanceResponseWithCapacity from "./fixtures/balance_response_with_capacity.json";
 import serviceInfo from "./fixtures/service_info.json";
+import statusLockdownBlocked from "./fixtures/status_lockdown_blocked.json";
+import statusLockdownReconnecting from "./fixtures/status_lockdown_reconnecting.json";
+import statusBlockedReconnecting from "./fixtures/status_blocked_reconnecting.json";
+import statusWorkerFailed from "./fixtures/status_worker_failed.json";
+import statusStateUnreadable from "./fixtures/status_state_unreadable.json";
+import setKillswitchResponse from "./fixtures/set_killswitch.json";
+import setKillswitchStateUnreadable from "./fixtures/set_killswitch_state_unreadable.json";
 
 const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
@@ -124,6 +133,42 @@ describe("StatusResponseSchema", () => {
       country: "nl",
       source: { type: "announced_ip" },
     });
+  });
+
+  it("reads the killswitch policy, its block reason and the settings", () => {
+    const running = StatusResponseSchema.parse(statusRunning).killswitch;
+    expect(running.policy).toEqual({ type: "off" });
+    expect(running.settings).toEqual({
+      lockdown: false,
+      lan_lockdown: false,
+    });
+
+    const lockdown = StatusResponseSchema.parse(statusLockdownBlocked)
+      .killswitch;
+    expect(lockdown.policy).toEqual({
+      type: "blocked",
+      reason: { type: "lockdown" },
+    });
+    expect(lockdown.settings).toEqual({
+      lockdown: true,
+      lan_lockdown: true,
+    });
+
+    expect(
+      StatusResponseSchema.parse(statusLockdownReconnecting).killswitch.policy,
+    ).toEqual({ type: "connecting" });
+    expect(
+      StatusResponseSchema.parse(statusBlockedReconnecting).killswitch.policy,
+    ).toEqual({ type: "blocked", reason: { type: "reconnecting" } });
+    expect(
+      StatusResponseSchema.parse(statusWorkerFailed).killswitch.policy,
+    ).toEqual({
+      type: "blocked",
+      reason: { type: "worker_failed", cause: { type: "data_unavailable" } },
+    });
+    expect(
+      StatusResponseSchema.parse(statusStateUnreadable).killswitch.policy,
+    ).toEqual({ type: "blocked", reason: { type: "state_unreadable" } });
   });
 
   it("parses PreparingSafe run_mode", () => {
@@ -223,13 +268,6 @@ describe("StatusResponseSchema", () => {
       payment: { type: "sent" },
     });
     expect(paying).toBe("paying_sent");
-  });
-
-  it("parses a connect waiting for the announced peers", () => {
-    const parsed = ConnectIssueKindSchema.safeParse({
-      type: "peers_unavailable",
-    });
-    expect(parsed.success).toBe(true);
   });
 
   it("parses a teardown with nothing connected", () => {
@@ -397,6 +435,13 @@ describe("ConnectResponseSchema", () => {
     expect(ConnectResponseSchema.parse(connectOtherVpnActive)).toEqual({
       type: "other_vpn_active",
       interfaces: ["tailscale0"],
+    });
+  });
+
+  it("parses KillswitchFailed with its reason", () => {
+    expect(ConnectResponseSchema.parse(connectKillswitchFailed)).toEqual({
+      type: "killswitch_failed",
+      reason: "nft refused",
     });
   });
 });
@@ -598,5 +643,44 @@ describe("getLogUploaderWebsiteUrl", () => {
     await expect(VPNService.getLogUploaderWebsiteUrl()).rejects.toThrow(
       /state not managed/,
     );
+  });
+});
+
+describe("VPNService.setKillswitch", () => {
+  it("sends only the changed setting and reads back all of them", async () => {
+    invokeMock.mockResolvedValueOnce(setKillswitchResponse);
+    const response = await VPNService.setKillswitch({ lan_lockdown: true });
+    expect(invokeMock).toHaveBeenCalledWith("set_killswitch", {
+      lockdown: null,
+      lanLockdown: true,
+    });
+    expect(response).toEqual({
+      type: "applied",
+      settings: { lockdown: true, lan_lockdown: true },
+    });
+  });
+
+  it("reads the refusal over an unreadable state", async () => {
+    invokeMock.mockResolvedValueOnce(setKillswitchStateUnreadable);
+    const response = await VPNService.setKillswitch({ lockdown: true });
+    expect(response).toEqual({ type: "state_unreadable" });
+  });
+});
+
+describe("an unsaved killswitch state", () => {
+  it.each([
+    ["connect", () => VPNService.connect("dest-berlin")],
+    ["disconnect", () => VPNService.disconnect()],
+    ["setMode", () => VPNService.setMode(true)],
+    ["setKillswitch", () => VPNService.setKillswitch({ lockdown: true })],
+  ])("%s rejects with StateNotSavedError", async (_, call) => {
+    invokeMock.mockRejectedValueOnce(STATE_NOT_SAVED_ERROR);
+    await expect(call()).rejects.toBeInstanceOf(StateNotSavedError);
+  });
+
+  it("other failures stay plain errors", async () => {
+    invokeMock.mockRejectedValueOnce("service not running");
+    const failure = VPNService.connect("dest-berlin");
+    await expect(failure).rejects.not.toBeInstanceOf(StateNotSavedError);
   });
 });

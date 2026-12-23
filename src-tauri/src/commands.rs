@@ -21,7 +21,7 @@ use crate::platform::{SystemInfo, get_system_info};
 use crate::settings::SettingsStore;
 use crate::toolkit;
 use crate::tray;
-use crate::types::{BalanceResponse, ConnectionState, NamedStatus};
+use crate::types::{BalanceResponse, BlockedBy, ConnectionState, NamedStatus};
 use crate::{AppStateCache, BalancePollingHandle, PollingExit, StatusPollingHandle};
 
 /// Poll cap while the destination list is open; mirrors STATUS_POLL_FAST_MS in docs/destinationMode.md.
@@ -37,6 +37,8 @@ const BALANCE_POLL_HIDDEN: Duration = Duration::from_secs(60);
 pub const SERVICE_NOT_RUNNING_ERROR: &str = "service_not_running";
 /// Status `Err` payload while another local user owns the worker; mirrors IN_USE_BY_OTHER_USER_ERROR in vpnService.ts.
 pub const IN_USE_BY_OTHER_USER_ERROR: &str = "in_use_by_other_user";
+/// Command `Err` payload when root applied a change but could not save it; mirrors STATE_NOT_SAVED_ERROR in vpnService.ts.
+pub const STATE_NOT_SAVED_ERROR: &str = "state_not_saved";
 /// Same cap as the app's own rolling logs (logging::MAX_LOG_FILES).
 const MAX_WORKER_LOG_FILES: usize = 7;
 
@@ -47,6 +49,14 @@ pub(crate) async fn on_socket<T: Send + 'static>(
     tokio::task::spawn_blocking(move || call(&cli::socket_path()))
         .await
         .unwrap_or_else(|e| Err(CallError::Io(std::io::Error::other(e))))
+}
+
+/// The frontend words an unsaved state itself; the reason stays in our log.
+fn command_error(error: CallError) -> String {
+    match error {
+        CallError::Service(ServiceError::StateNotSaved { .. }) => STATE_NOT_SAVED_ERROR.to_string(),
+        other => other.to_string(),
+    }
 }
 
 /// Poll/retry loops repeat the same failure every few seconds; log it only when it changes.
@@ -84,26 +94,48 @@ pub async fn check_update(skip_vpn: bool) -> Result<toolkit::CheckResult, String
     }
 }
 
-async fn start_client_worker(keep_alive: Duration) -> Result<(), String> {
+async fn start_client_worker(keep_alive: Duration) -> Result<WorkerStart, String> {
     classify_start_client_response(on_socket(move |p| ipc::start_client(p, keep_alive)).await)
 }
 
-/// Ok means "go on to polling": the status loop also shows the in-use state.
+/// Whether root brought a worker up for us; a refusal may still leave a Status worth polling.
+#[derive(Debug, PartialEq)]
+enum WorkerStart {
+    /// Go on to polling: the status loop also shows the in-use state.
+    Ready,
+    Refused(String),
+}
+
 fn classify_start_client_response(
     resp: Result<ipc::StartClientResponse, CallError>,
-) -> Result<(), String> {
+) -> Result<WorkerStart, String> {
     use ipc::StartClientResponse::{AlreadyRunning, SpawnFailed, Started};
     match resp {
-        Ok(Started | AlreadyRunning) => Ok(()),
-        Err(CallError::Service(ServiceError::InUseByOtherUser)) => Ok(()),
-        Ok(SpawnFailed { reason }) => Err(format!(
+        Ok(Started | AlreadyRunning) => Ok(WorkerStart::Ready),
+        Err(CallError::Service(ServiceError::InUseByOtherUser)) => Ok(WorkerStart::Ready),
+        Ok(SpawnFailed { reason }) => Ok(WorkerStart::Refused(format!(
             "The service could not start the client worker: {reason}"
-        )),
+        ))),
         Err(CallError::Service(ServiceError::RootCannotOwnWorker)) => {
             Err("Running the app as root is not supported".to_string())
         }
         Err(e) => Err(e.to_string()),
     }
+}
+
+fn worker_failure_blocks(status: &ipc::Status) -> bool {
+    matches!(
+        status.killswitch.policy,
+        ipc::Policy::Blocked {
+            reason: ipc::BlockReason::WorkerFailed { .. }
+        }
+    )
+}
+
+/// The user fixes a failed worker's cause outside the app (e.g. unlocks the home folder); our StartClient brings it back.
+fn worker_needs_restart(status: &ipc::Status) -> bool {
+    let no_worker = matches!(status.run_mode, ipc::RunMode::NotRunning);
+    no_worker && worker_failure_blocks(status)
 }
 
 #[tauri::command]
@@ -116,7 +148,7 @@ pub async fn connect(
         .await
         .map_err(|e| {
             tracing::warn!(target: "status", error = %e, "connect failed");
-            e.to_string()
+            command_error(e)
         })?;
     match polling_state.lock() {
         Ok(guard) => guard.trigger.notify_one(),
@@ -149,12 +181,35 @@ pub async fn set_mode(
         .await
         .map_err(|e| {
             tracing::warn!(target: "status", error = %e, "mode change failed");
-            e.to_string()
+            command_error(e)
         })?;
     match polling_state.lock() {
         Ok(guard) => guard.trigger.notify_one(),
         Err(e) => {
             tracing::warn!(target: "status", error = %e, "cannot trigger status poll after mode change")
+        }
+    }
+    Ok(resp)
+}
+
+/// Changes only the killswitch settings given; the service answers with all of them, or refuses over an unreadable state.
+#[tauri::command]
+pub async fn set_killswitch(
+    lockdown: Option<bool>,
+    lan_lockdown: Option<bool>,
+    polling_state: State<'_, Mutex<StatusPollingHandle>>,
+) -> Result<ipc::SetKillswitchResponse, String> {
+    tracing::info!(target: "status", ?lockdown, ?lan_lockdown, "killswitch change requested");
+    let resp = on_socket(move |p| ipc::set_killswitch(p, lockdown, lan_lockdown))
+        .await
+        .map_err(|e| {
+            tracing::warn!(target: "status", error = %e, "killswitch change failed");
+            command_error(e)
+        })?;
+    match polling_state.lock() {
+        Ok(guard) => guard.trigger.notify_one(),
+        Err(e) => {
+            tracing::warn!(target: "status", error = %e, "cannot trigger status poll after killswitch change")
         }
     }
     Ok(resp)
@@ -213,7 +268,7 @@ pub async fn disconnect(
     tracing::info!(target: "status", "disconnect requested");
     let resp = on_socket(ipc::disconnect).await.map_err(|e| {
         tracing::warn!(target: "status", error = %e, "disconnect failed");
-        e.to_string()
+        command_error(e)
     })?;
     match polling_state.lock() {
         Ok(guard) => guard.trigger.notify_one(),
@@ -747,11 +802,13 @@ fn reflect_state_in_tray(
         let _ = guard.set_text(conn_state.tray_text());
     };
 
+    // A failed worker's block holds a connect that Quit's disconnect ends; lockdown's outlives Quit.
     let live = matches!(
         conn_state,
         ConnectionState::Connected { .. }
             | ConnectionState::Connecting(_)
             | ConnectionState::Reconnecting(_)
+            | ConnectionState::Blocked(BlockedBy::WorkerFailed | BlockedBy::StateUnreadable)
     );
     let quit_label = tray::quit_label(live);
     let quit_item = app.state::<tray::TrayQuitItem>();
@@ -840,6 +897,7 @@ async fn spawn_polling_tasks(app_handle: AppHandle) -> Result<(), String> {
         tokio::pin!(tick_timeout);
         let mut last_conn_state: Option<String> = None;
         let mut last_status_warn: Option<String> = None;
+        let mut last_restart_warn: Option<String> = None;
         loop {
             tokio::select! {
                 _ = cancel.cancelled() => {
@@ -852,6 +910,10 @@ async fn spawn_polling_tasks(app_handle: AppHandle) -> Result<(), String> {
                 _ = tick_timeout.as_mut() => {
                     let StatusPoll { delay, needs_reinit, answer } =
                         query_status(main_window_visible(&app)).await;
+                    let restart_worker = matches!(
+                        &answer,
+                        Some(Ok(Some(named))) if worker_needs_restart(&named.status)
+                    );
                     let delay = if fast.load(Ordering::Relaxed) {
                         delay.min(STATUS_POLL_FAST)
                     } else {
@@ -878,6 +940,19 @@ async fn spawn_polling_tasks(app_handle: AppHandle) -> Result<(), String> {
                     if needs_reinit {
                         tracing::warn!(target: "status", "daemon worker offline, restarting initialization");
                         break PollingExit::NeedsReinit;
+                    }
+                    // Paced by the 5 s not-running poll; polling stays up so the failure keeps rendering.
+                    if restart_worker {
+                        match start_client_worker(Duration::from_secs(10)).await {
+                            Ok(WorkerStart::Ready) => {
+                                last_restart_warn = None;
+                                tracing::info!(target: "status", "client worker restarted after a failure");
+                            }
+                            Ok(WorkerStart::Refused(e)) | Err(e) => warn_on_change(
+                                &mut last_restart_warn,
+                                format!("client worker still failing: {e}"),
+                            ),
+                        }
                     }
                 }
             }
@@ -991,17 +1066,35 @@ pub async fn run_initialization_loop(app: AppHandle) {
                 )
             }
             Ok(_) => {}
+            Err(CallError::Service(ServiceError::StateNotSaved { reason })) => {
+                tracing::warn!(%reason, ?mode, "service mode set but not saved")
+            }
             Err(e) => tracing::warn!(error = %e, ?mode, "cannot set the service mode"),
         }
 
-        if let Err(e) = start_client_worker(Duration::from_secs(10)).await {
-            warn_on_change(
+        let start = start_client_worker(Duration::from_secs(10)).await;
+        // A failed worker's block renders from Status; the poll loop keeps sending StartClient.
+        let refused_after_failure = match &start {
+            Ok(WorkerStart::Refused(_)) => {
+                matches!(on_socket(ipc::status).await, Ok(status) if worker_failure_blocks(&status))
+            }
+            _ => false,
+        };
+        match start {
+            Ok(WorkerStart::Ready) => {}
+            Ok(WorkerStart::Refused(reason)) if refused_after_failure => warn_on_change(
                 &mut last_warn,
-                format!("failed to start client worker: {e}"),
-            );
-            publish_status(&app, Err(format!("Failed to start client worker: {e}")));
-            time::sleep(RETRY_DELAY).await;
-            continue;
+                format!("client worker failed, polling its status: {reason}"),
+            ),
+            Ok(WorkerStart::Refused(e)) | Err(e) => {
+                warn_on_change(
+                    &mut last_warn,
+                    format!("failed to start client worker: {e}"),
+                );
+                publish_status(&app, Err(format!("Failed to start client worker: {e}")));
+                time::sleep(RETRY_DELAY).await;
+                continue;
+            }
         }
 
         if let Err(e) = spawn_polling_tasks(app.clone()).await {
@@ -1065,9 +1158,11 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>, is_visible: bo
     match resp {
         Ok(status) => {
             if matches!(status.run_mode, ipc::RunMode::NotRunning) {
+                // A failed worker is restarted from the poll loop, which keeps rendering the failure.
+                let needs_reinit = !worker_needs_restart(&status);
                 return StatusPoll {
                     delay: Duration::from_secs(5),
-                    needs_reinit: true,
+                    needs_reinit,
                     answer: Some(Ok(Some(status.into()))),
                 };
             }
@@ -1153,6 +1248,7 @@ mod tests {
             mode: ipc::Mode::Normal,
             bootstrap_available: false,
             other_vpns: vec![],
+            killswitch: ipc::KillswitchStatus::default(),
         }
     }
 
@@ -1259,16 +1355,80 @@ mod tests {
         let failed = Ok(ipc::StartClientResponse::SpawnFailed {
             reason: "no home directory for uid 1001".to_string(),
         });
-        let err = classify_start_client_response(failed).unwrap_err();
-        assert!(err.contains("no home directory for uid 1001"), "{err}");
+        let Ok(WorkerStart::Refused(reason)) = classify_start_client_response(failed) else {
+            panic!("a spawn failure is a refusal");
+        };
+        assert!(
+            reason.contains("no home directory for uid 1001"),
+            "{reason}"
+        );
 
         let in_use = Err(CallError::Service(ServiceError::InUseByOtherUser));
-        assert!(classify_start_client_response(in_use).is_ok());
-        assert!(
-            classify_start_client_response(Ok(ipc::StartClientResponse::AlreadyRunning)).is_ok()
+        assert_eq!(
+            classify_start_client_response(in_use),
+            Ok(WorkerStart::Ready)
+        );
+        assert_eq!(
+            classify_start_client_response(Ok(ipc::StartClientResponse::AlreadyRunning)),
+            Ok(WorkerStart::Ready)
         );
         let as_root = Err(CallError::Service(ServiceError::RootCannotOwnWorker));
         assert!(classify_start_client_response(as_root).is_err());
+    }
+
+    // Root applied the change but its disk did not take it; the frontend words that itself.
+    #[test]
+    fn an_unsaved_state_reaches_the_frontend_as_its_tag() {
+        let wire = serde_json::json!({"type": "state_not_saved", "reason": "disk full"});
+        let error: ServiceError = serde_json::from_value(wire).expect("root's error deserializes");
+        assert_eq!(
+            command_error(CallError::Service(error)),
+            STATE_NOT_SAVED_ERROR
+        );
+    }
+
+    #[test]
+    fn other_command_errors_keep_their_text() {
+        assert_eq!(
+            command_error(CallError::ServiceNotRunning),
+            "service not running"
+        );
+    }
+
+    fn not_running_status(policy: ipc::Policy) -> ipc::Status {
+        let mut status = connected_status();
+        status.run_mode = ipc::RunMode::NotRunning;
+        status.connection = ipc::Connection::Disconnected;
+        status.killswitch.policy = policy;
+        status
+    }
+
+    // The poll loop restarts a failed worker itself, so the failure keeps rendering meanwhile.
+    #[test]
+    fn a_failed_worker_keeps_polling_and_asks_for_a_restart() {
+        let failed = not_running_status(ipc::Policy::Blocked {
+            reason: ipc::BlockReason::WorkerFailed {
+                cause: ipc::WorkerFailure::DataUnavailable,
+            },
+        });
+        assert!(worker_needs_restart(&failed));
+        let poll = classify_status_response(Ok(failed), true);
+        assert!(!poll.needs_reinit);
+        assert!(matches!(poll.answer, Some(Ok(Some(_)))));
+    }
+
+    #[test]
+    fn a_stopped_worker_without_a_failure_restarts_initialization() {
+        for policy in [
+            ipc::Policy::Off,
+            ipc::Policy::Blocked {
+                reason: ipc::BlockReason::Lockdown,
+            },
+        ] {
+            let status = not_running_status(policy);
+            assert!(!worker_needs_restart(&status));
+            assert!(classify_status_response(Ok(status), true).needs_reinit);
+        }
     }
 
     #[test]

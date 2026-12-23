@@ -22,6 +22,8 @@ import {
   type DestinationState,
   type Disconnecting,
   IN_USE_BY_OTHER_USER_ERROR,
+  type KillswitchSettings,
+  type KillswitchStatus,
   type Mode,
   type ProbeView,
   type RunMode,
@@ -30,6 +32,7 @@ import {
   ServiceInfoSchema,
   type SetModeResponse,
   type StartupIssue,
+  StateNotSavedError,
   type StatusResponse,
   StatusResponseSchema,
   VPNService,
@@ -60,9 +63,6 @@ import {
   destinationLabel,
   formatRouteHealthPhase,
   getPreferredAvailabilityChangeMessage,
-  isVpnActive,
-  modeRequestOutcome,
-  modeSwitchReconnectTarget,
   pickStartupTarget,
   rankContext,
 } from "@src/utils/destinations.ts";
@@ -127,6 +127,14 @@ export interface AppState {
   bootstrapAvailable: boolean;
   // Another VPN's up tunnels; Connect is refused while any is listed.
   otherVpns: string[];
+  // The service's firewall policy and settings; the settings switches show these.
+  killswitch: KillswitchStatus;
+  // The switch whose last change root could not save; the next change clears it.
+  killswitchNotSaved: keyof KillswitchSettings | null;
+  // Where root's last change went unsaved to disk; the next saved connect, disconnect or mode switch clears it.
+  stateNotSaved: "connection" | "mode" | null;
+  // Root refused the last Connect click because it could not apply the block; the next click clears it.
+  killswitchFailed: boolean;
   balance: BalanceResponse | null;
   // The installed package version everything update-facing keys off: the toolkit's
   // read of the version file, falling back to the daemon's for older installs.
@@ -142,8 +150,10 @@ type AppActions = {
   // `auto`: whose pick the tunnel is, for a switch confirmed while connected
   connect: (targetId: string, auto?: boolean) => Promise<void>;
   disconnect: () => Promise<void>;
-  // Switches the service's mode and, if a session was up, reconnects with Auto in the new one.
+  // Switches the service's mode; a switch disconnects.
   setBootstrapMode: (on: boolean) => Promise<void>;
+  // Sends only the given settings; the switches then show what the service answers.
+  setKillswitch: (change: Partial<KillswitchSettings>) => Promise<void>;
   destinationListOpened: () => void;
   // The pointer rests on this exit's row in the list, or left it (null).
   exitHovered: (id: string | null) => void;
@@ -195,6 +205,13 @@ function initialState(): AppState {
     serviceMode: "normal",
     bootstrapAvailable: false,
     otherVpns: [],
+    killswitch: {
+      policy: { type: "off" },
+      settings: { lockdown: false, lan_lockdown: false },
+    },
+    killswitchNotSaved: null,
+    stateNotSaved: null,
+    killswitchFailed: false,
     balance: null,
     packageVersion: null,
     toolkit: { status: "unknown", version: null, packageVersion: null },
@@ -473,6 +490,7 @@ export function createAppStore(): AppStoreTuple {
     setState("serviceMode", response.mode);
     setState("bootstrapAvailable", response.bootstrap_available);
     setState("otherVpns", reconcile(response.other_vpns));
+    setState("killswitch", reconcile(response.killswitch));
     setState("connection", reconcile(response.connection));
     setState("disconnecting", reconcile(response.disconnecting));
     setState("probes", reconcile(response.probes));
@@ -488,7 +506,6 @@ export function createAppStore(): AppStoreTuple {
     };
     destinationMode?.applyStatusUpdate(pendingModeAppState);
     maybeConnectOnStartup(pendingModeAppState);
-    maybeReconnectAfterModeSwitch(response.mode, pendingModeAppState);
     syncProbe(pendingModeAppState);
     runQuickProbes(pendingModeAppState);
     runHoverQuickProbe(pendingModeAppState);
@@ -597,24 +614,8 @@ export function createAppStore(): AppStoreTuple {
       );
   };
 
-  // The mode a switch that ended a session went to; cleared by the reconnect or any connect or disconnect.
-  let modeSwitchReconnect: Mode | null = null;
   let modeRequestInFlight = false;
-  const maybeReconnectAfterModeSwitch = (
-    statusMode: Mode,
-    status: ModeAppState,
-  ) => {
-    const target = modeSwitchReconnectTarget(
-      modeSwitchReconnect,
-      statusMode,
-      status,
-      rankContext(status),
-    );
-    if (target === null) return;
-    log(`Reconnecting with Auto after switching to ${statusMode} mode`);
-    void actions.connect(target, true);
-  };
-
+  let killswitchRequestInFlight = false;
   // One shot per launch, like preferredLocation: spent once a session is live or something is ready to connect.
   let startupConnectDone = false;
   const maybeConnectOnStartup = (status: ModeAppState) => {
@@ -885,8 +886,8 @@ export function createAppStore(): AppStoreTuple {
     setScreen: (screen: AppScreen) => setState("currentScreen", screen),
 
     connect: async (targetId: string, auto?: boolean) => {
-      modeSwitchReconnect = null;
       setState("isLoading", true);
+      setState("killswitchFailed", false);
       // only for the log line — connecting to an unknown destination is a service-wide no-op
       const selected = state.availableDestinations.find(
         (d) => d.id === targetId,
@@ -908,28 +909,45 @@ export function createAppStore(): AppStoreTuple {
           const interfaces = response.interfaces.join(", ");
           log(`Connect refused, another VPN is active on ${interfaces}`);
         }
+        if (response.type === "killswitch_failed") {
+          logWarn(
+            `Connect refused, killswitch not applied: ${response.reason}`,
+          );
+          setState("killswitchFailed", true);
+        }
         if (response.type === "unable_to_connect") {
           const reason = formatRouteHealthPhase(response.route_health, null);
           const name = selected ? destinationLabel(selected) : targetId;
           logWarn(`Connect refused for ${name}: ${reason}`);
           setState("error", `Cannot connect to ${name}: ${reason}`);
         }
+        setState("stateNotSaved", null);
       } catch (error) {
+        setState("isLoading", false);
+        if (error instanceof StateNotSavedError) {
+          logWarn("Connect applied but not saved");
+          setState("stateNotSaved", "connection");
+          return;
+        }
         const message = error instanceof Error ? error.message : String(error);
         logError(message);
         setState("error", message);
-        setState("isLoading", false);
         return;
       }
       setState("isLoading", false);
     },
 
     disconnect: async () => {
-      modeSwitchReconnect = null;
       setState("isLoading", true);
       try {
         await VPNService.disconnect();
+        setState("stateNotSaved", null);
       } catch (error) {
+        if (error instanceof StateNotSavedError) {
+          logWarn("Disconnect applied but not saved");
+          setState("stateNotSaved", "connection");
+          return;
+        }
         const message = error instanceof Error ? error.message : String(error);
         logError(message);
         setState("error", message);
@@ -943,27 +961,63 @@ export function createAppStore(): AppStoreTuple {
       if (modeRequestInFlight) return;
       modeRequestInFlight = true;
       const mode: Mode = on ? "bootstrap" : "normal";
-      const sessionUp = isVpnActive(state.vpnStatus, state.targetDestination);
       let response: SetModeResponse | null = null;
+      let notSaved = false;
       try {
         response = await VPNService.setMode(on);
         log(`Mode ${mode} requested: ${response}`);
+        setState("stateNotSaved", null);
       } catch (error) {
+        if (error instanceof StateNotSavedError) {
+          logWarn(`Mode ${mode} applied but not saved`);
+          setState("stateNotSaved", "mode");
+          notSaved = true;
+        } else {
+          const message = error instanceof Error
+            ? error.message
+            : String(error);
+          logError(message);
+          setState("error", message);
+        }
+      }
+      // The setting follows only a mode the service runs; an unsaved switch still ran.
+      const modeApplied = response === "switching" ||
+        response === "unchanged" || notSaved;
+      try {
+        if (modeApplied) {
+          await settingsActions.setBootstrapMode(on);
+        }
+      } finally {
+        modeRequestInFlight = false;
+      }
+    },
+
+    setKillswitch: async (change: Partial<KillswitchSettings>) => {
+      // An older answer landing after a newer one would show stale switches.
+      if (killswitchRequestInFlight) return;
+      killswitchRequestInFlight = true;
+      setState("killswitchNotSaved", null);
+      try {
+        const response = await VPNService.setKillswitch(change);
+        // Status reports the unreadable state, which words both rows.
+        if (response.type === "state_unreadable") {
+          logWarn("Killswitch change refused: saved state unreadable");
+          return;
+        }
+        log(`Killswitch settings now ${JSON.stringify(response.settings)}`);
+        setState("killswitch", "settings", reconcile(response.settings));
+      } catch (error) {
+        if (error instanceof StateNotSavedError) {
+          logWarn("Killswitch change not saved; settings unchanged");
+          const [setting] = Object.keys(change) as (keyof KillswitchSettings)[];
+          setState("killswitchNotSaved", setting ?? null);
+          return;
+        }
         const message = error instanceof Error ? error.message : String(error);
         logError(message);
         setState("error", message);
-      }
-      const outcome = modeRequestOutcome(
-        mode,
-        response,
-        sessionUp,
-        modeSwitchReconnect,
-      );
-      modeSwitchReconnect = outcome.reconnect;
-      try {
-        if (outcome.saveSetting) await settingsActions.setBootstrapMode(on);
       } finally {
-        modeRequestInFlight = false;
+        killswitchRequestInFlight = false;
       }
     },
 

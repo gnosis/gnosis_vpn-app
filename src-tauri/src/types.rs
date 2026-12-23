@@ -55,10 +55,20 @@ pub enum ConnectionState {
     Reconnecting(Exit),
     Disconnecting,
     Disconnected,
+    /// No tunnel, and root lets nothing but the service out.
+    Blocked(BlockedBy),
     /// The daemon refuses this user: another local user owns the worker.
     InUseByOtherUser,
     /// App-only: the daemon's socket is absent, so there is no status to derive a state from.
     ServiceNotRunning,
+}
+
+/// The block reasons the tray shows as Blocked; a reconnect block reads as Reconnecting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockedBy {
+    Lockdown,
+    WorkerFailed,
+    StateUnreadable,
 }
 
 /// The balances as the service reports them, with the outgoing channels summed into one stake.
@@ -115,8 +125,28 @@ impl From<&NamedStatus> for ConnectionState {
             ipc::Connection::Disconnected if !status.disconnecting.is_empty() => {
                 ConnectionState::Disconnecting
             }
-            ipc::Connection::Disconnected => ConnectionState::Disconnected,
+            // Without a worker the connection reads Disconnected; root's policy says what still holds.
+            ipc::Connection::Disconnected => blocked_state(status, exit),
         }
+    }
+}
+
+fn blocked_state(
+    status: &ipc::Status,
+    exit: impl Fn(&ipc::DestinationId) -> Exit,
+) -> ConnectionState {
+    let ipc::Policy::Blocked { reason } = &status.killswitch.policy else {
+        return ConnectionState::Disconnected;
+    };
+    match reason {
+        ipc::BlockReason::Lockdown => ConnectionState::Blocked(BlockedBy::Lockdown),
+        ipc::BlockReason::WorkerFailed { .. } => ConnectionState::Blocked(BlockedBy::WorkerFailed),
+        ipc::BlockReason::StateUnreadable => ConnectionState::Blocked(BlockedBy::StateUnreadable),
+        // The service respawns the worker for a connect still in force; a secured block always keeps its target.
+        ipc::BlockReason::Reconnecting => match &status.target {
+            Some(target) => ConnectionState::Reconnecting(exit(target)),
+            None => ConnectionState::Disconnected,
+        },
     }
 }
 
@@ -141,6 +171,11 @@ impl ConnectionState {
             ConnectionState::Reconnecting(exit) => format!("Reconnecting to {}", exit_name(exit)),
             ConnectionState::Disconnecting => "Disconnecting".into(),
             ConnectionState::Disconnected => "Disconnected".into(),
+            ConnectionState::Blocked(BlockedBy::Lockdown) => "Blocked by Lockdown-Mode".into(),
+            ConnectionState::Blocked(BlockedBy::WorkerFailed) => "Blocked: cannot reconnect".into(),
+            ConnectionState::Blocked(BlockedBy::StateUnreadable) => {
+                "Blocked: protection state unreadable".into()
+            }
             ConnectionState::InUseByOtherUser => "In use by another user".into(),
             ConnectionState::ServiceNotRunning => "Service not running".into(),
         }
@@ -179,6 +214,7 @@ mod tests {
             mode: ipc::Mode::Normal,
             bootstrap_available: false,
             other_vpns: vec![],
+            killswitch: ipc::KillswitchStatus::default(),
         }
         .into()
     }
@@ -212,6 +248,57 @@ mod tests {
         let state = ConnectionState::from(&NamedStatus::from(status));
         assert_eq!(state.tray_text(), "Connected to Australia #BeAed");
         assert_eq!(state.to_string(), "Connected to x");
+    }
+
+    fn blocked_status(reason: ipc::BlockReason, target: Option<&str>) -> NamedStatus {
+        let mut status = connected_status(None).status;
+        status.connection = ipc::Connection::Disconnected;
+        status.target = target.map(Into::into);
+        status.killswitch.policy = ipc::Policy::Blocked { reason };
+        status.into()
+    }
+
+    #[test]
+    fn a_block_without_a_reconnect_reads_blocked_not_disconnected() {
+        let cases = [
+            (ipc::BlockReason::Lockdown, "Blocked by Lockdown-Mode"),
+            (
+                ipc::BlockReason::WorkerFailed {
+                    cause: ipc::WorkerFailure::DataUnavailable,
+                },
+                "Blocked: cannot reconnect",
+            ),
+            (
+                ipc::BlockReason::StateUnreadable,
+                "Blocked: protection state unreadable",
+            ),
+        ];
+        for (reason, text) in cases {
+            let state = ConnectionState::from(&blocked_status(reason, None));
+            assert!(matches!(state, ConnectionState::Blocked(_)));
+            assert_eq!(state.tray_text(), text);
+        }
+    }
+
+    #[test]
+    fn a_reconnect_block_reads_reconnecting_to_its_target() {
+        let state =
+            ConnectionState::from(&blocked_status(ipc::BlockReason::Reconnecting, Some("x")));
+        assert_eq!(state.to_string(), "Reconnecting to x");
+    }
+
+    #[test]
+    fn a_teardown_reads_disconnecting_over_a_lockdown_block() {
+        let mut status = blocked_status(ipc::BlockReason::Lockdown, None).status;
+        status.disconnecting = vec![ipc::Disconnecting {
+            destination: "x".into(),
+            since: SystemTime::UNIX_EPOCH,
+            phase: ipc::DisconnectPhase::Disconnecting,
+        }];
+        assert!(matches!(
+            ConnectionState::from(&NamedStatus::from(status)),
+            ConnectionState::Disconnecting
+        ));
     }
 
     #[test]

@@ -7,7 +7,7 @@ const outlineButtonClass =
 const primaryButtonClass =
   "grow h-10 px-4 text-sm rounded-lg font-bold border border-transparent bg-accent text-accent-text hover:bg-accent-hover hover:cursor-pointer transition-colors";
 
-/** Asks before a mode switch ends the running connection. */
+/** Asks before a mode switch disconnects the VPN. */
 export default function ModeSwitchModal(props: {
   // the mode being switched to; null keeps the modal closed
   bootstrap: boolean | null;
@@ -28,8 +28,7 @@ export default function ModeSwitchModal(props: {
           Switch to {modeName()}?
         </div>
         <div class="text-[13px]/[18px] text-text-secondary">
-          This ends your current VPN connection. Gnosis VPN then reconnects
-          through the best exit of {modeName()}.
+          This disconnects your VPN. Connect again to use {modeName()}.
         </div>
         <div class="flex gap-2 pt-1">
           <button
@@ -44,7 +43,7 @@ export default function ModeSwitchModal(props: {
             class={primaryButtonClass}
             onClick={() => props.onConfirm()}
           >
-            Switch
+            Disconnect and switch
           </button>
         </div>
       </div>

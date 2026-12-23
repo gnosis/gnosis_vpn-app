@@ -117,11 +117,11 @@ not artwork.
 
 - **Shape, not colour.** macOS template mode renders tray icons alpha-only
   (connected = dot, stalled = ring, funds = pill or triangle).
-- **The glyph must mean the state.** No-entry = in use by another user, bold
-  cross = service not running. A padlock reads as "secure", a power symbol as an
-  on/off switch; both were rejected. Don't reuse a glyph for another state.
-  Compare candidates rendered at dock size, template mode and 22px before
-  picking.
+- **The glyph must mean the state.** No-entry = in use by another user, shield =
+  Lockdown-Mode blocking while disconnected, bold cross = service not running. A
+  padlock reads as "secure", a power symbol as an on/off switch; both were
+  rejected. Don't reuse a glyph for another state. Compare candidates rendered
+  at dock size, template mode and 22px before picking.
 
 Pipeline (README "App icons" has the commands):
 

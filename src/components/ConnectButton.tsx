@@ -12,18 +12,23 @@ import {
 import { logError } from "../utils/appLog.ts";
 import { connectButtonLook, isBlockedByOtherVpn } from "../utils/status.ts";
 import { cannotPayToConnect } from "../utils/funding.ts";
+import { blocksForConnect } from "../utils/killswitch.ts";
 
 export default function ConnectButton() {
   const [appState, appActions] = useAppStore();
 
+  // With no worker to report a connection, the block alone says a connect is still in force.
+  const holdsBlock = createMemo(() =>
+    blocksForConnect(appState.killswitch.policy)
+  );
   const isActive = createMemo(() =>
-    isVpnActive(appState.vpnStatus, appState.targetDestination)
+    isVpnActive(appState.vpnStatus, appState.targetDestination) || holdsBlock()
   );
   const look = createMemo(() =>
     connectButtonLook(
       appState.vpnStatus,
       appState.targetDestination,
-      appState.connection.type === "reconnecting",
+      appState.connection.type === "reconnecting" || holdsBlock(),
     )
   );
 

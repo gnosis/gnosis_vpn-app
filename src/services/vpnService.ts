@@ -38,9 +38,8 @@ export const ConnectStepSchema = z
     v.type === "paying" ? `paying_${v.payment}` : v.type
   );
 
-export const ConnectIssueKindSchema = z.discriminatedUnion("type", [
+const ConnectIssueKindSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("exit_unreachable") }),
-  z.object({ type: z.literal("peers_unavailable") }),
   z.object({ type: z.literal("payment_route_unavailable") }),
   z.object({
     type: z.literal("registration_failed"),
@@ -386,6 +385,8 @@ export const ConnectResponseSchema = z.discriminatedUnion("type", [
     type: z.literal("other_vpn_active"),
     interfaces: z.array(z.string()),
   }),
+  // Root could not apply the block, so the connect was not accepted.
+  z.object({ type: z.literal("killswitch_failed"), reason: z.string() }),
 ]);
 export type ConnectResponse = z.infer<typeof ConnectResponseSchema>;
 
@@ -401,6 +402,56 @@ export const SetModeResponseSchema = unitVariant([
   "unavailable",
 ]);
 export type SetModeResponse = z.infer<typeof SetModeResponseSchema>;
+
+// Why the worker cannot run; a respawn would fail the same way. Exit codes are for logs only.
+export const WorkerFailureSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("data_unavailable") }),
+  z.object({ type: z.literal("identity_rejected") }),
+  z.object({ type: z.literal("invalid_config"), exit_code: z.number() }),
+  z.object({ type: z.literal("start_failed") }),
+]);
+export type WorkerFailure = z.infer<typeof WorkerFailureSchema>;
+
+export const BlockReasonSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("lockdown") }),
+  // A connect is still in force while no worker serves it yet.
+  z.object({ type: z.literal("reconnecting") }),
+  // Only Disconnect or a new start helps; the service does not retry.
+  z.object({ type: z.literal("worker_failed"), cause: WorkerFailureSchema }),
+  // Only Disconnect lifts the block and rewrites the state.
+  z.object({ type: z.literal("state_unreadable") }),
+]);
+export type BlockReason = z.infer<typeof BlockReasonSchema>;
+
+// The firewall policy the service holds; blocked lets nothing but the service itself out.
+export const KillswitchPolicySchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("off") }),
+  z.object({ type: z.literal("blocked"), reason: BlockReasonSchema }),
+  z.object({ type: z.literal("connecting") }),
+  z.object({ type: z.literal("connected") }),
+]);
+export type KillswitchPolicy = z.infer<typeof KillswitchPolicySchema>;
+
+export const KillswitchSettingsSchema = z.object({
+  // Blocked instead of off while disconnected.
+  lockdown: z.boolean(),
+  // No LAN access outside the tunnel.
+  lan_lockdown: z.boolean(),
+});
+export type KillswitchSettings = z.infer<typeof KillswitchSettingsSchema>;
+
+export const SetKillswitchResponseSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("applied"), settings: KillswitchSettingsSchema }),
+  // Root cannot trust its saved state; only Disconnect rewrites it.
+  z.object({ type: z.literal("state_unreadable") }),
+]);
+export type SetKillswitchResponse = z.infer<typeof SetKillswitchResponseSchema>;
+
+export const KillswitchStatusSchema = z.object({
+  policy: KillswitchPolicySchema,
+  settings: KillswitchSettingsSchema,
+});
+export type KillswitchStatus = z.infer<typeof KillswitchStatusSchema>;
 
 export const DisconnectResponseSchema = z.discriminatedUnion("type", [
   z.object({
@@ -673,6 +724,7 @@ export const StatusResponseSchema = z.object({
   bootstrap_available: z.boolean(),
   // Another VPN's up tunnels; the service refuses a first connect while any is listed.
   other_vpns: z.array(z.string()),
+  killswitch: KillswitchStatusSchema,
   exit_names: z.record(z.string(), ExitNamesSchema)
     .transform((names) => new Map(Object.entries(names))),
 }).transform(({ exit_names, ...status }, ctx) => {
@@ -721,6 +773,11 @@ export type ServiceInfo = z.infer<typeof ServiceInfoSchema>;
 export const SERVICE_NOT_RUNNING_ERROR = "service_not_running";
 /** Status `Err` payload while another local user owns the worker; mirrors IN_USE_BY_OTHER_USER_ERROR in commands.rs. */
 export const IN_USE_BY_OTHER_USER_ERROR = "in_use_by_other_user";
+/** Command `Err` payload; mirrors STATE_NOT_SAVED_ERROR in commands.rs. */
+export const STATE_NOT_SAVED_ERROR = "state_not_saved";
+
+/** Root applied the change but could not save it; it retries the write itself. */
+export class StateNotSavedError extends Error {}
 
 export const ServiceNotRunningInfoSchema = z.object({
   platform: z.string(),
@@ -856,6 +913,7 @@ export class VPNService {
         console.error("Issues with ConnectResponseSchema", rawRes);
         VPNService.logZodIssues("connect response", error);
       }
+      if (error === STATE_NOT_SAVED_ERROR) throw new StateNotSavedError(error);
       throw new Error(`Connect error: ${error}`);
     }
   }
@@ -871,7 +929,29 @@ export class VPNService {
         console.error("Issues with SetModeResponseSchema", rawRes);
         VPNService.logZodIssues("set mode response", error);
       }
+      if (error === STATE_NOT_SAVED_ERROR) throw new StateNotSavedError(error);
       throw new Error(`Set mode error: ${error}`);
+    }
+  }
+
+  /** Changes only the settings given; resolves to all of them as the service now holds them, or its refusal. */
+  static async setKillswitch(
+    change: Partial<KillswitchSettings>,
+  ): Promise<SetKillswitchResponse> {
+    let rawRes;
+    try {
+      rawRes = await invoke("set_killswitch", {
+        lockdown: change.lockdown ?? null,
+        lanLockdown: change.lan_lockdown ?? null,
+      });
+      return SetKillswitchResponseSchema.parse(rawRes);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        console.error("Issues with SetKillswitchResponseSchema", rawRes);
+        VPNService.logZodIssues("set killswitch response", error);
+      }
+      if (error === STATE_NOT_SAVED_ERROR) throw new StateNotSavedError(error);
+      throw new Error(`Set killswitch error: ${error}`);
     }
   }
 
@@ -885,6 +965,7 @@ export class VPNService {
         console.error("Issues with DisconnectResponseSchema", rawRes);
         VPNService.logZodIssues("disconnect response", error);
       }
+      if (error === STATE_NOT_SAVED_ERROR) throw new StateNotSavedError(error);
       throw new Error(`Disconnect error: ${error}`);
     }
   }

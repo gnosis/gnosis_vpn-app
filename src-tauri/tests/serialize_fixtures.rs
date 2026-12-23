@@ -5,13 +5,14 @@ use gnosis_vpn_app_lib::types;
 use gnosis_vpn_app_lib::update_install::{InstallSnapshot, InstallStatus};
 use gnosis_vpn_ipc as ipc;
 use gnosis_vpn_ipc::{
-    Address, ApiVersion, Balance, BalanceRecommendation, Balances, Capacity, CapacityAllocations,
-    ChannelMaintenance, Connection, Destination, DestinationSource, DestinationStatus, ExitQuality,
-    ExitTrafficFunds, ExitVersions, FundingLevel, FundingStatus, Geo, GeoSource, Health, Hops,
-    LoadAvg, Meta, Overrides, ProbeResponse, ProbeState, ProbeView, QualityInput, QualityInputKind,
-    QuickProbeCheck, QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView,
-    RunMode, Slots, StartupIssue, StartupIssueKind, Status, UnprobeResponse, WarmupStage, WxHopr,
-    XDai,
+    Address, ApiVersion, Balance, BalanceRecommendation, Balances, BlockReason, Capacity,
+    CapacityAllocations, ChannelMaintenance, Connection, Destination, DestinationSource,
+    DestinationStatus, ExitQuality, ExitTrafficFunds, ExitVersions, FundingLevel, FundingStatus,
+    Geo, GeoSource, Health, Hops, KillswitchSettings, KillswitchStatus, LoadAvg, Meta, Overrides,
+    Policy, ProbeResponse, ProbeState, ProbeView, QualityInput, QualityInputKind, QuickProbeCheck,
+    QuickProbeResponse, QuickProbeState, RouteHealthState, RouteHealthView, RunMode,
+    SetKillswitchResponse, Slots, StartupIssue, StartupIssueKind, Status, UnprobeResponse,
+    WarmupStage, WorkerFailure, WxHopr, XDai,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -153,6 +154,7 @@ fn status_base(run_mode: RunMode) -> Status {
         mode: ipc::Mode::Normal,
         bootstrap_available: false,
         other_vpns: vec![],
+        killswitch: KillswitchStatus::default(),
     }
 }
 
@@ -423,6 +425,108 @@ fn generate_fixtures() {
                 since: SystemTime::UNIX_EPOCH,
             },
         }),
+    );
+
+    let lockdown_settings = KillswitchSettings {
+        lockdown: true,
+        lan_lockdown: true,
+    };
+    write_status(
+        &fixtures_dir,
+        "status_lockdown_blocked.json",
+        Status {
+            killswitch: KillswitchStatus {
+                policy: Policy::Blocked {
+                    reason: BlockReason::Lockdown,
+                },
+                settings: lockdown_settings,
+            },
+            ..status_base(running())
+        },
+    );
+    write_status(
+        &fixtures_dir,
+        "status_lockdown_reconnecting.json",
+        Status {
+            killswitch: KillswitchStatus {
+                policy: Policy::Connecting,
+                settings: lockdown_settings,
+            },
+            ..status_with_connection(Connection::Reconnecting {
+                destination: "test-exit".into(),
+                since: SystemTime::UNIX_EPOCH,
+                phase: None,
+                step: None,
+                issue: None,
+            })
+        },
+    );
+    // No worker runs while root holds the block, so the status is root's offline one.
+    write_status(
+        &fixtures_dir,
+        "status_blocked_reconnecting.json",
+        Status {
+            target: Some("test-exit".into()),
+            killswitch: KillswitchStatus {
+                policy: Policy::Blocked {
+                    reason: BlockReason::Reconnecting,
+                },
+                settings: KillswitchSettings::default(),
+            },
+            ..status_base(RunMode::Restarting)
+        },
+    );
+    write_status(
+        &fixtures_dir,
+        "status_worker_failed.json",
+        Status {
+            target: Some("test-exit".into()),
+            killswitch: KillswitchStatus {
+                policy: Policy::Blocked {
+                    reason: BlockReason::WorkerFailed {
+                        cause: WorkerFailure::DataUnavailable,
+                    },
+                },
+                settings: KillswitchSettings::default(),
+            },
+            ..status_base(RunMode::NotRunning)
+        },
+    );
+    write_status(
+        &fixtures_dir,
+        "status_state_unreadable.json",
+        Status {
+            killswitch: KillswitchStatus {
+                policy: Policy::Blocked {
+                    reason: BlockReason::StateUnreadable,
+                },
+                settings: KillswitchSettings::default(),
+            },
+            ..status_base(RunMode::NotRunning)
+        },
+    );
+    write(
+        &fixtures_dir,
+        "set_killswitch.json",
+        &SetKillswitchResponse::Applied {
+            settings: lockdown_settings,
+        },
+    );
+    write(
+        &fixtures_dir,
+        "set_killswitch_state_unreadable.json",
+        &SetKillswitchResponse::StateUnreadable,
+    );
+    // Every cause the worker-failed banner words on its own.
+    write(
+        &fixtures_dir,
+        "worker_failures.json",
+        &[
+            WorkerFailure::DataUnavailable,
+            WorkerFailure::IdentityRejected,
+            WorkerFailure::InvalidConfig { exit_code: 78 },
+            WorkerFailure::StartFailed,
+        ],
     );
 
     // A reconnect with no attempt in flight: the daemon holds the target and waits on route health.
@@ -700,6 +804,13 @@ fn generate_fixtures() {
         "connect_other_vpn_active.json",
         &ipc::ConnectResponse::OtherVpnActive {
             interfaces: vec!["tailscale0".into()],
+        },
+    );
+    write(
+        &fixtures_dir,
+        "connect_killswitch_failed.json",
+        &ipc::ConnectResponse::KillswitchFailed {
+            reason: "nft refused".into(),
         },
     );
     write(

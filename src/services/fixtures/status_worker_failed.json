@@ -1,0 +1,36 @@
+{
+  "run_mode": {
+    "type": "not_running"
+  },
+  "destinations": [],
+  "target": "test-exit",
+  "connection": {
+    "type": "disconnected"
+  },
+  "disconnecting": [],
+  "probes": [],
+  "pix_chunk_bytes": null,
+  "pix_price_per_byte": "1000000000",
+  "recent": [],
+  "mode": {
+    "type": "normal"
+  },
+  "bootstrap_available": false,
+  "other_vpns": [],
+  "killswitch": {
+    "policy": {
+      "type": "blocked",
+      "reason": {
+        "type": "worker_failed",
+        "cause": {
+          "type": "data_unavailable"
+        }
+      }
+    },
+    "settings": {
+      "lockdown": false,
+      "lan_lockdown": false
+    }
+  },
+  "exit_names": {}
+}

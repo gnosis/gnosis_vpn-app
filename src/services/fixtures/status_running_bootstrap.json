@@ -52,6 +52,15 @@
   },
   "bootstrap_available": true,
   "other_vpns": [],
+  "killswitch": {
+    "policy": {
+      "type": "off"
+    },
+    "settings": {
+      "lockdown": false,
+      "lan_lockdown": false
+    }
+  },
   "exit_names": {
     "bootstrap-amsterdam": {
       "display_name": "bootstrap-amsterdam",

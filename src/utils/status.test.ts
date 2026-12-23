@@ -40,6 +40,10 @@ const BASE: StatusResponse = {
   mode: "normal",
   bootstrap_available: false,
   other_vpns: [],
+  killswitch: {
+    policy: { type: "off" },
+    settings: { lockdown: false, lan_lockdown: false },
+  },
 };
 
 const CONNECTING: Connection = {
@@ -113,6 +117,13 @@ const BASE_APP_STATE: AppState = {
   serviceMode: "normal",
   bootstrapAvailable: false,
   otherVpns: [],
+  killswitch: {
+    policy: { type: "off" },
+    settings: { lockdown: false, lan_lockdown: false },
+  },
+  killswitchNotSaved: null,
+  stateNotSaved: null,
+  killswitchFailed: false,
   balance: null,
   packageVersion: null,
   toolkit: { status: "unknown", version: null, packageVersion: null },
