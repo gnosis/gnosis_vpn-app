@@ -37,5 +37,8 @@
     "typescript": "6.0.3",
     "vite-plugin-solid": "2.11.17",
     "vitest": "4.1.12"
+  },
+  "overrides": {
+    "parse5": "^8.1.1"
   }
 }
