@@ -1779,6 +1779,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "array-const-fn-init"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8bcb85e548c05d407fa6faff46b750ba287714ef32afc0f5e15b4641ffd6affb"
+
+[[package]]
 name = "arraydeque"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5149,8 +5155,8 @@ dependencies = [
 
 [[package]]
 name = "gnosis_vpn-ipc"
-version = "1.5.0"
-source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#0cbd39790cde374d3c1c0bcb1c7459c2ebe13351"
+version = "1.5.2"
+source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#e8b985faf5d2f1abb12a37e708532a3564914dd8"
 dependencies = [
  "base64 0.23.1",
  "humantime",
@@ -5163,8 +5169,8 @@ dependencies = [
 
 [[package]]
 name = "gnosis_vpn-lib"
-version = "1.5.0"
-source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#0cbd39790cde374d3c1c0bcb1c7459c2ebe13351"
+version = "1.5.2"
+source = "git+https://github.com/gnosis/gnosis_vpn-client.git?branch=main#e8b985faf5d2f1abb12a37e708532a3564914dd8"
 dependencies = [
  "async-trait",
  "backon",
@@ -5174,6 +5180,7 @@ dependencies = [
  "edgli",
  "futures-util",
  "gnosis_vpn-ipc",
+ "hickory-resolver",
  "hopr-strategy",
  "hopr-utils-session",
  "human-bandwidth",
@@ -5481,9 +5488,9 @@ checksum = "e712f64ec3850b98572bffac52e2c6f282b29fe6c5fa6d42334b30be438d95c1"
 
 [[package]]
 name = "hickory-net"
-version = "0.26.3"
+version = "0.26.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c480823ed7c2c5d0f09c41020cb6b7c28029ce60ec42dc942158dcf22f8e0a4d"
+checksum = "ea9b43710d47761c90da994eeec7e1bee50095f2b4bcdfd42acd67ca5f814e47"
 dependencies = [
  "async-trait",
  "cfg-if",
@@ -5505,9 +5512,9 @@ dependencies = [
 
 [[package]]
 name = "hickory-proto"
-version = "0.26.3"
+version = "0.26.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12b92608f679a6fa515dd1d15c1ff89443026e391200a2c840c7afcba482893d"
+checksum = "927c672dc4fd1e4b7cfcb7b751fe1d5766638080b8d243b78165ef660c2061e7"
 dependencies = [
  "data-encoding",
  "idna",
@@ -5525,9 +5532,9 @@ dependencies = [
 
 [[package]]
 name = "hickory-resolver"
-version = "0.26.3"
+version = "0.26.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f3da5255c95d5a716857d54b5b8f4e8d67c3484d3beaaaae2ce25063b3ba981"
+checksum = "e847eb9a1b4e6bd038c2ff9400aff8ba02b450baa7f691bc56359c9af0418145"
 dependencies = [
  "cfg-if",
  "futures-util",
@@ -5543,7 +5550,7 @@ dependencies = [
  "rand 0.10.5",
  "resolv-conf",
  "smallvec",
- "system-configuration",
+ "system-configuration 0.8.0",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -5660,7 +5667,7 @@ dependencies = [
 [[package]]
 name = "hopr-crypto-packet"
 version = "2.4.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "bimap",
  "bytes",
@@ -5699,7 +5706,7 @@ dependencies = [
 [[package]]
 name = "hopr-lib"
 version = "5.0.0-rc.10"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "anyhow",
  "async-broadcast",
@@ -5761,7 +5768,7 @@ dependencies = [
 [[package]]
 name = "hopr-protocol-app"
 version = "1.3.1"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "bytes",
  "hopr-crypto-packet",
@@ -5774,7 +5781,7 @@ dependencies = [
 [[package]]
 name = "hopr-protocol-hopr"
 version = "6.7.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5804,7 +5811,7 @@ dependencies = [
 [[package]]
 name = "hopr-protocol-pix"
 version = "0.3.1"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "ahash",
  "auto_impl",
@@ -5827,7 +5834,7 @@ dependencies = [
 [[package]]
 name = "hopr-protocol-session"
 version = "2.1.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "aquamarine",
  "asynchronous-codec",
@@ -5836,6 +5843,7 @@ dependencies = [
  "bytes",
  "dashmap",
  "futures",
+ "futures-concurrency",
  "futures-time",
  "hashbrown 0.17.1",
  "hopr-crypto-packet",
@@ -5857,7 +5865,7 @@ dependencies = [
 [[package]]
 name = "hopr-protocol-start"
 version = "5.0.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "aquamarine",
  "flagset",
@@ -5942,7 +5950,7 @@ dependencies = [
 [[package]]
 name = "hopr-transport"
 version = "0.59.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "ahash",
  "anyhow",
@@ -5991,7 +5999,7 @@ dependencies = [
 [[package]]
 name = "hopr-transport-mixer"
 version = "1.0.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "futures",
  "futures-timer",
@@ -6035,7 +6043,7 @@ dependencies = [
 [[package]]
 name = "hopr-transport-probe"
 version = "0.9.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6062,7 +6070,7 @@ dependencies = [
 [[package]]
 name = "hopr-transport-session"
 version = "0.40.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6096,7 +6104,7 @@ dependencies = [
 [[package]]
 name = "hopr-transport-tag-allocator"
 version = "0.3.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "hopr-protocol-app",
  "serde",
@@ -6259,7 +6267,7 @@ dependencies = [
 [[package]]
 name = "hopr-utils-session"
 version = "1.3.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6286,7 +6294,7 @@ dependencies = [
 [[package]]
 name = "hopr-utils-tracing"
 version = "0.1.0"
-source = "git+https://github.com/hoprnet/hoprnet?branch=master#0072628d6b3f17551a8c90719eb506dd722b115b"
+source = "git+https://github.com/hoprnet/hoprnet?branch=master#cbe6ff9b187f96b2b0e131bd6a3a93907bdf2040"
 dependencies = [
  "crossfire",
  "futures",
@@ -6449,7 +6457,7 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "socket2",
- "system-configuration",
+ "system-configuration 0.7.0",
  "tokio",
  "tower-service",
  "tracing",
@@ -6628,7 +6636,7 @@ dependencies = [
  "netlink-proto 0.12.2",
  "netlink-sys 0.8.8",
  "rtnetlink 0.20.0",
- "system-configuration",
+ "system-configuration 0.7.0",
  "tokio",
  "windows 0.62.2",
 ]
@@ -9195,7 +9203,7 @@ checksum = "1b9b6f1c9925ed567de6b7f09ebd5972a0f56ed1679902ec9abdb84d12545655"
 dependencies = [
  "rand 0.9.5",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 1.0.69",
  "tokio",
 ]
 
@@ -9407,13 +9415,15 @@ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 
 [[package]]
 name = "prefix-trie"
-version = "0.8.4"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4cf6e3177f0684016a5c209b00882e15f8bdd3f3bb48f0491df10cd102d0c6e7"
+checksum = "77fe9ec8fb906114b52bc2e9aa142ac11817d0fcd33a32fb2feb94d823ad9a4d"
 dependencies = [
+ "array-const-fn-init",
  "either",
  "ipnet",
  "num-traits",
+ "smallvec",
 ]
 
 [[package]]
@@ -11431,6 +11441,17 @@ checksum = "a13f3d0daba03132c0aa9767f98351b3488edc2c100cda2d2ec2b04f3d8d3c8b"
 dependencies = [
  "bitflags 2.13.2",
  "core-foundation 0.9.4",
+ "system-configuration-sys",
+]
+
+[[package]]
+name = "system-configuration"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "501336eb7ba9e417300a6a0fa985721065467aa83a6dcf0422a8e43e4c0328fa"
+dependencies = [
+ "bitflags 2.13.2",
+ "core-foundation 0.10.1",
  "system-configuration-sys",
 ]
 
