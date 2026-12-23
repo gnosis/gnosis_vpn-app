@@ -30,6 +30,7 @@ import LocationCard from "../../components/exitNode/LocationCard.tsx";
 import LocationHero from "../../components/exitNode/LocationHero.tsx";
 import LocationNotice from "../../components/exitNode/LocationNotice.tsx";
 import { openSettings } from "../../utils/settingsPage.ts";
+import { useUpdates } from "../settings/useUpdates.ts";
 import { isRunningRunMode } from "../../services/vpnService.ts";
 import { balanceWarning } from "../../utils/funding.ts";
 import { endOfLifeMessage } from "../../utils/updateAvailability.ts";
@@ -55,6 +56,7 @@ const [dismissedLockdown, setDismissedLockdown] = createSignal(false);
 export function MainScreen() {
   const [appState, appActions] = useAppStore();
   const [settings, settingsActions] = useSettingsStore();
+  const updates = useUpdates();
 
   const runModeStatus = createMemo(() =>
     isRunningRunMode(appState.runMode) ? appState.runMode.funding_status : null
@@ -198,13 +200,19 @@ export function MainScreen() {
           <Banner
             variant="update"
             icon={<UpdateIcon />}
-            onClick={() => openSettings("update")}
+            onClick={() => {
+              // The Update page shows the install's progress and any failure.
+              openSettings("update");
+              if (updates.downloaded()) updates.install();
+            }}
             onDismiss={() => void settingsActions.setDismissedUpdateVersion(
               appState.availableVersion,
             )}
             dismissAriaLabel="Dismiss update notification"
           >
-            Update available
+            {updates.downloaded()
+              ? "Click to restart and update"
+              : "Update available"}
           </Banner>
         </Show>
         <Show when={showBalanceBanner()}>

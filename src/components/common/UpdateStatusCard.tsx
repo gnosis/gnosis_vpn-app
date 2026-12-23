@@ -9,7 +9,7 @@ import { useAppStore } from "@src/stores/appStore.ts";
 import { getPlatform } from "@src/utils/platform.ts";
 import type { InstallFailure } from "@src/utils/updateAvailability.ts";
 
-// A driven install's phases (macOS), mapped by useUpdates.ts; "installing" holds through Completed as the installer restarts the app.
+// The phases of the two driven runs (macOS), mapped by useUpdates.ts; "installing" holds through Completed as the installer restarts the app.
 export type InstallPhase = "downloading" | "installing";
 
 const INSTALL_LABELS: Record<InstallPhase, string> = {
@@ -24,9 +24,12 @@ interface UpdateStatusCardProps {
   isUpToDate?: boolean;
   latestVersion?: string;
   releaseNotes?: string;
-  // Starts the driven install; only used on macOS (other platforms get the
-  // how-to-update instructions instead).
+  // Start the driven download, then the install of what it fetched; only used
+  // on macOS (other platforms get the how-to-update instructions instead).
+  onDownload?: () => void;
   onInstall?: () => void;
+  // The offered release is downloaded and waiting to be installed.
+  downloaded?: boolean;
   installPhase?: InstallPhase | null;
   // Absent until the updater reports one; an older updater never does.
   downloadPercent?: number | null;
@@ -58,7 +61,8 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
     const os = platform() === "unknown" ? await refetchPlatform() : platform();
     if (os === "macos") {
       // macOS ships /usr/local/bin/gnosis_vpn-update; the app drives it.
-      props.onInstall?.();
+      if (props.downloaded) props.onInstall?.();
+      else props.onDownload?.();
     } else {
       // Elsewhere updating is manual; show the instructions.
       setShowHowTo(true);
@@ -70,7 +74,10 @@ export default function UpdateStatusCard(props: UpdateStatusCardProps) {
 
   const buttonLabel = () => {
     if (props.installPhase) return INSTALL_LABELS[props.installPhase];
-    if (updateAvailable()) return props.installError ? "Retry" : "Install";
+    if (updateAvailable()) {
+      if (props.installError) return "Retry";
+      return props.downloaded ? "Install" : "Update";
+    }
     return props.loading ? "Checking…" : "Check now";
   };
 

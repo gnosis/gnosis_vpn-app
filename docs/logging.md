@@ -69,9 +69,11 @@ Changing the export format means changing the uploader in the same step.
 
 ## Updater logs
 
-- A driven install (`gnosis_vpn-update update`, macOS) runs as root and writes
+- A driven install (`gnosis_vpn-update install`, macOS) runs as root and writes
   its own log to `/Library/Logs/GnosisVPN/updates.log`; the bundle reads that
   file. The app cannot capture it: the pkg kills the app mid-install.
 - `check-update` and `version` run unprivileged and cannot write there, so a
   failed run leaves its stderr tail in the app log (`target: "toolkit"`).
+- `download` cannot write there either; its failure is in the app log as the
+  updater reported it (`target: "update_install"`).
 - Download progress events are not logged; only phase changes are.

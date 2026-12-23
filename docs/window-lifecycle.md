@@ -36,6 +36,13 @@ Out of scope: Windows.
    instance, tray, Settings, Live traffic) does **show**.
 5. **Quit stays reachable.** Without a tray item, a visible quit control still
    exists.
+6. **An in-app quit installs a downloaded update.** A quit from the tray menu,
+   the app menu or the window ends by installing an update the app has
+   downloaded (macOS: the administrator dialog, after the quit path), and the
+   pkg does not reopen the app; the updater's window says so while it installs.
+   A quit the app cannot tell from a session end (Dock menu, logout, shutdown,
+   SIGTERM) never installs: it stays free of dialogs, and the pkg's own
+   preinstall sends SIGTERM.
 
 ## macOS
 
@@ -56,12 +63,13 @@ States: H hidden · F focused · U unfocused · M minimized.
 | M11 | Menu: Show                                                                   | any        | same as M8/M9                            | –                  |
 | M12 | Menu: Settings / Usage / Check update                                        | any        | show, on that Settings page              | –                  |
 | M13 | Menu: Live traffic                                                           | any        | show, traffic pane open                  | –                  |
-| M14 | Menu: Quit                                                                   | any        | quit path                                | rule 2             |
-| M15 | App menu Quit / Cmd-Q / Dock menu Quit                                       | any        | quit path                                | [M4], rule 2       |
+| M14 | Menu: Quit                                                                   | any        | quit path, then rule 6                   | rule 2, rule 6     |
+| M15 | App menu Quit / Cmd-Q                                                        | any        | quit path, then rule 6                   | rule 2, rule 6     |
 | M16 | Tray and app menu Quit labels                                                | live       | "Disconnect and Quit"                    | rule 2, [P1], [P3] |
 | M17 | Logout / shutdown                                                            | any        | quit path, no dialog                     | [M4], [P3]         |
 | M18 | Force Quit / `kill -9`                                                       | any        | rule 3                                   | rule 3             |
 | M19 | Tray item hidden (notch overflow, "Allow in the Menu Bar" off, Cmd-drag out) | H          | window back via M6                       | [M3], [M6]         |
+| M20 | Dock menu Quit                                                               | any        | quit path, no install                    | [M4], rule 6       |
 
 Notes:
 
@@ -69,10 +77,14 @@ Notes:
   `has_visible_windows`, so with the window hidden AppKit does nothing; the app
   shows the window from `RunEvent::Reopen` [T1]. The single-instance plugin
   never sees a reopen, because no new process starts [T3].
-- **M15, M17.** The default menu's Quit, the Dock menu and logout all send
+- **M17, M20.** The default menu's Quit, the Dock menu and logout all send
   `terminate:`. tao has no `applicationShouldTerminate:`, so only
   `RunEvent::Exit` runs [T2]. The quit path therefore lives in the Exit handler.
   The M16 label needs a custom app-menu Quit item.
+- **M14, M15.** These reach the app's own menu handlers before the Exit handler,
+  which is what lets them ask for the install of rule 6. The install starts
+  last, so the administrator dialog appears once the VPN is down, and it
+  outlives the process.
 
 ## Linux
 

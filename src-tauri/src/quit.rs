@@ -5,7 +5,15 @@ use std::sync::Mutex;
 use gnosis_vpn_ipc as ipc;
 use tauri::{AppHandle, Manager};
 
-use crate::{BalancePollingHandle, HeartbeatHandle, StatusPollingHandle, commands, traffic};
+use crate::{
+    BalancePollingHandle, HeartbeatHandle, StatusPollingHandle, commands, traffic, update_install,
+};
+
+/// A quit the user starts in the app; a session end reaches only the Exit handler, so it never installs.
+pub fn request(app: &AppHandle) {
+    update_install::arm_install_on_exit(app);
+    app.exit(0);
+}
 
 /// Runs on the main thread. Never joins a task that may wait on the main thread (GNO-1494).
 pub fn run_blocking(app: &AppHandle) {
@@ -30,6 +38,7 @@ pub fn run_blocking(app: &AppHandle) {
             tracing::warn!(target: "quit", error = %e, "error stopping client on exit");
         }
     });
+    update_install::install_on_exit(app);
     tracing::info!(target: "quit", "exit complete");
 }
 

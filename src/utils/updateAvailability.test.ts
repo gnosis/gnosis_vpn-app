@@ -320,21 +320,31 @@ describe("resolveUpdateBlocker", () => {
 });
 
 describe("installFailure", () => {
-  it("names a failed download and keeps the raw detail", () => {
-    expect(installFailure("Download", "connection lost")).toEqual({
+  it("blames the download while no package is held", () => {
+    expect(installFailure("Download", "connection lost", false)).toEqual({
       title: "Download failed",
       detail: "Download: connection lost",
     });
+    // a manifest that cannot be fetched fails the download run at its Check stage
+    expect(installFailure("Check", "timeout", false).title).toBe(
+      "Download failed",
+    );
   });
 
-  it("calls every other stage an update failure", () => {
-    for (const stage of ["Check", "Verify", "Install", "Spawn", "Process"]) {
-      expect(installFailure(stage, "boom").title).toBe("Update install failed");
+  it("blames the install once a package is held", () => {
+    for (const stage of ["Install", "Spawn", "Process"]) {
+      expect(installFailure(stage, "boom", true).title).toBe(
+        "Update install failed",
+      );
     }
   });
 
   it("covers a run that never started", () => {
-    expect(installFailure(null, "ToolkitMissing")).toEqual({
+    expect(installFailure(null, "ToolkitMissing", false)).toEqual({
+      title: "Download failed",
+      detail: "ToolkitMissing",
+    });
+    expect(installFailure(null, "ToolkitMissing", true)).toEqual({
       title: "Update install failed",
       detail: "ToolkitMissing",
     });

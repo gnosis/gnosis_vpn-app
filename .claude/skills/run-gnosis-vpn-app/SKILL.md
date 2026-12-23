@@ -133,16 +133,21 @@ source:
   merges the patch in-memory and fires `settings-changed`, so toggles behave
   realistically.
 - `platform` — value returned by `get_platform` (default `"linux"`); set
-  `"macos"` to enable the driven install-update flow on Settings → Update.
+  `"macos"` to enable the driven download and install flow on Settings → Update.
 - `arch` / `osDistribution` — `get_system_info`'s `arch` (default `"x86_64"`)
   and `distribution` (default `"Ubuntu 24.04.3 LTS"`; `null` = unknown); its
   `os` is `platform`.
-- `installScript` — steps replayed as `update-install-status` events after an
-  `install_update` invoke, e.g.
-  `[{ "delay": 400, "status": { "kind": "Downloading" } }, ...]` (defaults to a
-  full Checking→Downloading→Installing→Completed run; a
-  `{ "kind": "Failed", "stage": "...", "error": "..." }` step shows the inline
-  error). `installStatus` seeds `get_install_status` for testing re-hydration.
+- `downloadScript` / `installScript` — steps replayed as `update-install-status`
+  events after a `download_update` / `install_update` invoke, e.g.
+  `[{ "delay": 400, "status": { "kind": "Downloading", "percent": 34 } }, ...]`.
+  The defaults are Downloading→Downloaded (the version of
+  `settings.lastCheckOutcome`, so the card flips to Install) and
+  Installing→Completed; a `{ "kind": "Failed", "stage": "...", "error": "..." }`
+  step shows the inline error. The shim keeps the downloaded version across
+  steps as Rust does; a step's own `"downloaded": null` drops it (an install
+  that refused the file). `installStatus` seeds `get_install_status` with a
+  whole snapshot, `{ "status": {...} | null, "downloaded": "1.2.3" | null }`,
+  for testing re-hydration.
 - `statusScript` — steps replayed as `status` events, e.g.
   `[{ "delay": 1500, "status": { "Ok": { ...full StatusResponse... } } }]` (same
   `{Ok:...}` wrapper as `cached_state.status`). Use it to drive state

@@ -8,11 +8,11 @@ const connectBtn =
 const listBtn =
   `${btn} bg-bg-list text-text-primary shadow-[inset_0_0_0_1px_var(--color-control-ring)] hover:bg-control-bg`;
 
-export default function InstallUpdateModal(props: {
+export default function DownloadUpdateModal(props: {
   open: boolean;
   onClose: () => void;
-  onInstallAnyway: () => void;
-  onConnectAndInstall: () => void;
+  onDownloadAnyway: () => void;
+  onConnectAndDownload: () => void;
 }) {
   return (
     <Modal open={props.open} onClose={props.onClose}>
@@ -30,16 +30,16 @@ export default function InstallUpdateModal(props: {
           <button
             type="button"
             class={connectBtn}
-            onClick={props.onConnectAndInstall}
+            onClick={props.onConnectAndDownload}
           >
-            Connect and install
+            Connect and download
           </button>
           <button
             type="button"
             class={listBtn}
-            onClick={props.onInstallAnyway}
+            onClick={props.onDownloadAnyway}
           >
-            Install anyway
+            Download anyway
           </button>
           <button
             type="button"

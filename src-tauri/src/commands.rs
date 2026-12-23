@@ -827,7 +827,7 @@ fn reflect_state_in_tray(
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
     tracing::info!(target: "window", "quit requested from the window");
-    app.exit(0);
+    crate::quit::request(&app);
 }
 
 /// Ctrl+W: hides like the close button.

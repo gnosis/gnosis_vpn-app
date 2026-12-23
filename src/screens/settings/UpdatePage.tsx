@@ -8,7 +8,7 @@ import { CHANNEL_LABELS } from "@src/utils/version.ts";
 import HowToUpdateModal from "@src/components/common/HowToUpdateModal.tsx";
 import UpdateStatusCard from "@src/components/common/UpdateStatusCard.tsx";
 import CheckUpdateModal from "@src/components/CheckUpdateModal.tsx";
-import InstallUpdateModal from "@src/components/InstallUpdateModal.tsx";
+import DownloadUpdateModal from "@src/components/DownloadUpdateModal.tsx";
 import Notice from "@src/components/settings/Notice.tsx";
 import { SettingsCard } from "@src/components/settings/SettingsGroup.tsx";
 import SettingsRow from "@src/components/settings/SettingsRow.tsx";
@@ -95,7 +95,9 @@ export default function UpdatePage(props: { onBack: () => void }) {
           latestVersion={updates.decision().release?.version}
           releaseNotes={updates.decision().release?.release_notes}
           lastChecked={updates.lastChecked() ?? undefined}
+          onDownload={updates.download}
           onInstall={updates.install}
+          downloaded={updates.downloaded()}
           installPhase={updates.installPhase()}
           downloadPercent={updates.downloadPercent()}
           installError={updates.installError()}
@@ -150,11 +152,11 @@ export default function UpdatePage(props: { onBack: () => void }) {
         onCheckAnyway={updates.checkAnyway}
         onConnectAndCheck={updates.connectAndCheck}
       />
-      <InstallUpdateModal
-        open={updates.showInstallModal()}
-        onClose={updates.closeInstallModal}
-        onInstallAnyway={updates.installAnyway}
-        onConnectAndInstall={updates.connectAndInstall}
+      <DownloadUpdateModal
+        open={updates.showDownloadModal()}
+        onClose={updates.closeDownloadModal}
+        onDownloadAnyway={updates.downloadAnyway}
+        onConnectAndDownload={updates.connectAndDownload}
       />
       <HowToUpdateModal
         open={updates.showHowTo()}
