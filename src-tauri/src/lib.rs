@@ -20,6 +20,7 @@ mod exit_label;
 mod icons;
 mod logging;
 mod navigation;
+mod notifications;
 mod platform;
 mod quit;
 pub mod render;
@@ -40,6 +41,7 @@ use commands::{
 };
 use gnosis_vpn_ipc::{self as ipc, InfoResponse};
 use icons::{IconState, TrayIconState, determine_tray_icon, start_icon_heartbeat};
+use notifications::{Notifications, notify_update_available};
 use platform::{Platform, PlatformInterface, get_platform, get_system_info};
 use service_control::{get_service_not_running_info, start_service};
 use settings::{SettingsStore, ThemePreference, get_settings, update_settings};
@@ -310,6 +312,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(navigation::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .on_menu_event(|app, event| {
             if event.id.as_ref() == tray::APP_MENU_QUIT_ID {
                 tracing::info!(target: "window", "app menu quit requested");
@@ -590,6 +593,7 @@ pub fn run() {
 
             // last update-install status: re-hydration + concurrent-install guard
             app.manage(UpdateInstallState::default());
+            app.manage(Notifications::default());
 
             app.manage(traffic::TrafficState::default());
             app.manage(traffic::pane::PaneState::default());
@@ -634,6 +638,7 @@ pub fn run() {
             download_update,
             install_update,
             get_install_status,
+            notify_update_available,
             take_settings_target,
             get_toolkit_version,
             get_service_not_running_info,

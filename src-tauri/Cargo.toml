@@ -32,6 +32,7 @@ tauri = { version = "2.11.5", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2.4.3"
 tauri-plugin-opener = "2.5.4"
 tauri-plugin-dialog = "2.7.2"
+tauri-plugin-notification = "2.4.0"
 dark-light = "2.0"
 flate2 = "1.1.10"
 semver = "1.0.28"
