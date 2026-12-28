@@ -17,6 +17,7 @@ use tokio::time::{self, Instant};
 
 use crate::cli;
 use crate::icons::{self, TrayIconState};
+use crate::last_balance::LastBalanceStore;
 use crate::platform::{SystemInfo, get_system_info};
 use crate::settings::SettingsStore;
 use crate::toolkit;
@@ -916,6 +917,7 @@ async fn spawn_polling_tasks(app_handle: AppHandle) -> Result<(), String> {
                     let is_hidden = !main_window_visible(&app_bal);
                     let delay = if has_balance && is_hidden { BALANCE_POLL_HIDDEN } else { BALANCE_POLL };
                     tick_timeout.as_mut().reset(last_poll + delay);
+                    let result = app_bal.state::<LastBalanceStore>().fill(result);
                     app_bal.state::<AppStateCache>().balance.send_replace(Some(result.clone()));
                     let _ = app_bal.emit("balance", result);
                     redraw_icons(&app_bal).await;
