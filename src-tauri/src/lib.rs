@@ -18,6 +18,7 @@ mod commands;
 mod country_names;
 mod exit_label;
 mod icons;
+mod last_balance;
 mod logging;
 mod navigation;
 mod platform;
@@ -595,7 +596,12 @@ pub fn run() {
             app.manage(traffic::pane::PaneState::default());
 
             let (status_tx, _) = watch::channel(None);
-            let (balance_tx, _) = watch::channel(None);
+            let last_balance = last_balance::LastBalanceStore::load(
+                app.path().app_config_dir()?.join(last_balance::FILE_NAME),
+            );
+            // A fresh worker withholds its balance for the first seconds; start from the last one seen.
+            let (balance_tx, _) = watch::channel(last_balance.current().map(|b| Ok(Some(b))));
+            app.manage(last_balance);
             let (service_info_tx, _) = watch::channel(None);
             app.manage(AppStateCache {
                 status: status_tx,

@@ -68,11 +68,13 @@ the frontend's `exitDisplayName`, `destinationTitle`, etc. only look them up, so
 naming rules never go in TypeScript.
 
 **Status flow**: the app renders the daemon's latest `Status`; no app-side
-latches beyond those named in `docs/destinationMode.md`. Every `status` emit
-goes through `publish_status` (`src-tauri/src/commands.rs`), and windows hydrate
-from `get_cached_state`. To reach one window only, emit with `emit_to` **and**
-listen on that window's object; target-Any listeners also receive targeted
-events (`docs/window-lifecycle.md`).
+latches beyond those named in `docs/destinationMode.md` and the remembered
+balance (`src-tauri/src/last_balance.rs`), shown until the daemon reports its
+own. Every `status` emit goes through `publish_status`
+(`src-tauri/src/commands.rs`), and windows hydrate from `get_cached_state`. To
+reach one window only, emit with `emit_to` **and** listen on that window's
+object; target-Any listeners also receive targeted events
+(`docs/window-lifecycle.md`).
 
 **Desktop entry**: notes in `src-tauri/main.desktop` use `{{!-- --}}`; a `#`
 line ships in the installed file. Country names come from

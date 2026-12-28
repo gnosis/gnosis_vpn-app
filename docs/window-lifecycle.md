@@ -146,6 +146,11 @@ the cache holds whatever the event carried:
   `src-tauri/src/commands.rs`, which writes `AppStateCache` and then emits;
   never `app.emit("status", …)` directly.
 - `balance` and `service_info` land in the same cache.
+- the balance cache starts from `last_balance.json`
+  (`src-tauri/src/last_balance.rs`), the last balance the daemon reported, and
+  the balance poll sends it while the daemon has none: a fresh worker withholds
+  its balance for about 10 s. Its funding levels are not kept; the status
+  payload carries live ones.
 - `settings:open` is held in `PendingSettings` as well and taken once through
   `take_settings_target`, for a webview that has no listener yet.
 

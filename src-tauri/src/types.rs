@@ -1,6 +1,6 @@
 use gnosis_vpn_ipc as ipc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use std::collections::BTreeMap;
 use std::fmt::{self, Display};
@@ -62,7 +62,7 @@ pub enum ConnectionState {
 }
 
 /// The balances as the service reports them, with the outgoing channels summed into one stake.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BalanceResponse {
     pub node: ipc::Balance<ipc::XDai>,
     pub safe: ipc::Balance<ipc::WxHopr>,
