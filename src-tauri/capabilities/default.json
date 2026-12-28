@@ -9,6 +9,7 @@
     "opener:default",
     "dialog:default",
     "dialog:allow-save",
+    "notification:allow-is-permission-granted",
     "core:window:allow-hide",
     "core:window:allow-set-icon",
     "core:menu:allow-set-icon",

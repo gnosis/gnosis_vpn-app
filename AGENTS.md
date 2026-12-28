@@ -74,6 +74,10 @@ from `get_cached_state`. To reach one window only, emit with `emit_to` **and**
 listen on that window's object; target-Any listeners also receive targeted
 events (`docs/window-lifecycle.md`).
 
+**OS notifications**: `src-tauri/src/notifications.rs` is the only sender; each
+`Notice` kind goes out at most once per app run. Today that is one kind, an
+available update the user has not dismissed.
+
 **Desktop entry**: notes in `src-tauri/main.desktop` use `{{!-- --}}`; a `#`
 line ships in the installed file. Country names come from
 `src-tauri/src/country_names.rs`, a hand-kept table of the 249 ISO 3166-1

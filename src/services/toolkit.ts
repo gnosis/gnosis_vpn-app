@@ -6,6 +6,7 @@ import {
   EndOfLifeSchema,
   UpdateChannelSchema,
 } from "@src/stores/settingsStore.ts";
+import { logWarn } from "@src/utils/appLog.ts";
 
 // Wire types for the toolkit binary (`gnosis_vpn-update`), the source of truth
 // for the package version and update checks. Fixtures: see toolkit.test.ts.
@@ -58,4 +59,13 @@ export async function checkUpdate(skipVpn: boolean): Promise<CheckResult> {
 export async function getToolkitInfo(): Promise<ToolkitInfo> {
   const raw = await invoke<unknown>("get_toolkit_version");
   return ToolkitInfoSchema.parse(raw);
+}
+
+/** Asks for the OS notification; the backend sends it once per app run. */
+export async function notifyUpdateAvailable(): Promise<void> {
+  try {
+    await invoke("notify_update_available");
+  } catch (error) {
+    logWarn(`Update notification failed: ${error}`);
+  }
 }

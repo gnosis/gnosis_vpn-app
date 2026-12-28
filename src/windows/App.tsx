@@ -24,6 +24,7 @@ import {
   setPendingCheckAfterConnect,
 } from "@src/utils/updateChecker.ts";
 import { isStaleOutcome } from "@src/utils/updateAvailability.ts";
+import { notifyUpdateAvailable } from "@src/services/toolkit.ts";
 import { logError, logInfo, logWarn } from "@src/utils/appLog.ts";
 import TrafficPane from "@src/components/traffic/TrafficPane.tsx";
 import { MAIN_COLUMN_ID } from "@src/utils/mainColumn.ts";
@@ -169,6 +170,10 @@ function App() {
       }
     }, delay);
     onCleanup(() => clearTimeout(id));
+  });
+
+  createEffect(() => {
+    if (appState.isUpdateAvailable) void notifyUpdateAvailable();
   });
 
   const [displayedScreen, setDisplayedScreen] = createSignal<ValidScreen>(

@@ -250,6 +250,7 @@
     },
     set_status_poll_fast: () => null,
     log_from_frontend: () => null,
+    notify_update_available: () => null,
     export_logs: (args) => args?.destPath ?? "/tmp/gnosis_vpn-export.log.zst",
     get_settings: () => ({ ...settings }),
     update_settings: ({ patch }) => {
