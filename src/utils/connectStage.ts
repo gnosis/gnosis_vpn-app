@@ -68,7 +68,7 @@ const ISSUE_TEXT: Record<
   internal: (exit) => `Connecting to ${exit} takes longer than usual`,
 };
 
-/** The attempt can't go on without a top-up, so retrying it is pointless. */
+/** The attempt can't go on without a top-up. */
 export function isUnfunded(connection: Connection): boolean {
   return "issue" in connection &&
     connection.issue?.kind.type === "insufficient_funds";

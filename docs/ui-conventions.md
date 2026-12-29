@@ -71,6 +71,8 @@ in TypeScript.
   backdrop-saturate-150`, about 65% tint (55% dark),
   `danger` stronger at 75%. Variants differ in colour only. Blur needs WebKit
   compositing, so it is flat on software-rendered Linux (`docs/webkitgtk.md`).
+- **The app never disconnects on its own.** Disconnect lifts the killswitch, so
+  a tunnel that can't go on (out of data) gets a banner and the user decides.
 
 ## Motion
 

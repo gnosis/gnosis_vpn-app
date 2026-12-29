@@ -7,11 +7,15 @@ import {
   dataToStart,
   deriveTrafficStatus,
   formatDataToSend,
+  isBlockedOutOfData,
   roundUpToStep,
 } from "./funding.ts";
 import type {
   BalanceResponse,
+  Connection,
+  ConnectIssue,
   FundingStatus,
+  PixPhase,
 } from "@src/services/vpnService.ts";
 
 function makeStatus(
@@ -71,17 +75,17 @@ describe("deriveTrafficStatus", () => {
   });
 });
 
-describe("cannotPayToConnect", () => {
-  const withDataLeft = (bytes: number, price: bigint) =>
-    ({
-      capacity_allocations: {
-        exit_traffic: {
-          total_bytes_at_pix_price: bytes,
-          price_per_byte: price,
-        },
+const withDataLeft = (bytes: number, price: bigint) =>
+  ({
+    capacity_allocations: {
+      exit_traffic: {
+        total_bytes_at_pix_price: bytes,
+        price_per_byte: price,
       },
-    }) as unknown as BalanceResponse;
+    },
+  }) as unknown as BalanceResponse;
 
+describe("cannotPayToConnect", () => {
   it("is data left under one chunk", () => {
     expect(cannotPayToConnect(withDataLeft(99, 9n), 100)).toBe(true);
     expect(cannotPayToConnect(withDataLeft(100, 9n), 100)).toBe(false);
@@ -95,6 +99,76 @@ describe("cannotPayToConnect", () => {
   it("is never without a balance or a PIX price", () => {
     expect(cannotPayToConnect(null, 100)).toBe(false);
     expect(cannotPayToConnect(withDataLeft(0, 0n), 100)).toBe(false);
+  });
+});
+
+describe("isBlockedOutOfData", () => {
+  const EMPTY = withDataLeft(0, 9n);
+  const SOME_LEFT = withDataLeft(1, 9n);
+
+  const issue = (type: "insufficient_funds" | "exit_unreachable") => ({
+    kind: { type },
+    attempts: 1,
+    message: "wg pump exited: NetworkClosed",
+  });
+  const connecting = (issue: ConnectIssue | null): Connection => ({
+    type: "connecting",
+    destination: "berlin",
+    since: 0,
+    step: "paying_requested",
+    issue,
+    pix: null,
+  });
+  const reconnecting = (issue: ConnectIssue | null): Connection => ({
+    type: "reconnecting",
+    destination: "berlin",
+    since: 0,
+    step: "paying_requested",
+    issue,
+  });
+  const connected = (isStalled: boolean, phase: PixPhase): Connection => ({
+    type: "connected",
+    destination: "berlin",
+    since: 0,
+    tunnel_ping_rtt: null,
+    stall: isStalled ? { since: 0, failed_pings: 1, reconnect_at: 3 } : null,
+    pix: { phase, chunk_bytes: 100, bytes_bought: 100, bytes_left: 0 },
+  });
+
+  it("is an attempt the daemon reports short of funds, whatever the balance", () => {
+    const unfunded = issue("insufficient_funds");
+    expect(isBlockedOutOfData(connecting(unfunded), null)).toBe(true);
+    expect(isBlockedOutOfData(reconnecting(unfunded), null)).toBe(true);
+    expect(isBlockedOutOfData(reconnecting(unfunded), SOME_LEFT)).toBe(true);
+  });
+
+  it("is a reconnect with no data left before the daemon names the issue", () => {
+    expect(isBlockedOutOfData(reconnecting(null), EMPTY)).toBe(true);
+    expect(isBlockedOutOfData(reconnecting(null), SOME_LEFT)).toBe(false);
+    expect(isBlockedOutOfData(reconnecting(null), null)).toBe(false);
+  });
+
+  it("is a tunnel stalled on a chunk nothing is left to pay", () => {
+    expect(isBlockedOutOfData(connected(true, "payment_pending"), EMPTY))
+      .toBe(true);
+    expect(isBlockedOutOfData(connected(true, "payment_failed"), EMPTY))
+      .toBe(true);
+    expect(isBlockedOutOfData(connected(true, "payment_pending"), SOME_LEFT))
+      .toBe(false);
+    expect(isBlockedOutOfData(connected(true, "funded"), EMPTY)).toBe(false);
+  });
+
+  it("is not a tunnel still running on data already paid for", () => {
+    expect(isBlockedOutOfData(connected(false, "payment_pending"), EMPTY))
+      .toBe(false);
+    expect(isBlockedOutOfData(connected(false, "funded"), EMPTY)).toBe(false);
+  });
+
+  it("is never without a tunnel or for another issue", () => {
+    expect(isBlockedOutOfData({ type: "disconnected" }, EMPTY)).toBe(false);
+    expect(isBlockedOutOfData(connecting(null), EMPTY)).toBe(false);
+    expect(isBlockedOutOfData(connecting(issue("exit_unreachable")), EMPTY))
+      .toBe(false);
   });
 });
 
