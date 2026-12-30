@@ -15,6 +15,7 @@ import {
   type RouteGrade,
   routeGrades,
 } from "@src/utils/destinations.ts";
+import { isBlockedOutOfData } from "@src/utils/funding.ts";
 import {
   connectButtonLook,
   formatStall,
@@ -58,14 +59,17 @@ export function createLocationState(state: Accessor<DestinationState>) {
   const connection = () => appState.connection;
   const liveHere = () => connectionDestination(connection()) === id();
   const reconnecting = () => liveHere() && connection().type === "reconnecting";
-  // Same rule as the button: an attempt is in flight while it would offer Cancel.
+  const blockedOutOfData = () =>
+    isBlockedOutOfData(connection(), appState.balance);
+  // Same rule as the button: an attempt is in flight while it would offer Cancel, but out of data none is.
   const attemptInFlight = () =>
-    reconnecting() ||
-    connectButtonLook(
-        appState.vpnStatus,
-        appState.targetDestination,
-        connection().type === "reconnecting",
-      ).label === "Cancel";
+    !blockedOutOfData() &&
+    (reconnecting() ||
+      connectButtonLook(
+          appState.vpnStatus,
+          appState.targetDestination,
+          connection().type === "reconnecting",
+        ).label === "Cancel");
 
   const connectStep = () => {
     const c = connection();
@@ -87,7 +91,8 @@ export function createLocationState(state: Accessor<DestinationState>) {
 
   const stallText = () => {
     const c = connection();
-    return c.type === "connected" && c.destination === id() && c.stall
+    return c.type === "connected" && c.destination === id() && c.stall &&
+        !blockedOutOfData()
       ? formatStall(c.stall, nowMs())
       : null;
   };

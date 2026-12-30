@@ -73,6 +73,7 @@ in TypeScript.
   compositing, so it is flat on software-rendered Linux (`docs/webkitgtk.md`).
 - **The app never disconnects on its own.** Disconnect lifts the killswitch, so
   a tunnel that can't go on (out of data) gets a banner and the user decides.
+  The banner replaces the connection status, stall text and globe.
 
 ## Motion
 
