@@ -71,6 +71,9 @@ in TypeScript.
   backdrop-saturate-150`, about 65% tint (55% dark),
   `danger` stronger at 75%. Variants differ in colour only. Blur needs WebKit
   compositing, so it is flat on software-rendered Linux (`docs/webkitgtk.md`).
+- **The app never disconnects on its own.** Disconnect lifts the killswitch, so
+  a tunnel that can't go on (out of data) gets a banner and the user decides.
+  The banner replaces the connection status, stall text and globe.
 
 ## Motion
 
@@ -122,6 +125,8 @@ not artwork.
   on/off switch; both were rejected. Don't reuse a glyph for another state.
   Compare candidates rendered at dock size, template mode and 22px before
   picking.
+- **Out of data keeps the stalled, out-of-funds icon.** It is the same tunnel
+  carrying nothing, before and after the exit closes the session.
 
 Pipeline (README "App icons" has the commands):
 

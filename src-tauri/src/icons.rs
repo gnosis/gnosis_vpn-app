@@ -343,6 +343,7 @@ pub fn determine_app_icon(connection_state: &ConnectionState, level: FundsLevel)
         ConnectionState::Connecting(_) | ConnectionState::Reconnecting(_) => {
             connecting_frames(level).0 // Will be animated by heartbeat
         }
+        ConnectionState::OutOfData => APP_ICON_CONNECTED_STALLED_OUT_OF_FUNDS,
         ConnectionState::Disconnecting | ConnectionState::Disconnected => match level {
             FundsLevel::Sufficient => APP_ICON_DISCONNECTED,
             FundsLevel::Low => APP_ICON_DISCONNECTED_LOW_FUNDS,
@@ -371,6 +372,7 @@ pub fn determine_tray_icon(connection_state: &ConnectionState, level: FundsLevel
             ConnectionState::Connecting(_) | ConnectionState::Reconnecting(_) => {
                 connecting_tray_frames(level).0 // Will be animated by heartbeat
             }
+            ConnectionState::OutOfData => TRAY_ICON_LINUX_CONNECTED_STALLED_OUT_OF_FUNDS,
             ConnectionState::Disconnecting | ConnectionState::Disconnected => match level {
                 FundsLevel::Sufficient => TRAY_ICON_LINUX_DISCONNECTED,
                 FundsLevel::Low => TRAY_ICON_LINUX_DISCONNECTED_LOW_FUNDS,
@@ -394,6 +396,7 @@ pub fn determine_tray_icon(connection_state: &ConnectionState, level: FundsLevel
             ConnectionState::Connecting(_) | ConnectionState::Reconnecting(_) => {
                 connecting_tray_frames(level).0 // Will be animated by heartbeat
             }
+            ConnectionState::OutOfData => TRAY_ICON_CONNECTED_STALLED_OUT_OF_FUNDS,
             ConnectionState::Disconnecting | ConnectionState::Disconnected => match level {
                 FundsLevel::Sufficient => TRAY_ICON_DISCONNECTED,
                 FundsLevel::Low => TRAY_ICON_DISCONNECTED_LOW_FUNDS,
@@ -667,6 +670,11 @@ mod tests {
             APP_ICON_DISCONNECTED_OUT_OF_FUNDS
         );
 
+        assert_eq!(
+            determine_app_icon(&ConnectionState::OutOfData, empty),
+            APP_ICON_CONNECTED_STALLED_OUT_OF_FUNDS
+        );
+
         // the funds level is meaningless to a non-owner or without a service, one icon covers all three
         for level in [sufficient, low, empty] {
             assert_eq!(
@@ -708,6 +716,11 @@ mod tests {
                 ConnectionState::Connecting("x".into()),
                 FundsLevel::Low,
                 "connecting-low-funds-1.png",
+            ),
+            (
+                ConnectionState::OutOfData,
+                FundsLevel::Empty,
+                "connected-stalled-out-of-funds.png",
             ),
             (
                 ConnectionState::Disconnecting,
@@ -755,6 +768,7 @@ mod tests {
         assert!(is_animating_state(&ConnectionState::Reconnecting(
             "x".into()
         )));
+        assert!(!is_animating_state(&ConnectionState::OutOfData));
         assert!(!is_animating_state(&ConnectionState::Disconnecting));
         assert!(!is_animating_state(&connected()));
         assert!(!is_animating_state(&stalled()));

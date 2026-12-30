@@ -1,8 +1,10 @@
 import type {
   BalanceResponse,
+  Connection,
   FundingLevel,
   FundingStatus,
 } from "@src/services/vpnService.ts";
+import { isUnfunded } from "@src/utils/connectStage.ts";
 import { BYTES_PER_GB } from "@src/utils/credit.ts";
 
 export type StatusText = "Sufficient" | "Low" | "Empty" | string;
@@ -42,6 +44,23 @@ export function cannotPayToConnect(
   const exit = balance?.capacity_allocations?.exit_traffic;
   if (!exit || exit.price_per_byte <= 0n) return false;
   return exit.total_bytes_at_pix_price < Math.max(chunkBytes ?? 0, 1);
+}
+
+/** Out of data behind an armed killswitch: nothing passes until a top-up or a Disconnect. The tray's twin is in `types.rs`. */
+export function isBlockedOutOfData(
+  connection: Connection,
+  balance: BalanceResponse | null,
+): boolean {
+  if (isUnfunded(connection)) return true;
+  const hasNoData = cannotPayToConnect(balance, null);
+  if (connection.type === "reconnecting") return hasNoData;
+  if (connection.type !== "connected" || connection.stall === null) {
+    return false;
+  }
+  // A stall on a paid chunk is a network problem.
+  const phase = connection.pix?.phase;
+  const isUnpaid = phase === "payment_pending" || phase === "payment_failed";
+  return hasNoData && isUnpaid;
 }
 
 /** Rounds `amount` up to the next multiple of `step`. */

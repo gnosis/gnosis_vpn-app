@@ -21,7 +21,7 @@ use crate::platform::{SystemInfo, get_system_info};
 use crate::settings::SettingsStore;
 use crate::toolkit;
 use crate::tray;
-use crate::types::{BalanceResponse, ConnectionState, NamedStatus};
+use crate::types::{BalanceResponse, ConnectionState, NamedStatus, is_unfunded};
 use crate::{AppStateCache, BalancePollingHandle, PollingExit, StatusPollingHandle};
 
 /// Poll cap while the destination list is open; mirrors STATUS_POLL_FAST_MS in docs/destinationMode.md.
@@ -666,13 +666,22 @@ fn publish_status(app: &AppHandle, answer: Result<Option<NamedStatus>, String>) 
 }
 
 /// The tray's state for a status answer; `None` leaves the tray as it is.
-fn tray_connection_state(answer: &Result<Option<NamedStatus>, String>) -> Option<ConnectionState> {
+fn tray_connection_state(
+    answer: &Result<Option<NamedStatus>, String>,
+    balance: Option<&BalanceResponse>,
+) -> Option<ConnectionState> {
     match answer {
-        Ok(Some(status)) => Some(status.into()),
+        Ok(Some(status)) => Some(ConnectionState::with_balance(status, balance)),
         Err(e) if e == SERVICE_NOT_RUNNING_ERROR => Some(ConnectionState::ServiceNotRunning),
         Err(e) if e == IN_USE_BY_OTHER_USER_ERROR => Some(ConnectionState::InUseByOtherUser),
         _ => None,
     }
+}
+
+fn known_balance(
+    cached: &Option<Result<Option<BalanceResponse>, String>>,
+) -> Option<&BalanceResponse> {
+    cached.as_ref()?.as_ref().ok()?.as_ref()
 }
 
 /// Repaints the dock/tray icons from the cached status and balance, so each poll redraws on its own answer.
@@ -680,19 +689,17 @@ async fn redraw_icons(app: &AppHandle) {
     let cache = app.state::<AppStateCache>();
     let (conn_state, funds) = {
         let status = cache.status.borrow();
-        let Some(conn_state) = status.as_ref().and_then(tray_connection_state) else {
+        let balance = cache.balance.borrow();
+        let balance = known_balance(&balance);
+        let Some(conn_state) = status
+            .as_ref()
+            .and_then(|answer| tray_connection_state(answer, balance))
+        else {
             return;
         };
         // Without a run mode the daemon is gone and the icon ignores funds.
         let funds = match status.as_ref() {
-            Some(Ok(Some(named))) => {
-                let balance = cache.balance.borrow();
-                let balance = balance
-                    .as_ref()
-                    .and_then(|res| res.as_ref().ok())
-                    .and_then(Option::as_ref);
-                Some(icons::funds_level(&named.status.run_mode, balance))
-            }
+            Some(Ok(Some(named))) => Some(icons::funds_level(&named.status.run_mode, balance)),
             _ => None,
         };
         (conn_state, funds)
@@ -752,6 +759,7 @@ fn reflect_state_in_tray(
         ConnectionState::Connected { .. }
             | ConnectionState::Connecting(_)
             | ConnectionState::Reconnecting(_)
+            | ConnectionState::OutOfData
     );
     let quit_label = tray::quit_label(live);
     let quit_item = app.state::<tray::TrayQuitItem>();
@@ -869,7 +877,11 @@ async fn spawn_polling_tasks(app_handle: AppHandle) -> Result<(), String> {
                         if run_mode.is_some() && last_status_warn.take().is_some() {
                             tracing::info!(target: "status", "status query recovered");
                         }
-                        if let Some(conn_state) = tray_connection_state(&result) {
+                        let conn_state = tray_connection_state(
+                            &result,
+                            known_balance(&app.state::<AppStateCache>().balance.borrow()),
+                        );
+                        if let Some(conn_state) = conn_state {
                             reflect_state_in_tray(&app, &conn_state, &mut last_conn_state);
                         }
                         publish_status(&app, result);
@@ -1072,12 +1084,12 @@ fn classify_status_response(resp: Result<ipc::Status, CallError>, is_visible: bo
                 };
             }
 
-            // A reconnect with no phase can last indefinitely; only poll fast for real progress.
+            // A reconnect with no phase or no funds can last indefinitely; only poll fast for real progress.
             let is_in_transition = matches!(
                 status.connection,
                 ipc::Connection::Connecting { .. }
                     | ipc::Connection::Reconnecting { phase: Some(_), .. }
-            );
+            ) && !is_unfunded(&status.connection);
             let is_connected = matches!(status.connection, ipc::Connection::Connected { .. });
             let delay = if is_in_transition {
                 Duration::from_millis(222)
@@ -1170,6 +1182,38 @@ mod tests {
         assert_eq!(poll.delay, STATUS_POLL_IDLE);
     }
 
+    fn connecting_status(issue: Option<ipc::ConnectIssue>) -> ipc::Status {
+        ipc::Status {
+            connection: ipc::Connection::Connecting {
+                destination: "x".into(),
+                since: std::time::SystemTime::UNIX_EPOCH,
+                phase: ipc::ConnectPhase::Init,
+                step: ipc::ConnectStep::Securing,
+                issue,
+                pix: None,
+            },
+            ..connected_status()
+        }
+    }
+
+    #[test]
+    fn a_connect_waiting_for_data_polls_slowly() {
+        let waiting = connecting_status(Some(ipc::ConnectIssue {
+            kind: ipc::ConnectIssueKind::InsufficientFunds,
+            attempts: 1,
+            message: String::new(),
+        }));
+
+        assert_eq!(
+            classify_status_response(Ok(waiting), true).delay,
+            STATUS_POLL_IDLE
+        );
+        assert!(
+            classify_status_response(Ok(connecting_status(None)), true).delay
+                < STATUS_POLL_CONNECTED
+        );
+    }
+
     // A routine worker bounce must not drop the app onto the critical error screen.
     #[test]
     fn worker_restarting_is_not_reported_as_an_error() {
@@ -1229,7 +1273,7 @@ mod tests {
             panic!("expected an answer for the frontend");
         };
         assert!(matches!(
-            tray_connection_state(&answer),
+            tray_connection_state(&answer, None),
             Some(ConnectionState::InUseByOtherUser)
         ));
     }
@@ -1242,7 +1286,7 @@ mod tests {
             panic!("expected an answer for the frontend");
         };
         assert!(matches!(
-            tray_connection_state(&answer),
+            tray_connection_state(&answer, None),
             Some(ConnectionState::ServiceNotRunning)
         ));
     }
@@ -1250,8 +1294,8 @@ mod tests {
     // Other errors have their own screens; the tray keeps the last known state.
     #[test]
     fn other_status_errors_leave_the_tray_alone() {
-        assert!(tray_connection_state(&Err("socket timed out".to_string())).is_none());
-        assert!(tray_connection_state(&Ok(None)).is_none());
+        assert!(tray_connection_state(&Err("socket timed out".to_string()), None).is_none());
+        assert!(tray_connection_state(&Ok(None), None).is_none());
     }
 
     #[test]

@@ -32,7 +32,7 @@ import LocationNotice from "../../components/exitNode/LocationNotice.tsx";
 import { openSettings } from "../../utils/settingsPage.ts";
 import { useUpdates } from "../settings/useUpdates.ts";
 import { isRunningRunMode } from "../../services/vpnService.ts";
-import { balanceWarning } from "../../utils/funding.ts";
+import { balanceWarning, isBlockedOutOfData } from "../../utils/funding.ts";
 import { endOfLifeMessage } from "../../utils/updateAvailability.ts";
 import { createDeadlineClock } from "../../utils/deadlineClock.ts";
 import { channelMaintenanceWarning } from "../../utils/status.ts";
@@ -64,10 +64,16 @@ export function MainScreen() {
   // Somebody else's worker: nothing to pick, probe or connect; it recovers once they stop.
   const inUseByOtherUser = () => appState.vpnStatus === "InUseByOtherUser";
 
+  const blockedOutOfData = createMemo(() =>
+    !inUseByOtherUser() &&
+    isBlockedOutOfData(appState.connection, appState.balance)
+  );
+
   // Dismissal is per status level so an escalation (Low → Empty) also resurfaces the banner.
   const showBalanceBanner = () => {
     const warning = balanceWarningNow();
     return !inUseByOtherUser() && // a non-owner sees no funds, even ones lingering from before the hand-over
+      !blockedOutOfData() &&
       warning !== null &&
       dismissedBalanceStatus() !== warning.status;
   };
@@ -194,6 +200,17 @@ export function MainScreen() {
             {updates.downloaded()
               ? "Click to restart and update"
               : "Update available"}
+          </Banner>
+        </Show>
+        {/* No dismiss: it clears with a top-up or a Disconnect. */}
+        <Show when={blockedOutOfData()}>
+          <Banner
+            icon={<WarningIcon filled />}
+            variant="critical"
+            announce
+            onClick={() => openSettings("usage")}
+          >
+            Out of data. Traffic is blocked until you add some
           </Banner>
         </Show>
         <Show when={showBalanceBanner()}>

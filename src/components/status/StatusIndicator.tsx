@@ -1,13 +1,21 @@
+import { Show } from "solid-js";
 import { useAppStore } from "../../stores/appStore.ts";
+import { isBlockedOutOfData } from "../../utils/funding.ts";
 import { isSwitchingDestination } from "../../utils/status.ts";
 
 const blinking = "bg-status-warn motion-safe:animate-status-blink";
 
 /** The VPN's connection state: the top bar's words and its dot's color. */
-function useConnectionStatus(): () => { text: string; dot: string } {
+function useConnectionStatus(): () => { text: string | null; dot: string } {
   const [appState] = useAppStore();
 
   return () => {
+    const isLive = ["Connected", "Connecting", "Reconnecting"]
+      .includes(appState.vpnStatus);
+    // The banner says it; nothing is reconnecting before a top-up.
+    if (isLive && isBlockedOutOfData(appState.connection, appState.balance)) {
+      return { text: null, dot: "bg-status-warn" };
+    }
     if (appState.vpnStatus === "Connected") {
       const isStalled = appState.connection.type === "connected" &&
         appState.connection.stall !== null;
@@ -64,9 +72,15 @@ export function StatusIndicator() {
 
   return (
     <div class="flex flex-row gap-2 items-center h-7.5 text-xs text-text-subtle">
-      {/* -translate-y-px: Unica77 at 12px puts the cap-height centre 1px above the line-box centre */}
-      <StatusDot class="-translate-y-px" />
-      <p>{status().text}</p>
+      <Show when={status().text}>
+        {(text) => (
+          <>
+            {/* -translate-y-px: Unica77 at 12px puts the cap-height centre 1px above the line-box centre */}
+            <StatusDot class="-translate-y-px" />
+            <p>{text()}</p>
+          </>
+        )}
+      </Show>
     </div>
   );
 }
