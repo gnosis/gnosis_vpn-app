@@ -46,7 +46,7 @@ export function cannotPayToConnect(
   return exit.total_bytes_at_pix_price < Math.max(chunkBytes ?? 0, 1);
 }
 
-/** Out of data behind an armed killswitch: nothing passes until a top-up or a Disconnect. */
+/** Out of data behind an armed killswitch: nothing passes until a top-up or a Disconnect. The tray's twin is in `types.rs`. */
 export function isBlockedOutOfData(
   connection: Connection,
   balance: BalanceResponse | null,

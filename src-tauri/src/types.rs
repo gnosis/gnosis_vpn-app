@@ -53,6 +53,8 @@ pub enum ConnectionState {
     },
     Connecting(Exit),
     Reconnecting(Exit),
+    /// Nothing passes the armed killswitch until a top-up or a Disconnect.
+    OutOfData,
     Disconnecting,
     Disconnected,
     /// The daemon refuses this user: another local user owns the worker.
@@ -84,6 +86,42 @@ impl From<ipc::Balances> for BalanceResponse {
             ideal_balance: b.ideal_balance,
             capacity_allocations: b.capacity_allocations,
         }
+    }
+}
+
+/// The attempt can't go on without a top-up.
+pub fn is_unfunded(connection: &ipc::Connection) -> bool {
+    match connection {
+        ipc::Connection::Connecting { issue, .. } | ipc::Connection::Reconnecting { issue, .. } => {
+            issue
+                .as_ref()
+                .is_some_and(|issue| issue.kind == ipc::ConnectIssueKind::InsufficientFunds)
+        }
+        _ => false,
+    }
+}
+
+/// The window's rule, `isBlockedOutOfData` in `src/utils/funding.ts`; change both together.
+fn is_blocked_out_of_data(connection: &ipc::Connection, balance: Option<&BalanceResponse>) -> bool {
+    let has_no_data = balance
+        .and_then(|balance| balance.capacity_allocations.as_ref())
+        .map(|allocations| &allocations.exit_traffic)
+        .is_some_and(|exit| !exit.price_per_byte.is_zero() && exit.total_bytes_at_pix_price == 0);
+    match connection {
+        ipc::Connection::Connecting { .. } => is_unfunded(connection),
+        ipc::Connection::Reconnecting { .. } => is_unfunded(connection) || has_no_data,
+        ipc::Connection::Connected {
+            stall: Some(_),
+            pix: Some(pix),
+            ..
+        } => {
+            let is_unpaid = matches!(
+                pix.phase,
+                ipc::PixPhase::PaymentPending | ipc::PixPhase::PaymentFailed
+            );
+            has_no_data && is_unpaid
+        }
+        _ => false,
     }
 }
 
@@ -121,6 +159,13 @@ impl From<&NamedStatus> for ConnectionState {
 }
 
 impl ConnectionState {
+    pub fn with_balance(named: &NamedStatus, balance: Option<&BalanceResponse>) -> Self {
+        if is_blocked_out_of_data(&named.status.connection, balance) {
+            return ConnectionState::OutOfData;
+        }
+        named.into()
+    }
+
     /// The tray's line names the exit as the main window does; Display keeps the connect id.
     pub fn tray_text(&self) -> String {
         self.describe(|exit| &exit.label)
@@ -139,6 +184,7 @@ impl ConnectionState {
             } => format!("Connected to {} (stalled)", exit_name(exit)),
             ConnectionState::Connecting(exit) => format!("Connecting to {}", exit_name(exit)),
             ConnectionState::Reconnecting(exit) => format!("Reconnecting to {}", exit_name(exit)),
+            ConnectionState::OutOfData => "Out of data, traffic blocked".into(),
             ConnectionState::Disconnecting => "Disconnecting".into(),
             ConnectionState::Disconnected => "Disconnected".into(),
             ConnectionState::InUseByOtherUser => "In use by another user".into(),
@@ -212,6 +258,107 @@ mod tests {
         let state = ConnectionState::from(&NamedStatus::from(status));
         assert_eq!(state.tray_text(), "Connected to Australia #BeAed");
         assert_eq!(state.to_string(), "Connected to x");
+    }
+
+    fn balance_with_bytes_left(bytes: u64) -> BalanceResponse {
+        BalanceResponse {
+            node: ipc::Balance::zero(),
+            safe: ipc::Balance::zero(),
+            channels_out: ipc::Balance::zero(),
+            info: ipc::NodeInfo {
+                node_address: ipc::Address::new([2; 20]),
+                node_peer_id: "peer".into(),
+                safe_address: ipc::Address::new([3; 20]),
+            },
+            funding_status: None,
+            ideal_balance: None,
+            capacity_allocations: Some(ipc::CapacityAllocations {
+                exit_traffic: ipc::ExitTrafficFunds {
+                    total_bytes_at_pix_price: bytes,
+                    price_per_byte: ipc::Balance::from_wei(1),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
+        }
+    }
+
+    fn reconnecting(issue: Option<ipc::ConnectIssueKind>) -> ipc::Connection {
+        ipc::Connection::Reconnecting {
+            destination: "x".into(),
+            since: SystemTime::UNIX_EPOCH,
+            phase: None,
+            step: None,
+            issue: issue.map(|kind| ipc::ConnectIssue {
+                kind,
+                attempts: 1,
+                message: String::new(),
+            }),
+        }
+    }
+
+    fn stalled_on(phase: ipc::PixPhase) -> ipc::Connection {
+        ipc::Connection::Connected {
+            destination: "x".into(),
+            since: SystemTime::UNIX_EPOCH,
+            tunnel_ping_rtt: None,
+            stall: Some(ipc::TunnelStall {
+                since: SystemTime::UNIX_EPOCH,
+                failed_pings: 1,
+                reconnect_at: 3,
+                awaiting_payment_since: None,
+            }),
+            pix: Some(ipc::PixChunkStats {
+                phase,
+                chunk_bytes: 1,
+                bytes_bought: 1,
+                bytes_left: None,
+            }),
+        }
+    }
+
+    #[test]
+    fn the_tray_says_out_of_data_when_the_window_does() {
+        let empty = balance_with_bytes_left(0);
+        let funded = balance_with_bytes_left(1);
+        let unfunded = || reconnecting(Some(ipc::ConnectIssueKind::InsufficientFunds));
+        let unreachable = || reconnecting(Some(ipc::ConnectIssueKind::ExitUnreachable));
+        let healthy = connected_status(None).status.connection;
+        let cases = [
+            (unfunded(), None, true),
+            (unfunded(), Some(&funded), true),
+            (reconnecting(None), Some(&empty), true),
+            (reconnecting(None), Some(&funded), false),
+            (unreachable(), None, false),
+            (
+                stalled_on(ipc::PixPhase::PaymentPending),
+                Some(&empty),
+                true,
+            ),
+            (
+                stalled_on(ipc::PixPhase::PaymentPending),
+                Some(&funded),
+                false,
+            ),
+            (stalled_on(ipc::PixPhase::Funded), Some(&empty), false),
+            (healthy, Some(&empty), false),
+            (ipc::Connection::Disconnected, Some(&empty), false),
+        ];
+        for (connection, balance, is_out_of_data) in cases {
+            let label = format!("{connection:?}");
+            let mut named = connected_status(None);
+            named.status.connection = connection;
+            let state = ConnectionState::with_balance(&named, balance);
+            assert_eq!(
+                matches!(state, ConnectionState::OutOfData),
+                is_out_of_data,
+                "{label}"
+            );
+        }
+        assert_eq!(
+            ConnectionState::OutOfData.tray_text(),
+            "Out of data, traffic blocked"
+        );
     }
 
     #[test]

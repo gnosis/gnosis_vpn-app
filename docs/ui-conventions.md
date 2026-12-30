@@ -125,6 +125,8 @@ not artwork.
   on/off switch; both were rejected. Don't reuse a glyph for another state.
   Compare candidates rendered at dock size, template mode and 22px before
   picking.
+- **Out of data keeps the stalled, out-of-funds icon.** It is the same tunnel
+  carrying nothing, before and after the exit closes the session.
 
 Pipeline (README "App icons" has the commands):
 
